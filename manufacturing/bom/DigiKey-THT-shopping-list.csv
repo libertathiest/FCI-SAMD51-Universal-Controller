@@ -1,0 +1,8 @@
+Manufacturer Part Number,Manufacturer,Qty per board,Refs,Description,Notes
+B4B-XH-A(LF)(SN),JST,2,"J9,J10","XH 2.50mm 4-pin vertical shrouded header (FS10 snap connector)",Board side
+XHP-4,JST,2,"J9,J10 mating","XH 4-pos housing",Cable side
+SXH-001T-P0.6,JST,8,"J9,J10 mating","XH crimp contact 26-22 AWG",Cable side; buy ~20% spares
+DCJ200-10-A-K1-K,GCT,1,J1,"DC barrel jack 2.0mm pin, RA THT",Same as FS10 board
+PREC040SAAN-RC,Sullins,1,"J4,J5,J6,J7,J11","1x40 2.54mm breakaway male header",Cut to 4+4+9+9+3 = 29 pins
+22-27-2051,Molex,1,J8,"KK 254 5-pin vertical friction-lock header",Encoder module
+3220-10-0300-00,CNC Tech,1,J3 (optional),"2x5 1.27mm SMD SWD header",Only boards needing bootloader

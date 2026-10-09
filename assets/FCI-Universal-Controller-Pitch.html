@@ -1,0 +1,97 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<title>FCI Universal Controller — Pitch (Draft)</title>
+<style>
+@page { size: Letter; margin: 10mm 11mm; }
+* { box-sizing: border-box; }
+:root { --ink:#16222b; --accent:#0b5c3b; --soft:#eef6f1; --muted:#5d6b73; --warn:#9a6a00; }
+body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink); margin: 0; font-size: 9.7pt; line-height: 1.33; }
+.draft { position: absolute; top: 0; right: 0; background: #fff4d6; color: var(--warn); border: 1px solid #e8cf86; font-weight: 700; font-size: 8pt; letter-spacing: .6px; padding: 3px 8px; border-radius: 3px; text-transform: uppercase; }
+header { position: relative; border-bottom: 3px solid var(--accent); padding-bottom: 6px; margin-bottom: 8px; }
+h1 { font-size: 24pt; margin: 0; color: var(--accent); letter-spacing: -.4px; }
+.tag { font-size: 11.5pt; color: #2c3a43; margin-top: 3px; }
+.hero { display: grid; grid-template-columns: 1.32fr 1fr; gap: 12px; align-items: start; }
+.hero img { width: 100%; border-radius: 5px; border: 1px solid #d5ddd8; display: block; }
+.cap { font-size: 7.6pt; color: var(--muted); margin-top: 3px; }
+h2 { font-size: 10.2pt; text-transform: uppercase; letter-spacing: .8px; color: var(--accent); margin: 0 0 4px; border-bottom: 1px solid #b9d6c7; padding-bottom: 2px; }
+.box { background: var(--soft); border: 1px solid #cfe3d7; border-radius: 5px; padding: 7px 9px; }
+ul { margin: 0; padding-left: 15px; }
+li { margin: 2.5px 0; }
+.apps { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; margin-top: 10px; }
+.app { border-left: 4px solid var(--accent); padding: 4px 8px; background: #fafcfb; }
+.app b { display: block; font-size: 10.2pt; margin-bottom: 1px; }
+.app span { color: #34434c; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+.note { font-size: 7.8pt; color: var(--muted); }
+footer { margin-top: 10px; border-top: 1px solid #d9dfdb; padding-top: 5px; display: flex; justify-content: space-between; font-size: 7.6pt; color: var(--muted); }
+.pill { display: inline-block; background: var(--accent); color: #fff; border-radius: 10px; padding: 1px 7px; font-size: 7.8pt; font-weight: 700; margin-right: 4px; }
+</style></head><body>
+
+<header>
+  <div class="draft">Draft · work in progress · not for distribution</div>
+  <h1>FCI Universal Controller</h1>
+  <div class="tag">One field tool to power, program, read, monitor and troubleshoot instruments — FS10, ST51-series, 4–20 mA loops and RS-485 networks.</div>
+</header>
+
+<div class="hero">
+  <div>
+    <img src="FCI-Universal-Controller-board.png" alt="FCI Universal Controller board, 3D assembly preview">
+    <div class="cap">3D render, revision in progress. Final layout, parts and markings may change.</div>
+  </div>
+  <div class="box">
+    <h2>Replaces</h2>
+    <ul>
+      <li><b>FC88 handheld communicator</b> for ST51-series flowmeters</li>
+      <li><b>Windows PC software + USB-serial adapter</b> for FS10 setup</li>
+      <li>A bag of separate meters, adapters and loop testers for routine field checks</li>
+    </ul>
+    <div style="height:8px"></div>
+    <h2>Why it matters</h2>
+    <ul>
+      <li>Set an FS10's trip point and min/max flow on the spot, without a laptop</li>
+      <li>One tool covers the jobs customers do most</li>
+      <li>Powered from the 24 V field supply or USB</li>
+    </ul>
+  </div>
+</div>
+
+<div class="apps">
+  <div class="app"><b>FS10 power, programmer, reader &amp; monitor</b><span>Powers the FS10 and writes configuration directly: trip point, customer min/max flow.</span></div>
+  <div class="app"><b>4–20 mA loop measurement</b><span>Precision shunt, buffered and protected input; span and range set in firmware.</span></div>
+  <div class="app"><b>FC88 replacement for ST51-series</b><span>RS-232 service-port monitoring and selected parameter writing.</span></div>
+  <div class="app"><b>PROFIBUS / RS-485 sniffer &amp; monitor</b><span>Passive, listen-only by default so it never disturbs the bus. Transmit hardware on board for future firmware.</span></div>
+  <div class="app"><b>Relay contact check</b><span>NO/NC inputs to confirm trip-relay switching during setup and test.</span></div>
+  <div class="app"><b>Function generator with amplitude control</b><span>DAC waveform output — sine, square, triangle or custom — with digitally set amplitude. Drives test inputs or an external amplifier.</span></div>
+</div>
+
+<div class="cols">
+  <div>
+    <h2>Platform</h2>
+    <ul>
+      <li>SAMD51 120 MHz Cortex-M4F microcontroller</li>
+      <li><b>DMA-assisted high-speed data capture and transfer</b> frees the processor for monitoring, decoding and control</li>
+      <li>Separate RS-232 and RS-485 interfaces; TI THVD2450V transceiver rated to 50 Mbps</li>
+      <li>USB for programming and PC communication</li>
+      <li>Battery-backed real-time clock for timestamped records</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Local operation &amp; expansion</h2>
+    <ul>
+      <li>Display, rotary encoder, panel button, buzzer and RGB status LED</li>
+      <li>24 V field input with reverse-polarity protection, or USB power</li>
+      <li>I²C, SPI and UART expansion headers; SWD debug port</li>
+      <li>Supply-voltage monitoring</li>
+    </ul>
+  </div>
+</div>
+
+<div class="box" style="margin-top:10px">
+  <span class="pill">STATUS</span><span class="note">Working pitch. Hardware revision in progress; firmware in development. Applications listed are design goals, not yet implemented or validated. The 50 Mbps figure is the transceiver rating — the system capture rate will be confirmed by bench testing before any speed is published.</span>
+</div>
+
+<footer>
+  <span>FCI Universal Controller · working pitch</span>
+  <span>Jesse Thomas · October 2026 · DRAFT</span>
+</footer>
+</body></html>

@@ -1,0 +1,15 @@
+AR checking written on:
+'/Users/jesse/Documents/FCI-SAMD51-Universal-Controller/kicad/FCI-SAMD51-Universal-Controller_AR-Check.txt'
+'action_menu_annular_check.py'
+version = 1.7.2
+Testing PCB for Annular Rings
+TH Pads >= 0.125 Vias >= 0.125
+PHD margin on PTH = 0
+
+AR Via violation of 0.075 at XY 132.34,94.64
+AR Via violation of 0.1 at XY 125.160099,86.310299
+AR Via violation of 0.1 at XY 125.880142,86.312654
+AR Via violation of 0.1 at XY 126.525993,86.386009
+VIAS that Pass = 96; Fails = 4
+TH PADS that Pass = 60; Fails = 0
+NPTH PADS that Pass = 0; Fails = 0

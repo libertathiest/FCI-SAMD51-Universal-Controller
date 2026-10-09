@@ -1,0 +1,943 @@
+[
+    {
+        "sheet_name": "Main Sheet",
+        "sheet_path": "/Users/jesse/Documents/FCI-SAMD51-Universal-Controller/kicad/FCI-SAMD51-Universal-Controller.kicad_sch",
+        "paper": {
+            "paper_height": 297,
+            "paper_width": 420
+        },
+        "symbols": [
+            {
+                "reference": "D5",
+                "x_position": 193.675,
+                "y_position": 40.64,
+                "rotation": 0
+            },
+            {
+                "reference": "01401010101",
+                "x_position": 218.44,
+                "y_position": 53.34,
+                "rotation": 0
+            },
+            {
+                "reference": "01701010101",
+                "x_position": 262.89,
+                "y_position": 161.925,
+                "rotation": 90
+            },
+            {
+                "reference": "R22",
+                "x_position": 375.92,
+                "y_position": 41.91,
+                "rotation": 0
+            },
+            {
+                "reference": "#U$03",
+                "x_position": 186.055,
+                "y_position": 33.02,
+                "rotation": 0
+            },
+            {
+                "reference": "U2",
+                "x_position": 87.63,
+                "y_position": 222.25,
+                "rotation": 0
+            },
+            {
+                "reference": "R14",
+                "x_position": 332.105,
+                "y_position": 45.085,
+                "rotation": 0
+            },
+            {
+                "reference": "R19",
+                "x_position": 371.475,
+                "y_position": 111.76,
+                "rotation": 0
+            },
+            {
+                "reference": "C17",
+                "x_position": 259.08,
+                "y_position": 158.115,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR016",
+                "x_position": 225.425,
+                "y_position": 108.585,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR032",
+                "x_position": 383.54,
+                "y_position": 178.435,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR013",
+                "x_position": 114.935,
+                "y_position": 110.49,
+                "rotation": 0
+            },
+            {
+                "reference": "01101010101",
+                "x_position": 196.85,
+                "y_position": 57.15,
+                "rotation": 0
+            },
+            {
+                "reference": "U3",
+                "x_position": 172.72,
+                "y_position": 189.865,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR04",
+                "x_position": 50.165,
+                "y_position": 58.42,
+                "rotation": 0
+            },
+            {
+                "reference": "Current1",
+                "x_position": 99.695,
+                "y_position": 222.25,
+                "rotation": 270
+            },
+            {
+                "reference": "0401010101",
+                "x_position": 105.41,
+                "y_position": 213.36,
+                "rotation": 0
+            },
+            {
+                "reference": "U4",
+                "x_position": 218.44,
+                "y_position": 45.72,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR019",
+                "x_position": 276.225,
+                "y_position": 189.23,
+                "rotation": 270
+            },
+            {
+                "reference": "C11",
+                "x_position": 187.325,
+                "y_position": 49.53,
+                "rotation": 0
+            },
+            {
+                "reference": "J7",
+                "x_position": 376.555,
+                "y_position": 79.375,
+                "rotation": 0
+            },
+            {
+                "reference": "C21",
+                "x_position": 301.625,
+                "y_position": 173.99,
+                "rotation": 90
+            },
+            {
+                "reference": "RESET1",
+                "x_position": 97.155,
+                "y_position": 103.505,
+                "rotation": 0
+            },
+            {
+                "reference": "R20",
+                "x_position": 373.38,
+                "y_position": 178.435,
+                "rotation": 0
+            },
+            {
+                "reference": "01501010101",
+                "x_position": 230.505,
+                "y_position": 152.4,
+                "rotation": 270
+            },
+            {
+                "reference": "01601010101",
+                "x_position": 234.315,
+                "y_position": 54.61,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR022",
+                "x_position": 323.85,
+                "y_position": 149.225,
+                "rotation": 270
+            },
+            {
+                "reference": "0801010101",
+                "x_position": 173.355,
+                "y_position": 73.66,
+                "rotation": 0
+            },
+            {
+                "reference": "U2",
+                "x_position": 82.55,
+                "y_position": 178.435,
+                "rotation": 180
+            },
+            {
+                "reference": "J4",
+                "x_position": 334.01,
+                "y_position": 153.035,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR025",
+                "x_position": 107.95,
+                "y_position": 107.315,
+                "rotation": 0
+            },
+            {
+                "reference": "01201010101",
+                "x_position": 199.39,
+                "y_position": 103.505,
+                "rotation": 90
+            },
+            {
+                "reference": "#PWR027",
+                "x_position": 354.33,
+                "y_position": 92.075,
+                "rotation": 0
+            },
+            {
+                "reference": "J9",
+                "x_position": 401.32,
+                "y_position": 217.805,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR08",
+                "x_position": 87.63,
+                "y_position": 215.9,
+                "rotation": 0
+            },
+            {
+                "reference": "0201010101",
+                "x_position": 69.215,
+                "y_position": 58.42,
+                "rotation": 0
+            },
+            {
+                "reference": "C9",
+                "x_position": 177.8,
+                "y_position": 99.695,
+                "rotation": 0
+            },
+            {
+                "reference": "C5",
+                "x_position": 147.955,
+                "y_position": 100.33,
+                "rotation": 0
+            },
+            {
+                "reference": "R21",
+                "x_position": 375.285,
+                "y_position": 111.76,
+                "rotation": 0
+            },
+            {
+                "reference": "#U$02",
+                "x_position": 173.355,
+                "y_position": 35.56,
+                "rotation": 0
+            },
+            {
+                "reference": "01001010101",
+                "x_position": 184.785,
+                "y_position": 57.15,
+                "rotation": 0
+            },
+            {
+                "reference": "C15",
+                "x_position": 234.315,
+                "y_position": 48.26,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR01",
+                "x_position": 39.37,
+                "y_position": 187.325,
+                "rotation": 0
+            },
+            {
+                "reference": "D4",
+                "x_position": 173.355,
+                "y_position": 41.91,
+                "rotation": 90
+            },
+            {
+                "reference": "R9",
+                "x_position": 173.355,
+                "y_position": 66.04,
+                "rotation": 90
+            },
+            {
+                "reference": "0501010101",
+                "x_position": 99.695,
+                "y_position": 57.785,
+                "rotation": 0
+            },
+            {
+                "reference": "C14",
+                "x_position": 205.105,
+                "y_position": 49.53,
+                "rotation": 0
+            },
+            {
+                "reference": "IC1",
+                "x_position": 135.255,
+                "y_position": 50.8,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR09",
+                "x_position": 87.63,
+                "y_position": 228.6,
+                "rotation": 270
+            },
+            {
+                "reference": "C22",
+                "x_position": 336.55,
+                "y_position": 185.42,
+                "rotation": 90
+            },
+            {
+                "reference": "#PWR014",
+                "x_position": 171.45,
+                "y_position": 96.52,
+                "rotation": 0
+            },
+            {
+                "reference": "TP4",
+                "x_position": 230.505,
+                "y_position": 43.18,
+                "rotation": 0
+            },
+            {
+                "reference": "C4",
+                "x_position": 109.855,
+                "y_position": 45.085,
+                "rotation": 0
+            },
+            {
+                "reference": "R23",
+                "x_position": 381,
+                "y_position": 41.91,
+                "rotation": 0
+            },
+            {
+                "reference": "TP5",
+                "x_position": 288.29,
+                "y_position": 215.9,
+                "rotation": 0
+            },
+            {
+                "reference": "C16",
+                "x_position": 236.22,
+                "y_position": 157.48,
+                "rotation": 0
+            },
+            {
+                "reference": "R16",
+                "x_position": 332.105,
+                "y_position": 63.5,
+                "rotation": 0
+            },
+            {
+                "reference": "01801010101",
+                "x_position": 308.61,
+                "y_position": 241.3,
+                "rotation": 0
+            },
+            {
+                "reference": "#U$01",
+                "x_position": 49.53,
+                "y_position": 137.795,
+                "rotation": 0
+            },
+            {
+                "reference": "R7",
+                "x_position": 114.935,
+                "y_position": 116.84,
+                "rotation": 0
+            },
+            {
+                "reference": "C2",
+                "x_position": 99.695,
+                "y_position": 45.72,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR05",
+                "x_position": 71.755,
+                "y_position": 196.215,
+                "rotation": 0
+            },
+            {
+                "reference": "01901010101",
+                "x_position": 379.73,
+                "y_position": 131.445,
+                "rotation": 0
+            },
+            {
+                "reference": "R26",
+                "x_position": 107.95,
+                "y_position": 111.125,
+                "rotation": 0
+            },
+            {
+                "reference": "01301010101",
+                "x_position": 205.105,
+                "y_position": 55.88,
+                "rotation": 0
+            },
+            {
+                "reference": "LED1",
+                "x_position": 381,
+                "y_position": 29.845,
+                "rotation": 270
+            },
+            {
+                "reference": "#PWR06",
+                "x_position": 80.645,
+                "y_position": 116.205,
+                "rotation": 0
+            },
+            {
+                "reference": "R11",
+                "x_position": 226.695,
+                "y_position": 116.205,
+                "rotation": 0
+            },
+            {
+                "reference": "0301010101",
+                "x_position": 76.835,
+                "y_position": 58.42,
+                "rotation": 0
+            },
+            {
+                "reference": "J1",
+                "x_position": 41.275,
+                "y_position": 38.1,
+                "rotation": 0
+            },
+            {
+                "reference": "R8",
+                "x_position": 173.355,
+                "y_position": 54.61,
+                "rotation": 90
+            },
+            {
+                "reference": "#PWR023",
+                "x_position": 327.025,
+                "y_position": 151.765,
+                "rotation": 90
+            },
+            {
+                "reference": "D2",
+                "x_position": 69.215,
+                "y_position": 49.53,
+                "rotation": 90
+            },
+            {
+                "reference": "C12",
+                "x_position": 193.04,
+                "y_position": 99.695,
+                "rotation": 0
+            },
+            {
+                "reference": "C6",
+                "x_position": 153.035,
+                "y_position": 45.72,
+                "rotation": 270
+            },
+            {
+                "reference": "PA06",
+                "x_position": 127,
+                "y_position": 202.565,
+                "rotation": 90
+            },
+            {
+                "reference": "R18",
+                "x_position": 367.665,
+                "y_position": 111.76,
+                "rotation": 0
+            },
+            {
+                "reference": "#U$05",
+                "x_position": 275.59,
+                "y_position": 35.56,
+                "rotation": 0
+            },
+            {
+                "reference": "R2",
+                "x_position": 71.755,
+                "y_position": 192.405,
+                "rotation": 180
+            },
+            {
+                "reference": "D6",
+                "x_position": 375.92,
+                "y_position": 156.845,
+                "rotation": 180
+            },
+            {
+                "reference": "L1",
+                "x_position": 165.735,
+                "y_position": 48.26,
+                "rotation": 90
+            },
+            {
+                "reference": "0901010101",
+                "x_position": 177.8,
+                "y_position": 93.345,
+                "rotation": 180
+            },
+            {
+                "reference": "C19",
+                "x_position": 284.48,
+                "y_position": 185.42,
+                "rotation": 90
+            },
+            {
+                "reference": "PA01",
+                "x_position": 127.635,
+                "y_position": 136.525,
+                "rotation": 90
+            },
+            {
+                "reference": "#PWR07",
+                "x_position": 80.645,
+                "y_position": 134.62,
+                "rotation": 0
+            },
+            {
+                "reference": "C10",
+                "x_position": 182.245,
+                "y_position": 49.53,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR030",
+                "x_position": 381,
+                "y_position": 106.045,
+                "rotation": 0
+            },
+            {
+                "reference": "0101010101",
+                "x_position": 69.215,
+                "y_position": 235.585,
+                "rotation": 0
+            },
+            {
+                "reference": "C20",
+                "x_position": 284.48,
+                "y_position": 193.04,
+                "rotation": 90
+            },
+            {
+                "reference": "#PWR026",
+                "x_position": 345.44,
+                "y_position": 189.23,
+                "rotation": 90
+            },
+            {
+                "reference": "#PWR015",
+                "x_position": 182.88,
+                "y_position": 276.86,
+                "rotation": 0
+            },
+            {
+                "reference": "C24",
+                "x_position": 336.55,
+                "y_position": 198.12,
+                "rotation": 90
+            },
+            {
+                "reference": "J2",
+                "x_position": 64.77,
+                "y_position": 202.565,
+                "rotation": 0
+            },
+            {
+                "reference": "USB1",
+                "x_position": 38.735,
+                "y_position": 160.02,
+                "rotation": 0
+            },
+            {
+                "reference": "TP7",
+                "x_position": 328.93,
+                "y_position": 215.9,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR029",
+                "x_position": 373.38,
+                "y_position": 186.055,
+                "rotation": 0
+            },
+            {
+                "reference": "TP3",
+                "x_position": 201.93,
+                "y_position": 43.18,
+                "rotation": 0
+            },
+            {
+                "reference": "U5",
+                "x_position": 308.61,
+                "y_position": 208.28,
+                "rotation": 0
+            },
+            {
+                "reference": "C18",
+                "x_position": 265.43,
+                "y_position": 63.5,
+                "rotation": 0
+            },
+            {
+                "reference": "TP6",
+                "x_position": 288.29,
+                "y_position": 226.06,
+                "rotation": 0
+            },
+            {
+                "reference": "TP2",
+                "x_position": 158.115,
+                "y_position": 45.72,
+                "rotation": 0
+            },
+            {
+                "reference": "SW2",
+                "x_position": 347.98,
+                "y_position": 90.805,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR02",
+                "x_position": 39.37,
+                "y_position": 218.44,
+                "rotation": 0
+            },
+            {
+                "reference": "C25",
+                "x_position": 336.55,
+                "y_position": 205.74,
+                "rotation": 90
+            },
+            {
+                "reference": "R1",
+                "x_position": 69.215,
+                "y_position": 227.965,
+                "rotation": 180
+            },
+            {
+                "reference": "R4",
+                "x_position": 81.28,
+                "y_position": 160.02,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR03",
+                "x_position": 45.72,
+                "y_position": 170.815,
+                "rotation": 0
+            },
+            {
+                "reference": "0601010101",
+                "x_position": 118.745,
+                "y_position": 59.69,
+                "rotation": 0
+            },
+            {
+                "reference": "R13",
+                "x_position": 275.59,
+                "y_position": 63.5,
+                "rotation": 0
+            },
+            {
+                "reference": "02001010101",
+                "x_position": 385.445,
+                "y_position": 241.3,
+                "rotation": 0
+            },
+            {
+                "reference": "R15",
+                "x_position": 332.105,
+                "y_position": 53.975,
+                "rotation": 0
+            },
+            {
+                "reference": "R24",
+                "x_position": 383.54,
+                "y_position": 148.59,
+                "rotation": 0
+            },
+            {
+                "reference": "0701010101",
+                "x_position": 153.035,
+                "y_position": 106.68,
+                "rotation": 0
+            },
+            {
+                "reference": "PA00",
+                "x_position": 127.635,
+                "y_position": 131.445,
+                "rotation": 90
+            },
+            {
+                "reference": "C3",
+                "x_position": 103.505,
+                "y_position": 186.055,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR020",
+                "x_position": 294.64,
+                "y_position": 173.99,
+                "rotation": 270
+            },
+            {
+                "reference": "Q_BZ1",
+                "x_position": 381,
+                "y_position": 169.545,
+                "rotation": 0
+            },
+            {
+                "reference": "PB22",
+                "x_position": 126.365,
+                "y_position": 233.045,
+                "rotation": 90
+            },
+            {
+                "reference": "R3",
+                "x_position": 81.28,
+                "y_position": 156.845,
+                "rotation": 0
+            },
+            {
+                "reference": "SW1",
+                "x_position": 86.995,
+                "y_position": 38.1,
+                "rotation": 0
+            },
+            {
+                "reference": "J3",
+                "x_position": 94.615,
+                "y_position": 129.54,
+                "rotation": 0
+            },
+            {
+                "reference": "C26",
+                "x_position": 341.63,
+                "y_position": 62.865,
+                "rotation": 0
+            },
+            {
+                "reference": "TP1",
+                "x_position": 55.88,
+                "y_position": 35.56,
+                "rotation": 0
+            },
+            {
+                "reference": "R25",
+                "x_position": 386.08,
+                "y_position": 41.91,
+                "rotation": 0
+            },
+            {
+                "reference": "F1",
+                "x_position": 49.53,
+                "y_position": 145.415,
+                "rotation": 0
+            },
+            {
+                "reference": "R17",
+                "x_position": 365.76,
+                "y_position": 169.545,
+                "rotation": 90
+            },
+            {
+                "reference": "R6",
+                "x_position": 99.695,
+                "y_position": 203.835,
+                "rotation": 0
+            },
+            {
+                "reference": "J6",
+                "x_position": 398.145,
+                "y_position": 79.375,
+                "rotation": 0
+            },
+            {
+                "reference": "R12",
+                "x_position": 275.59,
+                "y_position": 43.815,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR024",
+                "x_position": 337.185,
+                "y_position": 69.215,
+                "rotation": 0
+            },
+            {
+                "reference": "#U$04",
+                "x_position": 206.375,
+                "y_position": 38.1,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR031",
+                "x_position": 383.54,
+                "y_position": 145.415,
+                "rotation": 0
+            },
+            {
+                "reference": "U1",
+                "x_position": 39.37,
+                "y_position": 201.295,
+                "rotation": 0
+            },
+            {
+                "reference": "C1",
+                "x_position": 76.835,
+                "y_position": 48.26,
+                "rotation": 0
+            },
+            {
+                "reference": "J8",
+                "x_position": 392.43,
+                "y_position": 123.825,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR012",
+                "x_position": 109.855,
+                "y_position": 95.885,
+                "rotation": 90
+            },
+            {
+                "reference": "C8",
+                "x_position": 175.26,
+                "y_position": 107.315,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR010",
+                "x_position": 110.49,
+                "y_position": 212.725,
+                "rotation": 180
+            },
+            {
+                "reference": "C7",
+                "x_position": 153.035,
+                "y_position": 100.33,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR017",
+                "x_position": 234.315,
+                "y_position": 38.735,
+                "rotation": 0
+            },
+            {
+                "reference": "C23",
+                "x_position": 336.55,
+                "y_position": 193.04,
+                "rotation": 90
+            },
+            {
+                "reference": "TP8",
+                "x_position": 328.93,
+                "y_position": 226.06,
+                "rotation": 0
+            },
+            {
+                "reference": "X1",
+                "x_position": 247.65,
+                "y_position": 159.385,
+                "rotation": 0
+            },
+            {
+                "reference": "D1",
+                "x_position": 63.5,
+                "y_position": 158.115,
+                "rotation": 90
+            },
+            {
+                "reference": "#PWR011",
+                "x_position": 103.505,
+                "y_position": 190.5,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR021",
+                "x_position": 308.61,
+                "y_position": 167.64,
+                "rotation": 0
+            },
+            {
+                "reference": "R5",
+                "x_position": 83.185,
+                "y_position": 187.96,
+                "rotation": 90
+            },
+            {
+                "reference": "D3",
+                "x_position": 107.95,
+                "y_position": 205.105,
+                "rotation": 90
+            },
+            {
+                "reference": "#P+01",
+                "x_position": 381,
+                "y_position": 20.955,
+                "rotation": 0
+            },
+            {
+                "reference": "J10",
+                "x_position": 395.605,
+                "y_position": 228.6,
+                "rotation": 0
+            },
+            {
+                "reference": "R10",
+                "x_position": 223.52,
+                "y_position": 116.205,
+                "rotation": 0
+            },
+            {
+                "reference": "J5",
+                "x_position": 338.455,
+                "y_position": 170.18,
+                "rotation": 0
+            },
+            {
+                "reference": "#PWR018",
+                "x_position": 269.875,
+                "y_position": 69.85,
+                "rotation": 0
+            },
+            {
+                "reference": "BZ1",
+                "x_position": 387.35,
+                "y_position": 158.115,
+                "rotation": 0
+            },
+            {
+                "reference": "C13",
+                "x_position": 196.85,
+                "y_position": 49.53,
+                "rotation": 0
+            }
+        ],
+        "sheet_files": []
+    }
+]

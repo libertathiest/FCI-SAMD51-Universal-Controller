@@ -1,0 +1,5 @@
+(fp_lib_table
+ (version 7)
+ (lib (name "FCI_RS485")(type "KiCad")(uri "${KIPRJMOD}/FCI_RS485.pretty")(options "")(descr "Project RS-485 interface"))
+ (lib (name "FCI_Custom")(type "KiCad")(uri "${KIPRJMOD}/FCI_Custom.pretty")(options "")(descr "Project custom footprints: TS07 reset, KCD11 rocker, USB-B, SHOU HAN 4P"))
+)

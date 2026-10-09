@@ -1,0 +1,12 @@
+device ATSAMD51G19A
+si SWD
+speed 4000
+connect
+r
+h
+erase
+loadbin bootloader-fci_universal_controller-v4.0.0.bin 0x0
+verifybin bootloader-fci_universal_controller-v4.0.0.bin 0x0
+r
+g
+qc
