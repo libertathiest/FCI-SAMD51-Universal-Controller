@@ -1,4 +1,4 @@
-# Project status (updated 2026-10-08)
+# Project status (updated 2026-10-09)
 
 ## Boards
 - 5 assembled rev A boards ordered from JLC, arriving about **2026-10-20**.
@@ -12,6 +12,10 @@
   the J-Link on J3: `JLinkExe -CommandFile burn.jlink`. Pin 1 (3.3 V) is top-left, marked "3p3".
 - `firmware/common/`: FCI board definition (33 pins checked against the netlist).
 - `firmware/bringup/`: test program. Builds; not yet run on hardware. Menu in its README.
+- `firmware/controller/`: main firmware. Product menu (knob + panel 1 s to reselect), FS10 monitor,
+  USB bridge and programmer (hold knob), service & bring-up pages incl. 3-point 4-20 mA calibration.
+  Builds (87 KB); not yet run on hardware. ST51, Generator, RS-485 are placeholders.
+  FS10 checks on hardware: SN item 032 vs #6; value survives FS10 power cycle after *EXIT (bank 0).
 - Later: run the clocks from the 16 MHz crystal; get our own USB VID/PID before shipping.
 
 ## When the boards arrive
