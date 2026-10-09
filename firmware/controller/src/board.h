@@ -1,0 +1,59 @@
+// FCI SAMD51 Universal Controller - board services shared by every application:
+// LEDs, buzzer, supply/USB/loop sensing, encoder and buttons, RTC, settings.
+#pragma once
+#include <Arduino.h>
+
+namespace board {
+
+// ---------------------------------------------------------------- setup / loop
+void begin();
+void service();            // call every loop: beeps, encoder, buttons, sensing
+
+// ---------------------------------------------------------------- LED (active low)
+void led(bool r, bool g, bool b);
+void flash(bool r, bool g, bool b, uint16_t ms);   // brief activity flash
+
+// ---------------------------------------------------------------- buzzer (non-blocking)
+void beep(uint16_t hz, uint16_t ms);
+void beep2(uint16_t hz1, uint16_t hz2, uint16_t ms, uint16_t gapMs);  // two tones
+void bootChirp();          // blocking, used once at start-up
+
+// ---------------------------------------------------------------- sensing
+float vin();               // 24 V input, volts (filtered)
+bool supply24();           // VIN high enough to run an FS10 (> 18 V)
+bool usbPresent();         // USB cable powered (VUSB divider on USB_PRESENT)
+float loopVolts();         // raw voltage on PB08 (loop current x 150 ohm, buffered)
+float loopmA();            // calibrated 4-20 mA loop current (filtered)
+
+// ---------------------------------------------------------------- input events
+enum EventType : uint8_t {
+  EV_NONE,
+  EV_TURN,       // knob turned: delta = detents, accelerated, + = clockwise
+  EV_PRESS,      // knob pushed and released
+  EV_LONG,       // knob held 0.7 s
+  EV_PANEL,      // panel button pushed and released
+  EV_SELECT,     // knob AND panel button held together 1 s: back to product select
+};
+struct Event { EventType type; int16_t delta; };
+Event nextEvent();         // pop one event; type EV_NONE if empty
+int32_t encoderRaw();      // raw quarter-step count (service screen)
+bool knobDown();
+bool panelDown();
+
+// ---------------------------------------------------------------- RTC (DS3231)
+struct Time { uint8_t h, m, s, day, mon; uint16_t year; bool valid; };
+Time now();                // cached, refreshed once a second by service()
+bool setTime(const Time &t);
+float rtcTempC();          // DS3231 die temperature
+
+// ---------------------------------------------------------------- persistent settings (flash)
+struct Settings {
+  uint32_t magic;
+  uint8_t product;                 // index into the product list, 0xFF = none chosen
+  bool calValid;
+  float calVolts[3];               // PB08 volts measured at 4, 12 and 20 mA
+};
+Settings &settings();
+void saveSettings();
+
+}  // namespace board
