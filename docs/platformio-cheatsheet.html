@@ -1,0 +1,52 @@
+<!doctype html><html><head><meta charset="utf-8"><title>PlatformIO cheat sheet</title>
+<style>
+@page{size:letter;margin:0.5in}
+body{font:11.5px/1.35 -apple-system,Helvetica,Arial,sans-serif;color:#000;margin:0}
+h1{font-size:19px;margin:0 0 2px}h2{font-size:13px;margin:10px 0 3px;border-bottom:1px solid #000}
+p{margin:2px 0}table{border-collapse:collapse;width:100%;margin:3px 0}
+td,th{border:1px solid #666;padding:2px 5px;text-align:left;vertical-align:top}th{background:#ddd}
+code,pre{font-family:Menlo,monospace;font-size:10.5px}pre{background:#eee;padding:4px 6px;margin:3px 0}
+ol,ul{margin:2px 0 2px 18px;padding:0}
+</style></head><body>
+<h1>PlatformIO cheat sheet (VS Code)</h1>
+<p>Day to day: <b>Upload</b>, <b>Monitor</b>, and <b>edit src/main.cpp</b>. Nothing else.</p>
+
+<h2>1. Open the right folder (the step that goes wrong)</h2>
+<ol><li>File &gt; Open Folder, pick the <b>project folder itself</b> (the one containing <code>platformio.ini</code>), e.g.
+<code>firmware/test programs with GC/display-encoder</code>. Not its parent, not the whole repo.</li>
+<li>Choose "Yes, I trust the authors". The window title must show the project name.</li></ol>
+<p>Panel says "You have not yet opened a PlatformIO project"? Wrong folder: click <b>Pick a folder</b> and choose the project.</p>
+
+<h2>2. The buttons</h2>
+<p>Alien-head icon in the left bar &gt; <b>Project Tasks</b> &gt; the environment &gt; <b>General</b>:</p>
+<table><tr><th>Task</th><th>What it does</th></tr>
+<tr><td><b>Build</b></td><td>Compiles. No board needed. Errors appear in the terminal.</td></tr>
+<tr><td><b>Upload</b></td><td>Builds, then sends the program to the board.</td></tr>
+<tr><td><b>Monitor</b></td><td>Shows what the board prints (115200 baud). Stop with Ctrl+C.</td></tr>
+<tr><td><b>Clean</b></td><td>Deletes build files. Use if a build acts strangely.</td></tr></table>
+<p>Wide enough window: bottom bar has check = Build, arrow = Upload, plug = Monitor.
+Items like "Select Chip" and "Upload Code" belong to a different extension. Ignore them.</p>
+
+<h2>3. Environments (how it uploads)</h2>
+<table><tr><th>Name</th><th>Upload through</th></tr>
+<tr><td><code>grandcentral</code></td><td>USB cable</td></tr>
+<tr><td><code>grandcentral_jlink</code></td><td>SEGGER on the SWD header; also allows debugging (F5)</td></tr>
+<tr><td><code>fci_uc</code></td><td>FCI board, USB through the FCIBOOT bootloader</td></tr></table>
+
+<h2>4. Changing the program</h2>
+<p>Open <code>src/main.cpp</code> (top icon in the left bar), edit, save (Cmd+S), Upload, look at the board.
+Pins and settings are the <code>static const</code> lines at the top. Pin tables are in each project's README.md.</p>
+
+<h2>5. When something goes wrong</h2>
+<table><tr><th>You see</th><th>Do</th></tr>
+<tr><td><code>SAM-BA operation failed</code> partway</td><td>Press Upload again. Still failing: double-tap the board's reset button, then Upload.</td></tr>
+<tr><td>Cannot find the port</td><td>Something else has it open. Stop the Monitor (Ctrl+C), retry.</td></tr>
+<tr><td><code>[SUCCESS]</code> but nothing new on the board</td><td>Check you uploaded the environment you meant.</td></tr>
+<tr><td>Red error with file and line</td><td>Click the line. Usually a missing <code>;</code> or a misspelled name.</td></tr>
+<tr><td>PlatformIO panel is empty</td><td>Wrong folder open (section 1).</td></tr></table>
+
+<h2>6. Same thing from a terminal (inside the project folder)</h2>
+<pre>~/.platformio/penv/bin/pio run -e grandcentral_jlink -t upload
+~/.platformio/penv/bin/pio device monitor
+~/.platformio/penv/bin/pio device list      # Grand Central shows as 239A:8031</pre>
+</body></html>

@@ -18,6 +18,12 @@
   FS10 checks on hardware: SN item 032 vs #6; value survives FS10 power cycle after *EXIT (bank 0).
 - Later: run the clocks from the 16 MHz crystal; get our own USB VID/PID before shipping.
 
+## Grand Central test bench (until the boards arrive)
+- `firmware/test programs with GC/`: `display-encoder` (ILI9341 + EC11 knob, works) and `pin-finder`.
+  Pins and lessons in its README. **`tft.readcommand8()` stopped all drawing on the GC**; the
+  bring-up display test uses it too, so suspect it first if that screen is blank on real hardware.
+- PlatformIO cheat sheet: `docs/platformio-cheatsheet.pdf`.
+
 ## When the boards arrive
 1. Check for solder bridges; measure each rail's resistance to ground; power up with a
    current-limited supply.
