@@ -3,7 +3,8 @@
 Open `firmware/bringup` in VS Code (PlatformIO). Board: **FCI SAMD51 Universal Controller (rev A)**,
 defined in `firmware/common/` (boards/fci_uc.json and variants/fci_uc, checked against the KiCad netlist).
 
-1. Burn the bootloader once (see `../bootloader/README.md`).
+1. Burn the bootloader once: J-Link on J3, then Project Tasks > fci_uc > Custom > **Burn bootloader (J-Link)**
+   (details in `../bootloader/README.md`). It erases the whole chip.
 2. PlatformIO: **Upload** (USB, through FCIBOOT), then **Monitor**.
 3. On start-up it runs the quick tests, then shows a menu:
 

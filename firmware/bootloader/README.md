@@ -15,7 +15,8 @@ It is the ItsyBitsy M4 bootloader with the board's own pins:
 2. Plug the J-Link into **J3 (SWD)**. J3 is the standard 10-pin 1.27 mm Cortex debug
    header: the J-Link EDU Mini cable fits directly, and a full-size J-Link needs SEGGER's
    9-pin Cortex-M adapter. Pin 1 is marked on the board.
-3. In Terminal, in this folder:
+3. In VS Code with `firmware/bringup` open: PlatformIO sidebar > Project Tasks > fci_uc > Custom >
+   **Burn bootloader (J-Link)**. Or in Terminal, in this folder:
 
        JLinkExe -CommandFile burn.jlink
 
