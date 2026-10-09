@@ -14,13 +14,17 @@ static const uint8_t PIN_TFT_CS  = 53;
 static const uint8_t PIN_TFT_DC  = 10;
 static const uint8_t PIN_TFT_RST = 9;
 static const uint8_t PIN_TFT_LED = 2;     // backlight, driven high
-static const uint8_t PIN_ENC_A   = 3;
-static const uint8_t PIN_ENC_B   = 4;
-static const uint8_t PIN_ENC_SW  = 5;     // active low
+static const uint8_t PIN_ENC_A   = 31;
+static const uint8_t PIN_ENC_B   = 33;
+static const uint8_t PIN_ENC_SW  = 35;    // active low
 
 static Adafruit_ILI9341 tft(PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
 
+// Quadrature transitions per click: EC11 is usually 2 (some versions 4).
+static const int8_t STEPS_PER_CLICK = 2;
+
 static long count = 0;
+static uint32_t edges = 0;                 // raw pin changes seen, for diagnosis
 static bool lastSw = false;
 static uint32_t pressCount = 0;
 
@@ -32,19 +36,22 @@ static void colourBars() {
   tft.drawRect(0, 0, 320, 240, ILI9341_WHITE);       // frame: all four edges visible?
   tft.setTextColor(ILI9341_WHITE); tft.setTextSize(2);
   tft.setCursor(10, 110); tft.print("Grand Central M4");
-  uint8_t id = tft.readcommand8(ILI9341_RDDID, 1);
-  Serial.print(F("ILI9341 ID byte: 0x")); Serial.println(id, HEX);
-  tft.setCursor(10, 135); tft.print("ID byte 0x"); tft.print(id, HEX);
+  // No tft.readcommand8() ID read-back: on the Grand Central it stopped all later drawing.
 }
 
 static void drawKnob() {
-  tft.fillRect(10, 170, 300, 60, ILI9341_BLACK);
+  tft.fillRect(10, 170, 300, 66, ILI9341_BLACK);
   tft.setTextSize(3); tft.setTextColor(ILI9341_YELLOW);
   tft.setCursor(10, 172); tft.print("Knob "); tft.print(count);
   tft.setTextSize(2);
   tft.setTextColor(lastSw ? ILI9341_GREEN : ILI9341_WHITE);
   tft.setCursor(10, 208); tft.print(lastSw ? "Button DOWN" : "Button up  ");
   tft.print("  presses "); tft.print(pressCount);
+  tft.setTextColor(ILI9341_CYAN);
+  tft.setTextSize(1); tft.setCursor(10, 228); tft.print("A"); tft.print(digitalRead(PIN_ENC_A));
+  tft.print(" B"); tft.print(digitalRead(PIN_ENC_B));
+  tft.print(" S"); tft.print(digitalRead(PIN_ENC_SW));
+  tft.print(" edges "); tft.print(edges);
 }
 
 void setup() {
@@ -73,8 +80,10 @@ void loop() {
 
   ab = ((ab << 2) | (digitalRead(PIN_ENC_A) << 1) | digitalRead(PIN_ENC_B)) & 0x0F;
   acc += step[ab];
-  if (acc >= 4 || acc <= -4) {
-    count += acc / 4; acc = 0; dirty = true;
+  static uint8_t prevAb = ab & 3;
+  if ((ab & 3) != prevAb) { prevAb = ab & 3; edges++; dirty = true; }
+  if (acc >= STEPS_PER_CLICK || acc <= -STEPS_PER_CLICK) {
+    count += acc / STEPS_PER_CLICK; acc = 0; dirty = true;
     Serial.print(F("knob ")); Serial.println(count);
   }
 
