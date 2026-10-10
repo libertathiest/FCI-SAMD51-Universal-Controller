@@ -52,11 +52,15 @@ static void splash() {
 }
 
 void setup() {
+#ifdef FCI_RAM_BALLAST                         // bench: make the 256 KB Grand Central behave like the 192 KB real chip
+  static uint8_t *volatile ballast = (uint8_t *)malloc(FCI_RAM_BALLAST);   (void)ballast;   // volatile: else the compiler drops the unused malloc
+#endif
   board::begin();
   Serial.begin(115200);           // USB CDC (the FS10 bridge uses it as the PC port)
   ui::begin();
   for (uint8_t i = 0; i < N_PRODUCTS; i++) names[i] = PRODUCTS[i]->name;
   splash();
+  ui::flushAll();
   board::bootChirp();
   delay(1200);
 
@@ -94,4 +98,5 @@ void loop() {
 
   board::Time t = board::now();
   if (t.s != lastSecond) { lastSecond = t.s; ui::info(); }
+  ui::flush();
 }

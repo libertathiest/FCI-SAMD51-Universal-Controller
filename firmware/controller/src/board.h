@@ -8,6 +8,8 @@
 
 namespace board {
 
+uint32_t freeRam();         // bytes between the heap end and the stack (heap holes not counted)
+
 // ---------------------------------------------------------------- setup / loop
 void begin();
 void service();            // call every loop: beeps, encoder, buttons, sensing

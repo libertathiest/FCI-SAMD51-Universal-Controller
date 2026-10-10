@@ -23,6 +23,15 @@
   Pins and lessons in its README. **`tft.readcommand8()` stopped all drawing on the GC**; the
   bring-up display test uses it too, so suspect it first if that screen is blank on real hardware.
 - PlatformIO cheat sheet: `docs/platformio-cheatsheet.pdf`.
+- **Display layer** (`firmware/common/fb.h`, used by `controller/src/ui.*`): all drawing goes to a 150 KB RAM frame
+  buffer; only changed 8-row bands are sent, by transmit-only DMA at the full 24 MHz SPI rate (23.8 Mbit/s measured;
+  the library's own transfer manages 9.8). Full screen 51 ms, a text field about 1.6 ms, no flashing. Not yet run on
+  the real board: if the screen is blank or garbled, set `tft.dmaBegin()` aside in `ui::begin()` (writePixels fallback).
+  **RAM: about 32 KB free on the real chip** (measured on the Grand Central with 64 KB held back): budget new
+  buffers against that. Service > System shows the live number.
+- Bench-only settings live in `firmware/common/gc_pins.h` (knob debounce, RAM hold-back, no RTC, USB fixed off).
+- `firmware/controller/experimental-i2c/`: a time-limited I2C layer, written and never tested against a working
+  device, not built. Wire is still used. The bench bus had no pull-ups; the real board has R10/R11 (4.7 kOhm).
 
 ## When the boards arrive
 1. Check for solder bridges; measure each rail's resistance to ground; power up with a

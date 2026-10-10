@@ -4,7 +4,10 @@
 
 namespace ui {
 
-Adafruit_ILI9341 tft(PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
+static Adafruit_ILI9341 panel(PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
+Fb tft(panel);
+
+constexpr int FLUSH_BANDS = 8;     // bands (8 rows, ~1.7 ms each) sent per main-loop pass
 
 static void text(int16_t x, int16_t y, const char *s, uint8_t size, uint16_t fg, uint16_t bg) {
   tft.setTextSize(size);
@@ -14,11 +17,17 @@ static void text(int16_t x, int16_t y, const char *s, uint8_t size, uint16_t fg,
 }
 
 void begin() {
-  tft.begin(24000000);
-  tft.setRotation(1);              // landscape
+  panel.begin(24000000);
+  panel.setRotation(1);            // landscape
+  if (!tft.init()) board::led(true, false, false);   // no RAM for the frame buffer: red LED, blank screen
+  tft.dmaBegin();                  // transmit-only DMA; without it the buffer still works, 2.4x slower
   tft.setTextWrap(false);
   clear();
+  flushAll();
 }
+
+void flush() { tft.push(FLUSH_BANDS); }
+void flushAll() { while (tft.pending()) tft.push(); }
 
 void clear() {
   tft.fillScreen(BG);

@@ -298,9 +298,9 @@ void displayEnter() {
 // ================================================================ 8. system
 void systemEnter() {
   ui::header("System", "", 0);
-  const char *const L[] = { "Firmware", "CPU clock", "Chip serial", "Reset cause", "16 MHz crystal", "Settings" };
-  labels(L, 6, 8, 40, 20);
-  fieldsAt(6, 110, 40, 20, 1, 34);
+  const char *const L[] = { "Firmware", "CPU clock", "Chip serial", "Reset cause", "16 MHz crystal", "Settings", "Free RAM" };
+  labels(L, 7, 8, 40, 20);
+  fieldsAt(7, 110, 40, 20, 1, 34);
   char b[48];
   ui::field(F[0], FW_VERSION);
   snprintf(b, sizeof b, "%lu MHz", (unsigned long)(F_CPU / 1000000)); ui::field(F[1], b);
@@ -323,6 +323,7 @@ void systemEnter() {
   board::Settings &s = board::settings();
   snprintf(b, sizeof b, "product %u, 4-20 cal %s", s.product, s.calValid ? "stored" : "none");
   ui::field(F[5], b);
+  snprintf(b, sizeof b, "%lu bytes (frame buffer included)", (unsigned long)board::freeRam()); ui::field(F[6], b);
   ui::status("Panel button: back");
 }
 

@@ -8,10 +8,11 @@
 //   224..239 info line: firmware version + RTC date/time (small)
 #pragma once
 #include <Adafruit_ILI9341.h>
+#include "../../common/fb.h"
 
 namespace ui {
 
-extern Adafruit_ILI9341 tft;
+extern Fb tft;                         // all drawing goes to this RAM frame buffer ...
 
 constexpr int16_t W = 320, H = 240;
 constexpr int16_t HEADER_H = 26, STATUS_Y = 206, INFO_Y = 224;
@@ -27,6 +28,8 @@ constexpr uint16_t BAD = 0xF800;
 constexpr uint16_t PANEL = 0x18E3;    // dark grey
 
 void begin();
+void flush();                          // ... and flush() sends the changed parts to the panel (once per main-loop pass)
+void flushAll();                       // send everything now (before a long delay)
 void clear();                          // whole screen, then redraws the info line
 
 void header(const char *title, const char *mode, uint16_t modeColour);

@@ -8,6 +8,7 @@
 #define FCI_ON_GRAND_CENTRAL
 #define FCI_USB_PRESENT_FIXED false   // bench: A2 floats, so its noise flipped the FS10 screen between modes (true = bridge mode)
 #define FCI_NO_RTC              // no DS3231 on the bench: reading it blocks the main loop for seconds
+#define FCI_RAM_BALLAST  65536   // 256 KB Grand Central minus 64 KB = the real chip's 192 KB
 
 // ---- wired on the bench -------------------------------------------------------------
 #define PIN_TFT_CS        53     // ILI9341 on the SPI header

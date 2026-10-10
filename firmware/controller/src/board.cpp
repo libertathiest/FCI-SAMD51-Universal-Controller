@@ -21,7 +21,11 @@ volatile uint32_t dbgIsr = 0, dbgLoops = 0, dbgSteps = 0;   // bench diagnostics
 #define DBG(x)
 #endif
 
+extern "C" char *sbrk(int incr);
+
 namespace board {
+
+uint32_t freeRam() { char here; return (uint32_t)(&here - sbrk(0)); }
 
 // ---------------------------------------------------------------- settings (flash)
 constexpr uint32_t SETTINGS_MAGIC = 0xFC1C0001;
