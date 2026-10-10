@@ -225,15 +225,15 @@ void openMenu();
 // restores the last saved set before *EXIT, so nothing half-written is kept.
 struct Param { int item; const char *name; const char *unit; float lo, hi, step; uint8_t dec; };
 const Param PARAMS[] = {
-  { 112, "Switch point", "flow units (#107/#108)", 0, 1000,  0.1f, 1 },
+  { 112, "Switch point", "SFPS", 0, 1000,  0.1f, 1 },
   { 113, "Hysteresis",   "% of span",              0, 50,    0.1f, 1 },
   { 114, "Hyst. side",   "1 = above, 0 = below",   0, 1,     1,    0 },
   { 115, "Relay polar.", "1 = active high, 0 = low", 0, 1,   1,    0 },
   { 116, "On delay",     "seconds",                0, 65000, 1,    0 },
   { 117, "Off delay",    "seconds",                0, 65000, 1,    0 },
   { 119, "Filter",       "seconds (time constant)", 0, 255,  1,    0 },
-  { 107, "Flow min",     "flow units, 4 mA",       0, 1000,  0.1f, 1 },
-  { 108, "Flow max",     "flow units, 20 mA",      0, 1000,  0.1f, 1 },
+  { 107, "Flow min",     "SFPS, flow at 4 mA",       0, 1000,  0.1f, 1 },
+  { 108, "Flow max",     "SFPS, flow at 20 mA",      0, 1000,  0.1f, 1 },
   { 49,  "Temp units",   "0 = F, 1 = C",           0, 1,     1,    0 },
 };
 constexpr uint8_t N_PARAMS = sizeof PARAMS / sizeof PARAMS[0];
@@ -490,8 +490,8 @@ void drawStep() {
   int n = mode - G_MIN + 1;
   snprintf(b, sizeof b, "STEP %d/4", n);
   ui::header(stepTitle(mode), b, ui::WARN);
-  if (mode == G_MIN)        { snprintf(now, sizeof now, "%.1f", oMin);  ui::label(12, 36, "Flow at 4 mA (4-20 mA output low end)", 1, ui::DIM); }
-  else if (mode == G_MAX)   { snprintf(now, sizeof now, "%.1f", oMax);  ui::label(12, 36, "Flow at 20 mA (4-20 mA output high end)", 1, ui::DIM); }
+  if (mode == G_MIN)        { snprintf(now, sizeof now, "%.1f", oMin);  ui::label(12, 36, "Flow at 4 mA, in SFPS (4-20 mA low end)", 1, ui::DIM); }
+  else if (mode == G_MAX)   { snprintf(now, sizeof now, "%.1f", oMax);  ui::label(12, 36, "Flow at 20 mA, in SFPS (4-20 mA high end)", 1, ui::DIM); }
   else if (mode == G_RELAY) { snprintf(now, sizeof now, "%.1f %%", oPct); ui::label(12, 36, "Relay switches at this % from low to high flow", 1, ui::DIM); }
   else {
     snprintf(now, sizeof now, "%s", isnan(oSep) ? "--" : "");

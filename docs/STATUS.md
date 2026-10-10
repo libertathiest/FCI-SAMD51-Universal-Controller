@@ -35,6 +35,13 @@
   write session (password, set, read back, restore on any mismatch, `*EXIT` saves). Tested against a **simulated FS10**
   on the Grand Central (`controller/src/fs10_sim.cpp`: two jumpers D1-D19, D18-D0), including a refused-write run.
   **Not yet tried on a real FS10**: its reply to a write, and whether it checks min < max itself, are unknown.
+- **FS10 manual facts** (06EN003394 Rev M, firmware 4.10; PDF on fluidcomponents.com, not copied here): #107/#108 are
+  CUST_FLOW_MIN/MAX in SFPS and are the 4 mA / 20 mA points; relay limit #112 is a flow in FPS and relay hysteresis
+  #113 is % of that span (default 2); #114 puts the hysteresis above (1, default) or below; page 28 (Figure 23) shows
+  flow 0-100 % against the 4-20 mA output, the hysteresis and the relay delays. The button "capture" stores the live
+  flow (#231 FLOW_FINAL, SFPS) as min, max or switch point; the manual lists no serial capture command. Scope decision:
+  the on-board setup stays as it is (typed/knob values, no capture screens, no alarm-direction screen); deeper
+  settings are the advanced list or the PC software (an HTML guide for it is a later job, like the ST51 one).
 - Bench-only settings live in `firmware/common/gc_pins.h` (knob debounce, RAM hold-back, no RTC, USB fixed off).
 - `firmware/controller/experimental-i2c/`: a time-limited I2C layer, written and never tested against a working
   device, not built. Wire is still used. The bench bus had no pull-ups; the real board has R10/R11 (4.7 kOhm).
