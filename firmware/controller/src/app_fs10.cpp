@@ -612,11 +612,11 @@ void input(board::Event e) {
     else                  { board::beep(1500, 40); openList(); }
     return;
   }
-  if (e.type == board::EV_PANEL || e.type == board::EV_PRESS) {
+  if (e.type == board::EV_PRESS) {            // (panel = back to products, handled in main.cpp)
     if (!usbMode) { clearReadings(); trendN = 0; restartPolling(); dirty = true; board::beep(1200, 40); }
   }
 }
 
 }  // namespace
 
-const App appFs10 = { "FS10 monitor", enter, leave, run, input };
+const App appFs10 = { "FS10 monitor", enter, leave, run, input, []() { return mode == MONITOR; } };

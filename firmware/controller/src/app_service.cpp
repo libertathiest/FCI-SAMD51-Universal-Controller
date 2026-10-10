@@ -350,7 +350,7 @@ void showList() {
   ui::clear();
   ui::header("Service & bring-up", "", 0);
   ui::menuDraw(list, true);
-  ui::status("Turn: choose  Push: open  Knob+button 1 s: products");
+  ui::status("Turn: choose  Push: open  Panel: products");
 }
 
 void enter() {
@@ -369,6 +369,8 @@ void input(board::Event e) {
   PAGES[current].input(e);
 }
 
+bool atTop() { return current < 0; }
+
 }  // namespace
 
-const App appService = { "Service & bring-up", enter, leave, run, input };
+const App appService = { "Service & bring-up", enter, leave, run, input, atTop };

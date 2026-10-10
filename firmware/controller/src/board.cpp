@@ -99,7 +99,17 @@ static void senseUpdate() {
 
 float vin()        { return vinF; }
 bool  supply24()   { return vinF > 18.0f; }
-bool  usbPresent() { return analogRead(PIN_USB_PRESENT) > 1500; }  // VUSB x 0.6 = 3.0 V when present
+bool  usbPresent() {                               // VUSB x 0.6 = 3.0 V (about 3700 counts) when present
+#ifdef FCI_USB_PRESENT_FIXED
+  return FCI_USB_PRESENT_FIXED;                    // bench: the pin is not wired
+#else
+  static bool present = false;                     // hysteresis: a noisy reading cannot flicker the screen
+  int v = analogRead(PIN_USB_PRESENT);
+  if (!present && v > 1800) present = true;
+  else if (present && v < 1200) present = false;
+  return present;
+#endif
+}
 float loopVolts()  { return loopV; }
 
 // 3-point calibration: piecewise linear through (V4, 4 mA), (V12, 12 mA), (V20, 20 mA).

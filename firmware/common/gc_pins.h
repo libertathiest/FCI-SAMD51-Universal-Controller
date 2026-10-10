@@ -6,6 +6,7 @@
 #include "Uart.h"
 
 #define FCI_ON_GRAND_CENTRAL
+#define FCI_USB_PRESENT_FIXED false   // bench: A2 floats, so its noise flipped the FS10 screen between modes (true = bridge mode)
 #define FCI_NO_RTC              // no DS3231 on the bench: reading it blocks the main loop for seconds
 
 // ---- wired on the bench -------------------------------------------------------------
@@ -23,14 +24,14 @@
 #define ENC_DEBOUNCE_US   1000           // bare module bounces for ~1 ms per edge (measured)
 
 // ---- not wired yet (free pins; wire a button/pot/LED here to try that feature) -------
-#define PIN_PANEL_SW      37     // panel button, to GND
+#define PIN_PANEL_SW      47     // panel button, to GND
 #define PIN_RELAY_NO      36     // FS10 relay contacts, to GND
 #define PIN_RELAY_NC      38
 #define PIN_BUZZER        39
 #define PIN_LED_RED       41     // RGB LED, common anode: LOW = on
 #define PIN_LED_GRN       43
 #define PIN_LED_BLUE      45
-#define PIN_RS485_DE      47
+#define PIN_RS485_DE      37
 #define PIN_RS485_RE_N    49
 #define PIN_AUDIO_DAC     PIN_A0 // the Grand Central's DAC0
 #define PIN_VIN_SENSE     PIN_A1 // 24 V input divider

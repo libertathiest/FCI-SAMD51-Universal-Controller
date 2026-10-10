@@ -76,9 +76,15 @@ void loop() {
       showMenu();
       continue;
     }
+    if (e.type == board::EV_PANEL && active && (!active->atTop || active->atTop())) {
+      stop();                                  // panel button = up one level; from an app's top screen: products
+      board::beep(900, 60);
+      showMenu();
+      continue;
+    }
     if (active) { active->input(e); continue; }
     if (e.type == board::EV_TURN) { if (ui::menuTurn(menu, e.delta)) board::beep(2400, 3); }
-    else if (e.type == board::EV_PRESS || e.type == board::EV_PANEL) {
+    else if (e.type == board::EV_PRESS) {      // (the panel button is "up": nothing above this menu)
       board::beep(1500, 40);
       start(menu.selected);
     }

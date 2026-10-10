@@ -8,7 +8,7 @@ namespace {
 void page(const char *title, const char *const *lines, uint8_t n) {
   ui::header(title, "COMING NEXT", ui::WARN);
   for (uint8_t i = 0; i < n; i++) ui::label(12, 44 + i * 18, lines[i], 1, ui::FG);
-  ui::status("Knob + panel button held 1 s: choose product");
+  ui::status("Panel button: back to products");
 }
 
 void none() {}
@@ -39,6 +39,6 @@ void rs485() {
 
 }  // namespace
 
-const App appSt51      = { "ST51 (FC88)",   st51,      none, none, noInput };
-const App appGenerator = { "Generator",     generator, none, none, noInput };
-const App appRs485     = { "RS-485 tester", rs485,     none, none, noInput };
+const App appSt51      = { "ST51 (FC88)",   st51,      none, none, noInput, nullptr };
+const App appGenerator = { "Generator",     generator, none, none, noInput, nullptr };
+const App appRs485     = { "RS-485 tester", rs485,     none, none, noInput, nullptr };
