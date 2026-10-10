@@ -1,0 +1,97 @@
+// ST51 / ST75 meter session: a non-blocking state machine that talks to the meter over RS-232 (9600 8N1).
+// Plain C++ with an abstract serial Port, so the same code runs against the simulated meter in host tests,
+// against the bench simulator on the Grand Central, and on the real board.
+//
+// Rules learned on real meters (see the ST51 browser page): commands are upper case ended with CR; a reply is
+// complete when it ends with a prompt (">" or "Enter Cmd:") or after 300 ms of silence; a second "T" while T
+// streams EXITS T; one ENTER leaves T; ESC then ENTER brings up the mode menu.
+#pragma once
+#include "st51_parse.h"
+
+namespace st51 {
+
+struct Port {
+  void *ctx;
+  size_t (*read)(void *ctx, char *buf, size_t max);       // bytes received (non-blocking)
+  void (*write)(void *ctx, const char *buf, size_t n);
+  uint32_t (*now)(void *ctx);                             // milliseconds
+};
+
+struct Identity {
+  char serial[16]; int unitsCode; float lineSize, cmin, cmax;
+  bool haveSerial, haveUnits, haveLine, haveCmin, haveCmax;
+};
+const char *unitsName(int code);                           // 0 SFPS 1 SCFM 2 SCFH 3 LB/H 4 GPM 5 SMPS 6 NCMH 7 NCMM 8 KG/H 9 LPM
+
+struct Monitor {
+  float flow, temp, total; char unit[12];
+  uint32_t groups;                                         // complete T groups seen
+  uint32_t lastMs;                                         // time of the last complete group
+};
+
+struct DumpEntry { char name[20]; char value[24]; };
+constexpr int DUMP_MAX = 128;
+
+class Session {
+ public:
+  explicit Session(const Port &p) : port_(p) {}
+  void service();                                          // call as often as possible
+
+  enum Op : uint8_t { OP_IDLE, OP_CONNECT, OP_RS232, OP_IDENTITY, OP_MONITOR, OP_LEAVE_MONITOR, OP_DUMP, OP_DIALOG };
+  enum Conn : uint8_t { C_UNKNOWN, C_READY, C_MODE_MENU, C_NO_REPLY, C_ODD };
+  enum Result : uint8_t { R_NONE, R_OK, R_FAILED };
+
+  // ---- operations (each starts work; poll op()/result())
+  void connect();                  // ENTER; if no "menu: >", ESC then ENTER to look for the mode menu
+  void chooseRs232();              // only from C_MODE_MENU: sends "1" and waits for the letter menu
+  void readIdentity();             // Y, 357, RSN REU RL0 RCM RCX, back to the menu
+  void startMonitor();             // T
+  void stopMonitor();              // one ENTER, expect "menu: >"
+  void startDump();                // D, then ENTER for each parameter
+  void cancelDump();
+  void send(const char *text);     // dialog: text + CR; the classified reply lands in reply()
+  void sendEsc();
+  void sendEnter() { send(""); }
+
+  Op op() const { return op_; }
+  Result result() const { return result_; }
+  Conn conn() const { return conn_; }
+  const Info &reply() const { return reply_; }             // last complete reply, classified
+  bool replyFresh() const { return replyFresh_; }
+  void clearReplyFlag() { replyFresh_ = false; }
+  const Identity &identity() const { return id_; }
+  const Monitor &monitor() const { return mon_; }
+  bool monitorStale(uint32_t ms = 3000);
+  int dumpCount() const { return nDump_; }
+  const DumpEntry &dumpEntry(int i) const { return dump_[i]; }
+  bool dumpDone() const { return dumpDone_; }
+  const char *dumpNote() const { return dumpNote_; }
+
+ private:
+  void tx(const char *s, size_t n);
+  void txLine(const char *s);
+  void begin(Op o, uint16_t timeoutMs);
+  void finish(Result r);
+  bool collect();                                          // gather bytes; true when a reply is complete
+  void feedMonitor(const char *b, size_t n);
+  void onReply();
+  void identityStep();
+  void dumpStep();
+  void recoverStep();
+  bool cliValue(const char *mnemonic, char *out, size_t cap);
+
+  Port port_;
+  Op op_ = OP_IDLE; Result result_ = R_NONE; Conn conn_ = C_UNKNOWN;
+  uint8_t step_ = 0, tries_ = 0;
+  uint32_t deadline_ = 0, lastRx_ = 0, started_ = 0, escAt_ = 0;
+  char rx_[220]; size_t rxLen_ = 0;
+  Info reply_; bool replyFresh_ = false;
+  Identity id_ = {};
+  Monitor mon_ = {};
+  uint8_t gIdx_ = 0; bool gActive_ = false; char gLine_[32]; uint8_t gLen_ = 0; float gv_[3]; char gunit_[12];
+  DumpEntry dump_[DUMP_MAX]; int nDump_ = 0; bool dumpDone_ = false; char dumpNote_[40];
+  bool waitingEsc_ = false, escPend_ = false;
+  uint8_t gHave_ = 0;
+};
+
+}  // namespace st51

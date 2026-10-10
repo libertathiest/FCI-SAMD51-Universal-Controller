@@ -1,0 +1,282 @@
+#include "st51_session.h"
+#include <string.h>
+#include <stdlib.h>
+#include <ctype.h>
+#include <stdio.h>
+#include <strings.h>
+
+namespace st51 {
+
+static const uint16_t REPLY_MS = 1500;      // wait for a reply
+static const uint16_t MODE_MS = 900;        // wait when probing for the letter menu / mode menu
+static const uint16_t ESC_GAP_MS = 150;     // between ESC and the ENTER that follows it
+
+const char *unitsName(int code) {
+  static const char *const n[10] = { "SFPS", "SCFM", "SCFH", "LB/H", "GPM", "SMPS", "NCMH", "NCMM", "KG/H", "LPM" };
+  return code >= 0 && code < 10 ? n[code] : "?";
+}
+
+static void cpy(char *dst, size_t cap, const char *src) { strncpy(dst, src, cap - 1); dst[cap - 1] = 0; }
+
+void Session::tx(const char *s, size_t n) { port_.write(port_.ctx, s, n); }
+void Session::txLine(const char *s) { tx(s, strlen(s)); tx("\r", 1); }
+
+void Session::begin(Op o, uint16_t timeoutMs) {
+  op_ = o; result_ = R_NONE; step_ = 0; tries_ = 0; rxLen_ = 0; replyFresh_ = false;
+  started_ = port_.now(port_.ctx); deadline_ = started_ + timeoutMs; waitingEsc_ = false;
+}
+void Session::finish(Result r) { result_ = r; op_ = OP_IDLE; deadline_ = 0; waitingEsc_ = false; }
+
+bool Session::monitorStale(uint32_t ms) {
+  uint32_t now = port_.now(port_.ctx);
+  return now - (mon_.groups ? mon_.lastMs : started_) > ms;
+}
+
+// ---------------------------------------------------------------- operations
+void Session::connect() {
+  begin(OP_CONNECT, MODE_MS); conn_ = C_UNKNOWN;
+  tx("\r", 1);
+}
+
+void Session::chooseRs232() {
+  begin(OP_RS232, REPLY_MS);
+  txLine("1");
+}
+
+void Session::readIdentity() {
+  begin(OP_IDENTITY, REPLY_MS);
+  memset(&id_, 0, sizeof id_);
+  txLine("Y");
+}
+
+void Session::startMonitor() {
+  begin(OP_MONITOR, 0);
+  deadline_ = 0; gActive_ = false; gLen_ = 0; gIdx_ = 0; escPend_ = false; gHave_ = 0;
+  mon_.groups = 0; mon_.lastMs = 0;
+  txLine("T");
+}
+
+void Session::stopMonitor() {
+  begin(OP_LEAVE_MONITOR, REPLY_MS);
+  tx("\r", 1);
+}
+
+void Session::startDump() {
+  begin(OP_DUMP, 2000);
+  nDump_ = 0; dumpDone_ = false; dumpNote_[0] = 0;
+  txLine("D");
+}
+
+void Session::cancelDump() {
+  if (op_ != OP_DUMP) return;
+  begin(OP_LEAVE_MONITOR, REPLY_MS);       // Q lands in T on the real meter; ENTER then returns to the menu
+  dumpDone_ = true; cpy(dumpNote_, sizeof dumpNote_, "cancelled");
+  txLine("Q");
+}
+
+void Session::send(const char *text) {
+  begin(OP_DIALOG, REPLY_MS);
+  txLine(text);
+}
+
+void Session::sendEsc() {
+  begin(OP_DIALOG, 600);
+  tx("\x1b", 1);
+}
+
+// ---------------------------------------------------------------- monitor stream (T)
+void Session::feedMonitor(const char *b, size_t n) {
+  uint32_t now = port_.now(port_.ctx);
+  for (size_t i = 0; i < n; i++) {
+    unsigned char c = (unsigned char)b[i];
+    if (escPend_) {
+      escPend_ = false;
+      if (c == 'L') { gActive_ = true; gIdx_ = 0; gLen_ = 0; gHave_ = 0; }     // ESC L starts a group: flow, temp, total
+      continue;
+    }
+    if (c == 0x1B) { escPend_ = true; continue; }
+    if (c == '\r' || c == '\n') {
+      if (!gLen_) continue;
+      gLine_[gLen_] = 0; gLen_ = 0;
+      char *e; const char *p = gLine_;
+      while (*p == ' ') p++;
+      float v = strtof(p, &e);
+      if (e == p) continue;                                   // not a number line (the echoed T)
+      while (*e == ' ') e++;
+      char unit[12]; cpy(unit, sizeof unit, e);
+      size_t ul = strlen(unit); while (ul && unit[ul - 1] == ' ') unit[--ul] = 0;
+      uint8_t slot;
+      if (gActive_) slot = gIdx_++;                           // by position within the group
+      else if (!strncmp(unit, "Deg", 3)) slot = 1;           // no ESC markers seen: go by the unit text
+      else slot = (gHave_ & 1) ? 2 : 0;
+      if (slot > 2) continue;
+      gv_[slot] = v; gHave_ |= 1 << slot;
+      if (slot == 0) cpy(gunit_, sizeof gunit_, unit);
+      if (gHave_ == 7) {
+        mon_.flow = gv_[0]; mon_.temp = gv_[1]; mon_.total = gv_[2]; cpy(mon_.unit, sizeof mon_.unit, gunit_);
+        mon_.groups++; mon_.lastMs = now; gHave_ = 0; gActive_ = false; gIdx_ = 0;
+      }
+      continue;
+    }
+    if (c >= 0x20 && c < 0x7F && gLen_ < sizeof gLine_ - 1) gLine_[gLen_++] = (char)c;
+  }
+}
+
+// ---------------------------------------------------------------- reply handling
+void Session::service() {
+  uint32_t now = port_.now(port_.ctx);
+  if (waitingEsc_ && now >= escAt_) { tx("\r", 1); waitingEsc_ = false; deadline_ = now + MODE_MS; }
+  char b[64]; size_t n = port_.read(port_.ctx, b, sizeof b);
+  if (op_ == OP_MONITOR) { if (n) feedMonitor(b, n); return; }
+  if (n) {
+    if (rxLen_ + n > sizeof rx_) {                             // keep the newest bytes
+      size_t drop = rxLen_ + n - sizeof rx_;
+      if (drop >= rxLen_) { rxLen_ = 0; } else { memmove(rx_, rx_ + drop, rxLen_ - drop); rxLen_ -= drop; }
+    }
+    memcpy(rx_ + rxLen_, b, n); rxLen_ += n; lastRx_ = now;
+  }
+  if (op_ == OP_IDLE) { rxLen_ = 0; return; }
+  if (waitingEsc_) return;
+  bool complete = rxLen_ && ((now - lastRx_ >= 15 && endsWithPrompt(rx_, rxLen_)) || now - lastRx_ >= 300);
+  if (complete) { classify(rx_, rxLen_, reply_); replyFresh_ = true; onReply(); }
+  else if (!rxLen_ && deadline_ && now > deadline_) {
+    // timeout: nothing arrived
+    memset(&reply_, 0, sizeof reply_); reply_.kind = K_EMPTY; replyFresh_ = true;
+    onReply();
+  }
+}
+
+// One complete (or empty, on timeout) reply is in reply_. Decide the next step for the current operation.
+void Session::onReply() {
+  rxLen_ = 0;
+  uint32_t now = port_.now(port_.ctx);
+  bool none = reply_.kind == K_EMPTY;
+  deadline_ = now + REPLY_MS;
+  switch (op_) {
+    case OP_CONNECT:
+      if (step_ == 0) {                                        // reply to the first ENTER
+        if (reply_.kind == K_PROMPT) { conn_ = C_READY; finish(R_OK); return; }
+        if (reply_.kind == K_MENU) { conn_ = C_MODE_MENU; finish(R_OK); return; }
+        if (reply_.kind == K_PAIR && tries_ < 2) { tries_++; txLine("Q"); return; }   // inside D: Q lands in T, ENTER then gives the menu
+        if (!none && tries_ < 4) { tries_++; tx("\r", 1); return; }                  // T streaming or another reply: ENTER
+        step_ = 1; tx("\x1b", 1); escAt_ = now + ESC_GAP_MS; waitingEsc_ = true; deadline_ = 0; return;   // ESC, then ENTER
+      }
+      if (reply_.kind == K_PROMPT) { conn_ = C_READY; finish(R_OK); }
+      else if (reply_.kind == K_MENU) { conn_ = C_MODE_MENU; finish(R_OK); }
+      else if (none) { conn_ = C_NO_REPLY; finish(R_FAILED); }
+      else { conn_ = C_ODD; finish(R_OK); }
+      return;
+
+    case OP_RS232:
+      if (reply_.kind == K_PROMPT) { conn_ = C_READY; finish(R_OK); return; }
+      if (tries_++ < 3) { tx("\r", 1); return; }               // the banner may arrive before the prompt: ENTER for it
+      conn_ = C_ODD; finish(R_FAILED); return;
+
+    case OP_IDENTITY: identityStep(); return;
+    case OP_DUMP: dumpStep(); return;
+    case OP_LEAVE_MONITOR: recoverStep(); return;
+
+    case OP_DIALOG:
+      if (reply_.kind == K_PROMPT) conn_ = C_READY;
+      finish(none ? R_FAILED : R_OK);
+      return;
+    default: finish(R_FAILED); return;
+  }
+}
+
+void Session::recoverStep() {                                  // ENTER until the meter shows "menu: >"
+  if (reply_.kind == K_PROMPT) { conn_ = C_READY; finish(R_OK); return; }
+  if (tries_++ < 4) { tx("\r", 1); return; }
+  conn_ = C_ODD; finish(R_FAILED);
+}
+
+// ---------------------------------------------------------------- identity through the command line
+bool Session::cliValue(const char *mn, char *out, size_t cap) {
+  // lines of the last reply, cleaned
+  static const char *const known[] = { "SN", "EU", "L0", "CM", "CX" };
+  char echo[6]; snprintf(echo, sizeof echo, "R%s", mn);
+  const char *cand = nullptr; char candBuf[32]; candBuf[0] = 0;
+  const Info &i = reply_;
+  for (int k = i.nLines - 1; k >= 0; k--) {
+    const char *ln = i.lines[k];
+    if (!*ln) continue;
+    if (!strncasecmp(ln, "Enter", 5) || !strncasecmp(ln, "menu", 4) || !strcmp(ln, ">")) continue;
+    if (!strcasecmp(ln, echo)) continue;
+    size_t ml = strlen(mn);
+    if (!strncasecmp(ln, mn, ml) && !isalnum((unsigned char)ln[ml])) {       // own mnemonic: "SN 123" / "SN=123" / "SN: 123"
+      const char *v = ln + ml;
+      while (*v == ' ' || *v == '=' || *v == ':') v++;
+      cpy(out, cap, v); return out[0] != 0;
+    }
+    if (!cand) { cand = ln; cpy(candBuf, sizeof candBuf, ln); }
+  }
+  if (!cand) return false;
+  for (const char *o : known) {                                // a reply that announces a different request: out of step
+    if (!strcmp(o, mn)) continue;
+    size_t ol = strlen(o);
+    if (!strncasecmp(candBuf, o, ol) && !isalnum((unsigned char)candBuf[ol])) return false;
+    if (candBuf[0] == 'R' && !strncasecmp(candBuf + 1, o, ol)) return false;
+  }
+  cpy(out, cap, candBuf); return true;                          // a bare value
+}
+
+void Session::identityStep() {
+  // steps: 0 reply to "Y"; 1 reply to "357"; 2..6 reads; 7,8 ENTER ENTER
+  static const char *const cmd[5] = { "RSN", "REU", "RL0", "RCM", "RCX" };
+  static const char *const mn[5] = { "SN", "EU", "L0", "CM", "CX" };
+  if (step_ == 0) {
+    if (reply_.kind == K_EMPTY) { finish(R_FAILED); return; }
+    step_ = 1; txLine("357"); return;
+  }
+  if (step_ == 1) {
+    if (reply_.kind == K_EMPTY || reply_.kind == K_PROMPT) { finish(R_FAILED); return; }   // no command line
+    step_ = 2; txLine(cmd[0]); return;
+  }
+  if (step_ >= 2 && step_ <= 6) {
+    int k = step_ - 2; char v[32];
+    bool ok = cliValue(mn[k], v, sizeof v);
+    char *e;
+    switch (k) {
+      case 0: if (ok && v[0]) { cpy(id_.serial, sizeof id_.serial, v); id_.haveSerial = true; } break;
+      case 1: { long u = strtol(v, &e, 10); if (ok && e != v && *e == 0 && u >= 0 && u <= 9) { id_.unitsCode = (int)u; id_.haveUnits = true; } break; }
+      case 2: { float f = strtof(v, &e); if (ok && e != v) { id_.lineSize = f; id_.haveLine = true; } break; }
+      case 3: { float f = strtof(v, &e); if (ok && e != v) { id_.cmin = f; id_.haveCmin = true; } break; }
+      case 4: { float f = strtof(v, &e); if (ok && e != v) { id_.cmax = f; id_.haveCmax = true; } break; }
+    }
+    step_++;
+    if (step_ <= 6) txLine(cmd[step_ - 2]); else tx("\r", 1);
+    return;
+  }
+  if (step_ == 7) { step_ = 8; tx("\r", 1); return; }
+  // step 8: back at the letter menu?
+  if (reply_.kind == K_PROMPT) conn_ = C_READY;
+  finish(R_OK);
+}
+
+// ---------------------------------------------------------------- D menu dump
+void Session::dumpStep() {
+  if (dumpDone_) {                                              // leaving: ENTER until the prompt
+    if (reply_.kind == K_PROMPT) { conn_ = C_READY; finish(R_OK); return; }
+    if (tries_++ < 4) { tx("\r", 1); return; }
+    finish(R_FAILED); return;
+  }
+  if (reply_.kind == K_PAIR) {
+    if (nDump_ >= DUMP_MAX) { dumpDone_ = true; cpy(dumpNote_, sizeof dumpNote_, "too many parameters"); tries_ = 0; txLine("Q"); return; }
+    cpy(dump_[nDump_].name, sizeof dump_[nDump_].name, reply_.name);
+    cpy(dump_[nDump_].value, sizeof dump_[nDump_].value, reply_.value);
+    nDump_++;
+    tx("\r", 1);                                                // next parameter
+    return;
+  }
+  if (reply_.kind == K_READING || reply_.kind == K_PROMPT) {      // after the last parameter the meter drops into T, then the menu
+    dumpDone_ = true; dumpNote_[0] = 0; tries_ = 0;
+    if (reply_.kind == K_PROMPT) { conn_ = C_READY; finish(R_OK); return; }
+    tx("\r", 1); return;
+  }
+  // timeout or something that is not a parameter
+  dumpDone_ = true; tries_ = 0;
+  cpy(dumpNote_, sizeof dumpNote_, reply_.kind == K_EMPTY ? "meter stopped answering" : "unexpected reply");
+  txLine("Q");
+}
+
+}  // namespace st51

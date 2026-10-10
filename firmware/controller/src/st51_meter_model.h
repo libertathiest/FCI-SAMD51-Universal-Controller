@@ -1,0 +1,62 @@
+// A simulated ST51 / ST75 meter, for testing the controller's ST51 product without a meter.
+// Pure C++ (no Arduino calls): the same model runs in host tests on a PC and on the Grand Central bench.
+//
+// Formats come from recordings of real meters (D-menu 2026-09-08, T stream 2026-09-10, mode menu from the ST51 page):
+//   - letter menu prompt  "menu: >", every typed character echoed, lines end CR LF
+//   - D: each ENTER prints "Label:  \r\n value>" (fixed-width text padded with NULs); after the last
+//     parameter the meter drops into T; one more ENTER returns to "menu: >"
+//   - T: a group "\x1bL<flow> <units>\n<temp> Degrees F\n<total> SCF" about every 500 ms until ENTER
+//   - ESC then ENTER shows the mode menu "Mode? 1=RS-232 2=Modbus 3=HART 4=Config 5=Update Firmware >"
+//   - Y then 357 opens the command line ("Enter Cmd:"): RSN REU RL0 RCM RCX read values
+// The Z (flow unit set-up) dialog here is INVENTED to exercise menu / value / Y-N / passcode handling: the real
+// meter's Z screens are not recorded yet.
+#pragma once
+#include <stdint.h>
+#include <stddef.h>
+
+namespace st51sim {
+
+struct Config {
+  bool startAtLetterMenu = true;   // false: starts in a non-RS-232 mode (silent) until ESC, ENTER, 1
+  bool silentOtherModes = true;    // HART / Modbus: no answers to anything but ESC
+};
+
+class Meter {
+ public:
+  explicit Meter(const Config &cfg = Config());
+  void feed(char c, uint32_t nowMs);                         // a byte from the controller
+  size_t take(char *out, size_t max, uint32_t nowMs);        // bytes the meter sends (T group timing uses nowMs)
+
+  enum State : uint8_t { S_SILENT, S_MODE_MENU, S_LETTER, S_D, S_T, S_CLI_PASS, S_CLI,
+                         S_Z_PASS, S_Z_UNITS, S_Z_LINE, S_Z_CMIN, S_Z_CMAX, S_Z_CONFIRM };
+  State state() const { return state_; }
+  const char *unitName() const;
+  float cmin() const { return cmin_; }
+  float cmax() const { return cmax_; }
+  float lineSize() const { return line_; }
+  int zWrites() const { return zWrites_; }                   // times a Z dialog saved changes (test hook)
+  int unitsCode() const { return units_; }
+
+ private:
+  void put(const char *s);
+  void putc_(char c);
+  void line(const char *cmd);                                // a completed input line
+  void prompt();
+  void dPair(int i);
+  void tGroup();
+
+  Config cfg_;
+  State state_;
+  char in_[24]; uint8_t inLen_ = 0;
+  char outq_[900]; uint16_t head_ = 0, tail_ = 0;
+  int dIndex_ = 0;
+  uint32_t lastT_ = 0; bool tStarted_ = false;
+  float total_ = 228.9f;
+  // Z dialog working values and the committed ones
+  int units_ = 1; float cmin_ = 100.0f, cmax_ = 4300.0f, line_ = 16.0f;
+  int zUnits_ = 1; float zCmin_ = 0, zCmax_ = 0, zLine_ = 0;
+  int zWrites_ = 0;
+  uint32_t tNow_ = 0;
+};
+
+}  // namespace st51sim
