@@ -539,7 +539,7 @@ void dialogInput(board::Event e) {
           float v = spinV + e.clicks * 0.1f;
           v = roundf(v * 10.0f) / 10.0f;                                                   // always on the 0.1 grid
           if (v > SPIN_MAX) v = SPIN_MAX;
-          if (v < -SPIN_MAX) v = -SPIN_MAX;
+          if (v < 0) v = 0;                                                                  // Z items are never negative
           spinV = v; drawSpinValue();
         } else if (e.type == board::EV_PRESS) { char b[16]; spinText(b, sizeof b); board::beep(1500, 30); sendAnswer(b); }
         else if (e.type == board::EV_LONG) { spinText(ed, sizeof ed); edLen = (uint8_t)strlen(ed); palSel = 0; board::beep(1800, 20); drawDialogDigits(); }
