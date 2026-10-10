@@ -2,6 +2,25 @@
 #include <Wire.h>
 #include <FlashStorage_SAMD.h>
 
+// Board-specific settings; the Grand Central dev map (common/gc_pins.h) overrides them.
+#ifndef ENC_PIN_MODE
+#define ENC_PIN_MODE INPUT                 // FCI board has external pull-ups
+#endif
+#ifndef ENC_QUARTERS_PER_DETENT
+#define ENC_QUARTERS_PER_DETENT 4          // quadrature steps per click
+#endif
+
+#ifndef ENC_DEBOUNCE_US
+#define ENC_DEBOUNCE_US 0                  // 0 = decode in the interrupt (the FCI board's RC filters do the debounce)
+#endif
+
+#ifdef FCI_GC_DEV
+volatile uint32_t dbgIsr = 0, dbgLoops = 0, dbgSteps = 0;   // bench diagnostics, read over SWD
+#define DBG(x) (x)++
+#else
+#define DBG(x)
+#endif
+
 namespace board {
 
 // ---------------------------------------------------------------- settings (flash)
@@ -103,10 +122,48 @@ static volatile int32_t encQuarter = 0;
 static volatile uint8_t encState = 0;
 static const int8_t QUAD[16] = { 0,-1,1,0, 1,0,0,-1, -1,0,0,1, 0,1,-1,0 };
 
+#if ENC_DEBOUNCE_US
+static volatile uint32_t encEdgeUs = 0;    // time of the last edge (bare-module bench: contact bounce)
+static uint8_t encAccepted = 0;
+static int8_t encLastDir = 1;
+static volatile uint8_t encFirst = 0;       // A/B right after the first edge of a movement:
+static volatile bool encFirstValid = false; //   which channel moved first gives the direction
+#endif
+
 static void encIsr() {
+  DBG(dbgIsr);
+#if ENC_DEBOUNCE_US
+  encEdgeUs = micros();                    // only note the edge; serviceEncoder() decodes once it is quiet
+  if (!encFirstValid) { encFirst = (digitalRead(PIN_ENC_A) << 1) | digitalRead(PIN_ENC_B); encFirstValid = true; }
+#else
   encState = ((encState << 2) | (digitalRead(PIN_ENC_A) << 1) | digitalRead(PIN_ENC_B)) & 0x0F;
   encQuarter += QUAD[encState];
+#endif
 }
+
+#if ENC_DEBOUNCE_US
+// Take a new A/B state only after it has been stable for ENC_DEBOUNCE_US; step the Gray-code table.
+static void encDebounce() {
+  noInterrupts(); uint32_t t = encEdgeUs; interrupts();
+  if (micros() - t < ENC_DEBOUNCE_US) return;          // still bouncing
+  uint8_t raw = (digitalRead(PIN_ENC_A) << 1) | digitalRead(PIN_ENC_B);
+  if (raw != encAccepted) {
+    int8_t d = QUAD[((encAccepted << 2) | raw) & 0x0F];
+    if (d) {
+      encLastDir = d > 0 ? 1 : -1;
+    } else {                                           // both channels changed within the bounce window
+      int8_t d1 = encFirstValid ? QUAD[((encAccepted << 2) | encFirst) & 0x0F] : 0;
+      encLastDir = d1 > 0 ? 1 : d1 < 0 ? -1 : encLastDir;   // first mover tells the direction
+      d = 2 * encLastDir;
+    }
+    noInterrupts(); encQuarter += d; interrupts();
+    DBG(dbgSteps);
+    encAccepted = raw;
+  }
+  encFirstValid = false;                               // quiet again: next movement starts fresh
+}
+#endif
+
 int32_t encoderRaw() { noInterrupts(); int32_t v = encQuarter; interrupts(); return v; }
 
 static Event queue[16];
@@ -130,10 +187,13 @@ static int32_t encUsed = 0;
 static uint32_t lastDetentMs = 0;
 
 static void serviceEncoder() {
+#if ENC_DEBOUNCE_US
+  encDebounce();
+#endif
   int32_t raw = encoderRaw();
-  while (raw - encUsed >= 4 || encUsed - raw >= 4) {
+  while (raw - encUsed >= ENC_QUARTERS_PER_DETENT || encUsed - raw >= ENC_QUARTERS_PER_DETENT) {
     int8_t dir = raw > encUsed ? 1 : -1;
-    encUsed += 4 * dir;
+    encUsed += ENC_QUARTERS_PER_DETENT * dir;
     uint32_t t = millis(), dt = t - lastDetentMs;
     lastDetentMs = t;
     int16_t step = dt < 25 ? 8 : dt < 50 ? 4 : dt < 90 ? 2 : 1;
@@ -180,6 +240,9 @@ static uint8_t bcd(uint8_t v) { return (v & 0x0F) + 10 * (v >> 4); }
 static uint8_t tobcd(uint8_t v) { return ((v / 10) << 4) | (v % 10); }
 
 static void rtcRead() {
+#ifdef FCI_NO_RTC
+  rtc.valid = false; return;               // bench: no DS3231; the I2C driver hangs on the empty bus
+#endif
   Wire.beginTransmission(0x68); Wire.write(0x00);
   if (Wire.endTransmission() != 0 || Wire.requestFrom((uint8_t)0x68, (uint8_t)7) != 7) {
     rtc.valid = false; return;
@@ -198,6 +261,9 @@ Time now() { return rtc; }
 float rtcTempC() { return rtcTemp; }
 
 bool setTime(const Time &t) {
+#ifdef FCI_NO_RTC
+  (void)t; return false;
+#endif
   Wire.beginTransmission(0x68);
   Wire.write(0x00);
   Wire.write(tobcd(t.s)); Wire.write(tobcd(t.m)); Wire.write(tobcd(t.h));   // 24-hour
@@ -216,14 +282,20 @@ void begin() {
   pinMode(PIN_LED_RED, OUTPUT); pinMode(PIN_LED_GRN, OUTPUT); pinMode(PIN_LED_BLUE, OUTPUT);
   ledRaw(false, false, false);
   pinMode(PIN_BUZZER, OUTPUT); digitalWrite(PIN_BUZZER, LOW);
-  pinMode(PIN_ENC_A, INPUT); pinMode(PIN_ENC_B, INPUT);          // board pull-ups R21/R19
-  pinMode(PIN_ENC_SW, INPUT); pinMode(PIN_PANEL_SW, INPUT);      // board pull-ups R18/R2
+  pinMode(PIN_ENC_A, ENC_PIN_MODE); pinMode(PIN_ENC_B, ENC_PIN_MODE);   // FCI: board pull-ups R21/R19
+  pinMode(PIN_ENC_SW, ENC_PIN_MODE); pinMode(PIN_PANEL_SW, ENC_PIN_MODE);  // FCI: board pull-ups R18/R2
   pinMode(PIN_RELAY_NO, INPUT_PULLUP); pinMode(PIN_RELAY_NC, INPUT_PULLUP);
   pinMode(PIN_RS485_DE, OUTPUT); digitalWrite(PIN_RS485_DE, LOW);        // RS-485 driver off
   pinMode(PIN_RS485_RE_N, OUTPUT); digitalWrite(PIN_RS485_RE_N, LOW);
+#ifdef PIN_TFT_BL
+  pinMode(PIN_TFT_BL, OUTPUT); digitalWrite(PIN_TFT_BL, HIGH);   // bench display backlight
+#endif
   analogReadResolution(12);
   analogWriteResolution(12);
   encState = (digitalRead(PIN_ENC_A) << 1) | digitalRead(PIN_ENC_B);
+#if ENC_DEBOUNCE_US
+  encAccepted = encState & 3;
+#endif
   attachInterrupt(digitalPinToInterrupt(PIN_ENC_A), encIsr, CHANGE);
   attachInterrupt(digitalPinToInterrupt(PIN_ENC_B), encIsr, CHANGE);
   Wire.begin();
@@ -233,6 +305,7 @@ void begin() {
 }
 
 void service() {
+  DBG(dbgLoops);
   uint32_t t = millis();
   if (flashUntil && (int32_t)(t - flashUntil) >= 0) { flashUntil = 0; ledRaw(baseR, baseG, baseB); }
   if (secondHz && (int32_t)(t - secondAt) >= 0) { tone(PIN_BUZZER, secondHz, secondMs); secondHz = 0; }

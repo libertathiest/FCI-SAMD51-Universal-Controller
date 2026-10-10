@@ -2,6 +2,9 @@
 // LEDs, buzzer, supply/USB/loop sensing, encoder and buttons, RTC, settings.
 #pragma once
 #include <Arduino.h>
+#ifdef FCI_GC_DEV
+#include "../../common/gc_pins.h"   // Grand Central bench pin map
+#endif
 
 namespace board {
 
