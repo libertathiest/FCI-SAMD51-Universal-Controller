@@ -16,13 +16,13 @@ constexpr uint8_t N_PRODUCTS = sizeof PRODUCTS / sizeof PRODUCTS[0];
 constexpr uint8_t SERVICE_INDEX = N_PRODUCTS - 1;
 
 static const char *names[N_PRODUCTS];
-static ui::Menu menu = { names, N_PRODUCTS, 0, 0 };
+static ui::Menu menu = { names, N_PRODUCTS, 0, 0, true, 0 };   // blue selection; only the title bar is orange
 static const App *active = nullptr;
 static uint8_t lastSecond = 0xFF;
 
 static void showMenu() {
   ui::clear();
-  ui::header("Select product", "", 0);
+  ui::header("Select product", "", 0, ui::MENU_BAR, true);
   ui::menuDraw(menu, true);
   ui::status("Turn: choose    Push: start");
 }

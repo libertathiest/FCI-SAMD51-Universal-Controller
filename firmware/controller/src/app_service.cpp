@@ -343,7 +343,7 @@ const Page PAGES[] = {
 };
 constexpr uint8_t N_PAGES = sizeof PAGES / sizeof PAGES[0];
 const char *pageNames[N_PAGES];
-ui::Menu list = { pageNames, N_PAGES, 0, 0 };
+ui::Menu list = { pageNames, N_PAGES, 0, 0, true, 0 };
 int8_t current = -1;
 
 void showList() {

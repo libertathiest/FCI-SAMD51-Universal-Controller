@@ -1,6 +1,8 @@
 #include "ui.h"
 #include "board.h"
 #include "app.h"
+#include <Fonts/FreeSansBold9pt7b.h>
+#include <Fonts/FreeSansBold12pt7b.h>
 
 namespace ui {
 
@@ -14,6 +16,21 @@ static void text(int16_t x, int16_t y, const char *s, uint8_t size, uint16_t fg,
   tft.setTextColor(fg, bg);
   tft.setCursor(x, y);
   tft.print(s);
+}
+
+// Text in a GFX proportional font, placed inside the box (x0, y0, w, h), centred vertically and
+// optionally horizontally. These fonts do not paint a background: the caller has filled the box.
+static void ftext(const GFXfont *f, int16_t x0, int16_t y0, int16_t w, int16_t h, const char *s,
+                  uint16_t fg, bool center) {
+  int16_t bx, by; uint16_t bw, bh;
+  tft.setFont(f);
+  tft.getTextBounds(s, 0, 0, &bx, &by, &bw, &bh);
+  int16_t x = (center ? x0 + (w - (int16_t)bw) / 2 : x0) - bx;
+  int16_t y = y0 + (h - (int16_t)bh) / 2 - by;
+  tft.setTextColor(fg);
+  tft.setCursor(x, y);
+  tft.print(s);
+  tft.setFont(nullptr);
 }
 
 void begin() {
@@ -36,10 +53,10 @@ void clear() {
   info();
 }
 
-void header(const char *title, const char *mode, uint16_t modeColour) {
-  tft.fillRect(0, 0, W, HEADER_H, ACCENT);
-  text(6, 6, title, 2, FG, ACCENT);
-  if (mode && *mode) {
+void header(const char *title, const char *mode, uint16_t modeColour, uint16_t bar, bool centerTitle) {
+  tft.fillRect(0, 0, W, HEADER_H, bar);
+  ftext(&FreeSansBold12pt7b, 6, 0, W - 12, HEADER_H, title, FG, centerTitle);
+  if (!centerTitle && mode && *mode) {
     int16_t mw = strlen(mode) * 6 + 8;
     tft.fillRoundRect(W - mw - 4, 5, mw, 16, 3, modeColour);
     text(W - mw, 9, mode, 1, BG, modeColour);
@@ -85,8 +102,10 @@ constexpr uint8_t VISIBLE = 5;
 static void menuRow(Menu &m, uint8_t i) {
   int16_t y = MENU_TOP + (i - m.top) * ROW_H;
   bool on = i == m.selected;
-  tft.fillRoundRect(8, y, W - 16, ROW_H - 5, 5, on ? ACCENT : PANEL);
-  text(20, y + 7, m.items[i], 2, on ? FG : DIM, on ? ACCENT : PANEL);
+  uint16_t sel = m.selColour ? m.selColour : ACCENT;
+  tft.fillRoundRect(8, y, W - 16, ROW_H - 5, 5, on ? sel : PANEL);
+  if (m.centered) ftext(&FreeSansBold12pt7b, 8, y, W - 16, ROW_H - 5, m.items[i], on ? FG : 0xC618, true);
+  else text(20, y + 7, m.items[i], 2, on ? FG : DIM, on ? sel : PANEL);
 }
 
 void menuDraw(Menu &m, bool full) {

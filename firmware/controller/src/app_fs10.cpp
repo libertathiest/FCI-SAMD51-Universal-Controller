@@ -249,7 +249,7 @@ Mode mode = MONITOR;
 float pv[N_PARAMS];                          // values read from the FS10 (NAN = not yet)
 char rowText[N_PARAMS][28];
 const char *rowPtr[N_PARAMS];
-ui::Menu pmenu = { rowPtr, N_PARAMS, 0, 0 };
+ui::Menu pmenu = { rowPtr, N_PARAMS, 0, 0, false, 0 };
 uint8_t readIndex = 0, readPasses = 0;
 bool listDirty = false;
 float editValue = 0;
@@ -428,7 +428,7 @@ void closeProgrammer() {
 
 // ---------------------------------------------------------------- FS10 menu
 const char *const MENU_ITEMS[] = { "Monitor", "Set flow range, relay", "Advanced parameters" };
-ui::Menu fmenu = { MENU_ITEMS, 3, 0, 0 };
+ui::Menu fmenu = { MENU_ITEMS, 3, 0, 0, true, 0 };
 
 void drawMenu() {
   ui::clear();

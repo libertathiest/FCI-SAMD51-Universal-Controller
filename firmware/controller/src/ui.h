@@ -26,13 +26,15 @@ constexpr uint16_t OK = 0x07E0;
 constexpr uint16_t WARN = 0xFD20;     // orange
 constexpr uint16_t BAD = 0xF800;
 constexpr uint16_t PANEL = 0x18E3;    // dark grey
+constexpr uint16_t MENU_BAR = 0xC300; // dark orange: the product menu title bar
 
 void begin();
 void flush();                          // ... and flush() sends the changed parts to the panel (once per main-loop pass)
 void flushAll();                       // send everything now (before a long delay)
 void clear();                          // whole screen, then redraws the info line
 
-void header(const char *title, const char *mode, uint16_t modeColour);
+// bar = header colour; centerTitle centres the title (no mode tag then).
+void header(const char *title, const char *mode, uint16_t modeColour, uint16_t bar = ACCENT, bool centerTitle = false);
 void status(const char *text, uint16_t colour = DIM);
 void info();                           // version + RTC; call once a second
 
@@ -53,6 +55,8 @@ void fieldReset(Field &f);              // force the next field() to draw
 struct Menu {
   const char *const *items;
   uint8_t count, selected, top;
+  bool centered;                       // selection menu: centred bold text; false = left-aligned columns (data lists)
+  uint16_t selColour;                  // selected-row colour; 0 = ACCENT
 };
 void menuDraw(Menu &m, bool full);
 bool menuTurn(Menu &m, int16_t delta);  // returns true if the selection moved
