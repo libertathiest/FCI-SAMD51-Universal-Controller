@@ -1,4 +1,4 @@
-# Project status (updated 2026-10-09)
+# Project status (updated 2026-10-10)
 
 ## Boards
 - 5 assembled rev A boards ordered from JLC, arriving about **2026-10-20**.
@@ -47,7 +47,7 @@
   and the controller asks "switch to RS-232 for this session?". Screens: Live flow (T stream + chart), Diagnostics dump
   (D menu read into RAM, scroll, push = CSV over USB in the ST51 page's layout), Flow set-up (Z) and More commands (V, F,
   S, W, N) as a **meter-driven dialog** (menu / Y-N / value / passcode / continue classified from what the meter prints;
-  the user answers everything, 357 is only pre-filled; numbers are entered by **spinning the knob**: slow = 0.1 steps, fast spin = 1 / 10 / 100 per detent, push sends, hold the knob to type digits instead), Meter info (serial, units, line size, 4-20 mA range via the
+  the user answers everything, 357 is only pre-filled; numbers are entered by **spinning the knob**: a flat 0.1 per detent, never below 0 (no speed-up, so values like pipe size stay easy to hit), push sends, hold the knob to type digits instead), Meter info (serial, units, line size, 4-20 mA range via the
   command line, Y then 357). Origin of the protocol: the ST51 browser page (`st51_builder_*.html` in Downloads) and its
   recorded D dumps. Host tests: `controller/tools/test_st51_*.cpp` (compile commands in the file headers); they run the
   session against a simulated meter (`st51_meter_model.*`) that replays a recorded D-menu sample sheet. Bench: the
@@ -55,6 +55,14 @@
   letter menu, z = print its state. **Not yet tried on a real meter**; the Z screens in the simulator are INVENTED
   (the real Z dialog is not recorded). Open: "commit to USB drive" is CSV over the USB cable for now (option: show up
   as a drive later; the board has no USB-A host port). RAM: the ST51 product adds about 8.5 KB static (about 23 KB free).
+- **Knob decoder** (`controller/src/knob_accel.h`, pure C++, host test `tools/test_knob_accel.cpp`): counts whole detents
+  and a smoothed turning speed; menus move exactly one row per click, however fast. Fixed the earlier skipping/jumping
+  (merged clicks were mishandled). Bench boards also debounce the EC11 in the ISR (`ENC_DEBOUNCE_US`).
+- **Fonts**: `ui::put/wrap` draw FreeSans (small to huge, bold, alignment, auto-shorten with "..") on the ST51 and FS10
+  screens and the splash (+18 KB flash, 134 KB total). Service and bring-up pages still use the built-in font.
+- **PC screenshot previews** (`controller/tools/host/`, see its README): the real UI and app code runs on the Mac against
+  a fake display and simulated meter/FS10 and writes PNGs (`preview.sh` ST51, `preview_fs10.sh` FS10), so layouts can be
+  checked without a board. Found and fixed clipped text this way.
 - Bench-only settings live in `firmware/common/gc_pins.h` (knob debounce, RAM hold-back, no RTC, USB fixed off).
 - `firmware/controller/experimental-i2c/`: a time-limited I2C layer, written and never tested against a working
   device, not built. Wire is still used. The bench bus had no pull-ups; the real board has R10/R11 (4.7 kOhm).
