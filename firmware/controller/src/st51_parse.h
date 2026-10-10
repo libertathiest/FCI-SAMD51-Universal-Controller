@@ -46,7 +46,9 @@ struct Info {
 size_t clean(const char *in, size_t n, char *out);
 
 // Classify one reply (everything the meter sent since the last command).
-void classify(const char *text, size_t n, Info &info);
+// `echo` is the text just sent to the meter (or nullptr): the meter echoes typed characters, so a first line equal
+// to it is dropped before classifying (short leading lines of up to 3 characters are dropped regardless).
+void classify(const char *text, size_t n, Info &info, const char *echo = nullptr);
 
 bool endsWithPrompt(const char *text, size_t n);   // "...>" or "Enter Cmd:" at the end: the reply is complete
 const char *kindName(Kind k);

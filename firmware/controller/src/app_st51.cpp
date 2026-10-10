@@ -15,6 +15,8 @@
 #include "st51_session.h"
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
 
 #ifdef FCI_FS10_SIM
 namespace fs10sim { extern uint8_t target; }          // bench: send Serial2 traffic to the simulated meter
@@ -91,6 +93,8 @@ const char *const ABANDON_ITEMS[] = { "Keep going", "Abandon and go back" };
 char dlgTitle[24] = "";
 Info lastReply;                                 // the reply being shown (to redraw after the abandon question)
 char ed[20]; uint8_t edLen = 0; uint8_t palSel = 0;
+bool spinMode = false; float spinV = 0;              // numeric prompts: spin the knob (0.1 steps, bigger when fast)
+constexpr float SPIN_MAX = 99999.9f;
 const char *const PAL[] = { "SEND", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "-", "DEL" };
 constexpr uint8_t NPAL = sizeof PAL / sizeof PAL[0];
 
@@ -348,6 +352,33 @@ void drawEditValue() {
   ui::label(236, 156, PAL[n], 2, ui::DIM);
 }
 
+void spinText(char *b, size_t n) { snprintf(b, n, "%.1f", spinV); }
+
+void drawSpinValue() {
+  char b[16]; spinText(b, sizeof b);
+  ui::tft.fillRoundRect(8, 84, 304, 56, 8, ui::PANEL);
+  int16_t w = (int16_t)strlen(b) * 30;                       // size 5 text: 30 px per character
+  ui::label(160 - w / 2, 100, b, 5, ui::FG);
+}
+
+void drawDialogSpin() {
+  dview = DV_EDIT; spinMode = true;
+  ui::clear(); ui::header(dlgTitle, "VALUE", ui::WARN);
+  ui::label(12, 38, lastReply.prompt, 2, ui::FG);
+  drawSpinValue();
+  ui::label(12, 152, "Slow = 0.1 steps. Fast = bigger steps.", 1, ui::DIM);
+  ui::label(12, 166, "Hold the knob to type digits instead.", 1, ui::DIM);
+  say("Turn: set   Push: send   Panel: cancel");
+}
+
+void drawDialogDigits() {
+  dview = DV_EDIT; spinMode = false;
+  ui::clear(); ui::header(dlgTitle, lastReply.kind == K_PASSCODE ? "CODE" : "DIGITS", ui::WARN);
+  ui::label(12, 38, lastReply.prompt, 2, ui::FG);
+  drawEditValue();
+  say(lastReply.kind == K_PASSCODE ? "Turn: pick   Push: add or SEND   Panel: cancel" : "Turn: pick  Push: add/SEND  Hold: spin  Panel: cancel");
+}
+
 void drawDialogWait() {
   dview = DV_WAIT;
   ui::clear();
@@ -377,14 +408,14 @@ void showReply(const Info &r) {                 // the meter said something: sho
       setChoices(YN_ITEMS, 2, 1, 110, 28);                    // the highlight starts on No, the safe answer
       say("Turn: choose   Push: send   Panel: cancel");
       return;
-    case K_VALUE: case K_PASSCODE:
-      dview = DV_EDIT;
+    case K_PASSCODE:
       edLen = 0; ed[0] = 0; palSel = 1;
-      if (r.kind == K_PASSCODE) { strcpy(ed, "357"); edLen = 3; palSel = 0; }    // pre-filled; sent only after a push on SEND
-      ui::clear(); ui::header(dlgTitle, r.kind == K_PASSCODE ? "CODE" : "VALUE", ui::WARN);
-      ui::label(12, 38, r.prompt, 2, ui::FG);
-      drawEditValue();
-      say("Turn: pick   Push: add or SEND   Panel: cancel");
+      strcpy(ed, "357"); edLen = 3; palSel = 0;                  // pre-filled; sent only after a push on SEND
+      drawDialogDigits();
+      return;
+    case K_VALUE:
+      spinV = 0; edLen = 0; ed[0] = 0; palSel = 1;
+      drawDialogSpin();
       return;
     default:                                    // continue / reading / pair / unknown / empty: show the text and actions
       dview = DV_TEXT;
@@ -515,6 +546,24 @@ void dialogInput(board::Event e) {
       else if (e.type == board::EV_PANEL) askAbandon();
       break;
     case DV_EDIT:
+      if (spinMode) {
+        if (e.type == board::EV_TURN) {
+          int16_t ad = e.delta < 0 ? -e.delta : e.delta;
+          float step = ad >= 8 ? 100.0f : ad >= 4 ? 10.0f : ad >= 2 ? 1.0f : 0.1f;       // the knob already reports how fast you spin
+          float v = spinV + (e.delta < 0 ? -step : step);
+          v = roundf(v * 10.0f) / 10.0f;                                                   // always on the 0.1 grid
+          if (v > SPIN_MAX) v = SPIN_MAX;
+          if (v < -SPIN_MAX) v = -SPIN_MAX;
+          spinV = v; drawSpinValue();
+        } else if (e.type == board::EV_PRESS) { char b[16]; spinText(b, sizeof b); board::beep(1500, 30); sendAnswer(b); }
+        else if (e.type == board::EV_LONG) { spinText(ed, sizeof ed); edLen = (uint8_t)strlen(ed); palSel = 0; board::beep(1800, 20); drawDialogDigits(); }
+        else if (e.type == board::EV_PANEL) askAbandon();
+        break;
+      }
+      if (e.type == board::EV_LONG && lastReply.kind == K_VALUE) {                          // back to spinning
+        char *end; float v = strtof(ed, &end); spinV = (edLen && end != ed) ? roundf(v * 10.0f) / 10.0f : 0.0f;
+        board::beep(1800, 20); drawDialogSpin(); break;
+      }
       if (e.type == board::EV_TURN) { palSel = (uint8_t)((palSel + NPAL + (e.delta > 0 ? 1 : -1)) % NPAL); drawEditValue(); board::beep(2400, 2); }
       else if (e.type == board::EV_PRESS) {
         const char *it = PAL[palSel];

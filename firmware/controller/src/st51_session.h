@@ -90,6 +90,7 @@ class Session {
   Monitor mon_ = {};
   uint8_t gIdx_ = 0; bool gActive_ = false; char gLine_[32]; uint8_t gLen_ = 0; float gv_[3]; char gunit_[12];
   DumpEntry dump_[DUMP_MAX]; int nDump_ = 0; bool dumpDone_ = false; char dumpNote_[40];
+  char sent_[24] = "";                                    // the last text sent: the meter echoes it
   bool waitingEsc_ = false, escPend_ = false;
   uint8_t gHave_ = 0;
 };

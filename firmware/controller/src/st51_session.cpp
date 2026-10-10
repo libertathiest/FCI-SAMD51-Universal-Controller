@@ -18,8 +18,8 @@ const char *unitsName(int code) {
 
 static void cpy(char *dst, size_t cap, const char *src) { size_t n = strlen(src); if (n >= cap) n = cap - 1; memcpy(dst, src, n); dst[n] = 0; }
 
-void Session::tx(const char *s, size_t n) { io_.write(io_.ctx, s, n); }
-void Session::txLine(const char *s) { tx(s, strlen(s)); tx("\r", 1); }
+void Session::tx(const char *s, size_t n) { if (n == 1 && (s[0] == '\r' || s[0] == 0x1B)) sent_[0] = 0; io_.write(io_.ctx, s, n); }
+void Session::txLine(const char *s) { io_.write(io_.ctx, s, strlen(s)); io_.write(io_.ctx, "\r", 1); cpy(sent_, sizeof sent_, s); }
 
 void Session::begin(Op o, uint16_t timeoutMs) {
   op_ = o; result_ = R_NONE; step_ = 0; tries_ = 0; rxLen_ = 0; replyFresh_ = false;
@@ -138,7 +138,7 @@ void Session::service() {
   if (op_ == OP_IDLE) { rxLen_ = 0; return; }
   if (waitingEsc_) return;
   bool complete = rxLen_ && ((now - lastRx_ >= 15 && endsWithPrompt(rx_, rxLen_)) || now - lastRx_ >= 300);
-  if (complete) { classify(rx_, rxLen_, reply_); replyFresh_ = true; onReply(); }
+  if (complete) { classify(rx_, rxLen_, reply_, sent_); replyFresh_ = true; onReply(); }
   else if (!rxLen_ && deadline_ && now > deadline_) {
     // timeout: nothing arrived
     reply_ = Info(); reply_.kind = K_EMPTY; replyFresh_ = true;

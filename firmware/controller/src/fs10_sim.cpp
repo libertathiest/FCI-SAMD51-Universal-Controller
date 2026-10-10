@@ -6,6 +6,7 @@
 // USB serial (115200) shows a log, and accepts test keys:
 //   r = refuse the next writes (tests the failure + restore path)   f = stop answering   g = answer again
 //   a / b = knob clockwise / counter-clockwise   p = knob push   x = panel button   l = knob hold
+//   A / B = fast spin +8 / -8   C / D = +4 / -4   E = +2
 #include <Arduino.h>
 #include "board.h"          // (pulls in the bench pin map, which defines FCI_FS10_SIM)
 #include "st51_meter_model.h"
@@ -88,6 +89,11 @@ void service() {
       case 'b': board::inject(board::EV_TURN, -1); break;
       case 'p': board::inject(board::EV_PRESS, 0); break;
       case 'x': board::inject(board::EV_PANEL, 0); break;
+      case 'A': board::inject(board::EV_TURN, 8); break;
+      case 'B': board::inject(board::EV_TURN, -8); break;
+      case 'C': board::inject(board::EV_TURN, 4); break;
+      case 'D': board::inject(board::EV_TURN, -4); break;
+      case 'E': board::inject(board::EV_TURN, 2); break;
       case 'l': board::inject(board::EV_LONG, 0); break;
       case 'h': st51meter.reset(false); Serial.println("SIM ST51 meter: HART/Modbus mode (silent until ESC, ENTER, 1)"); break;
       case 'z': Serial.print("SIM ST51 meter: state "); Serial.print((int)st51meter.state()); Serial.print(" units "); Serial.print(st51meter.unitName()); Serial.print(" line "); Serial.print(st51meter.lineSize(), 3); Serial.print(" range "); Serial.print(st51meter.cmin(), 3); Serial.print(" .. "); Serial.print(st51meter.cmax(), 3); Serial.print(" zWrites "); Serial.println(st51meter.zWrites()); break;

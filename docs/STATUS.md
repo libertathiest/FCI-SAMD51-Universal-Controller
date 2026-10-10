@@ -47,7 +47,7 @@
   and the controller asks "switch to RS-232 for this session?". Screens: Live flow (T stream + chart), Diagnostics dump
   (D menu read into RAM, scroll, push = CSV over USB in the ST51 page's layout), Flow set-up (Z) and More commands (V, F,
   S, W, N) as a **meter-driven dialog** (menu / Y-N / value / passcode / continue classified from what the meter prints;
-  the user answers everything, 357 is only pre-filled), Meter info (serial, units, line size, 4-20 mA range via the
+  the user answers everything, 357 is only pre-filled; numbers are entered by **spinning the knob**: slow = 0.1 steps, fast spin = 1 / 10 / 100 per detent, push sends, hold the knob to type digits instead), Meter info (serial, units, line size, 4-20 mA range via the
   command line, Y then 357). Origin of the protocol: the ST51 browser page (`st51_builder_*.html` in Downloads) and its
   recorded D dumps. Host tests: `controller/tools/test_st51_*.cpp` (compile commands in the file headers); they run the
   session against a simulated meter (`st51_meter_model.*`) that replays a recorded D-menu sample sheet. Bench: the

@@ -113,7 +113,7 @@ const char *kindName(Kind k) {
   }
 }
 
-void classify(const char *text, size_t n, Info &info) {
+void classify(const char *text, size_t n, Info &info, const char *echo) {
   info = Info();
   info.kind = K_EMPTY;
   char buf[200];
@@ -133,6 +133,14 @@ void classify(const char *text, size_t n, Info &info) {
   }
   if (!info.nLines) return;
 
+  // The meter echoes what was typed: drop a first line equal to what we sent, then short leading echo lines.
+  if (echo && *echo && info.nLines > 1) {
+    char e[LINE_LEN]; cpy(e, sizeof e, echo); rtrim(e);
+    if (strlen(e) == strlen(info.lines[0]) && ieq(e, info.lines[0], strlen(e))) {
+      memmove(info.lines[0], info.lines[1], (size_t)(info.nLines - 1) * LINE_LEN);
+      info.nLines--;
+    }
+  }
   // The meter echoes what was typed ("3", "D"): drop short leading echo lines when real text follows.
   while (info.nLines > 1 && strlen(info.lines[0]) <= 3 && !strpbrk(info.lines[0], "=):>")) {
     memmove(info.lines[0], info.lines[1], (size_t)(info.nLines - 1) * LINE_LEN);

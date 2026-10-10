@@ -108,6 +108,15 @@ int main() {
     CHECK(l.meter.zWrites() == 1 && l.meter.unitsCode() == 2 && fabsf(l.meter.cmin() - 200) < 1e-3f && fabsf(l.meter.cmax() - 3000) < 1e-2f && fabsf(l.meter.lineSize() - 12) < 1e-3f,
           "  meter now: units %s, line %.1f, range %.0f .. %.0f", l.meter.unitName(), l.meter.lineSize(), l.meter.cmin(), l.meter.cmax()); }
 
+  // 11b. the same dialog with decimal values (the meter echoes "12.5" before its next prompt)
+  { Loop l{st51sim::Config()}; Session s(portOf(l)); s.connect(); run(l, s, 3000);
+    const char *seq[] = { "Z", "357", "5", "12.5", "200.5", "3000.5", "Y" }; Kind want[] = { K_PASSCODE, K_MENU, K_VALUE, K_VALUE, K_VALUE, K_YESNO, K_PROMPT };
+    bool ok = true;
+    for (int i = 0; i < 7; i++) { s.send(seq[i]); run(l, s, 3000); if (s.reply().kind != want[i]) { ok = false; printf("      step %s -> %s (wanted %s)\n", seq[i], kindName(s.reply().kind), kindName(want[i])); } }
+    CHECK(ok, "Z dialog with decimal answers: every prompt recognised despite the echo");
+    CHECK(l.meter.zWrites() == 1 && fabsf(l.meter.lineSize() - 12.5f) < 1e-3f && fabsf(l.meter.cmin() - 200.5f) < 1e-3f && fabsf(l.meter.cmax() - 3000.5f) < 1e-2f,
+          "  meter now: line %.1f, range %.1f .. %.1f", l.meter.lineSize(), l.meter.cmin(), l.meter.cmax()); }
+
   // 12. a Z dialog abandoned with N leaves the meter unchanged
   { Loop l{st51sim::Config()}; Session s(portOf(l)); s.connect(); run(l, s, 3000);
     const char *seq[] = { "Z", "357", "5", "8", "10", "20", "N" };
