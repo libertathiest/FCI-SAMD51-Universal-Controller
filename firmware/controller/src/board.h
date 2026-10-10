@@ -39,7 +39,9 @@ enum EventType : uint8_t {
   EV_PANEL,      // panel button pushed and released
   EV_SELECT,     // knob AND panel button held together 1 s: back to product select
 };
-struct Event { EventType type; int16_t delta; };
+// EV_TURN: clicks = exact signed detents (menus move one row per click); rate = smoothed detents per second;
+// delta = clicks x a boost (1, 2, 4, 8) from the speed, for editors that want a gentle acceleration.
+struct Event { EventType type; int16_t delta; int16_t clicks; int16_t rate; };
 Event nextEvent();         // pop one event; type EV_NONE if empty
 #ifdef FCI_GC_DEV
 void inject(EventType t, int16_t delta);   // bench: feed a knob / button event (test keys over USB)

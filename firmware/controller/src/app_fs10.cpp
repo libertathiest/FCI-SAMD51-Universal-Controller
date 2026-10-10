@@ -328,14 +328,14 @@ void drawEditValue() {
   const Param &p = PARAMS[pmenu.selected];
   char b[24], v[16];
   fmtParam(v, sizeof v, p, editValue);
-  snprintf(b, sizeof b, "%-9s", v);
-  ui::label(12, 64, b, 5, ui::FG);
+  snprintf(b, sizeof b, "%s", v);
+  ui::put(ui::FNT_HUGE, 12, 54, 296, 54, b, ui::FG, ui::AL_LEFT, ui::BG);
   if (p.item == ITEM_LIMIT || p.item == ITEM_MIN || p.item == ITEM_MAX) {
     float lo = p.item == ITEM_MIN ? editValue : rd.minFlow, hi = p.item == ITEM_MAX ? editValue : rd.maxFlow;
     float pct = (p.item == ITEM_LIMIT && !isnan(lo) && !isnan(hi) && hi != lo) ? (editValue - lo) * 100.0f / (hi - lo) : NAN;
-    if (isnan(pct)) snprintf(b, sizeof b, "%-22s", "");
-    else snprintf(b, sizeof b, "= %.0f %% of span      ", pct);
-    ui::label(12, 112, b, 2, ui::DIM);
+    if (isnan(pct)) b[0] = 0;
+    else snprintf(b, sizeof b, "= %.0f %% of span", pct);
+    ui::put(ui::FNT_BOLD, 12, 112, 296, 26, b, ui::DIM, ui::AL_LEFT, ui::BG);
   }
 }
 
@@ -480,8 +480,8 @@ void drawStepValue() {
   else if (mode == G_MAX)   snprintf(v, sizeof v, "%.1f", gMax);
   else if (mode == G_RELAY) snprintf(v, sizeof v, "%.1f %%", gPct);
   else                      snprintf(v, sizeof v, "%.1f %%", gSep);
-  snprintf(b, sizeof b, "%-9s", v);
-  ui::label(12, 64, b, 5, ui::FG);
+  snprintf(b, sizeof b, "%s", v);
+  ui::put(ui::FNT_HUGE, 12, 54, 296, 54, b, ui::FG, ui::AL_LEFT, ui::BG);
 }
 
 void drawStep() {
@@ -514,18 +514,17 @@ void gotoStep(Mode m) { mode = m; drawStep(); }
 
 float niceSnap(float v, float step) { return roundf(v / step) * step; }
 
-void stepTurn(int16_t delta) {
-  // Slow turning = fine steps. The knob already reports a bigger delta when spun fast (1, 2, 4, 8); for
-  // flow values that is boosted further so 0 to 1000 takes about 125 fast detents.
-  float *val; float lo, hi, step;
-  int16_t ad = delta < 0 ? -delta : delta;
-  float boost = ad >= 8 ? 10.0f : ad >= 4 ? 5.0f : ad >= 2 ? 2.0f : 1.0f;
-  if (mode == G_MIN)        { val = &gMin;  lo = 0;           hi = 999.9f; step = 0.1f * boost; }
-  else if (mode == G_MAX)   { val = &gMax;  lo = gMin + 0.1f; hi = 1000;   step = 0.1f * boost; }
-  else if (mode == G_RELAY) { val = &gPct;  lo = 0;           hi = 100;    step = 0.5f; }
-  else                      { val = &gSep;  lo = 0;           hi = 50;     step = 0.1f; }
+void stepTurn(int16_t delta, int16_t clicks, int16_t rate) {
+  // Slow turning = fine steps. delta is clicks times a boost from the smoothed turning speed. For flow values the
+  // boost is stronger, chosen from the speed (detents per second), so 0 to 1000 takes about 125 fast detents.
+  float *val; float lo, hi, change;
+  float boost = rate > 40 ? 10.0f : rate > 20 ? 5.0f : rate > 10 ? 2.0f : 1.0f;
+  if (mode == G_MIN)        { val = &gMin;  lo = 0;           hi = 999.9f; change = clicks * 0.1f * boost; }
+  else if (mode == G_MAX)   { val = &gMax;  lo = gMin + 0.1f; hi = 1000;   change = clicks * 0.1f * boost; }
+  else if (mode == G_RELAY) { val = &gPct;  lo = 0;           hi = 100;    change = delta * 0.5f; }
+  else                      { val = &gSep;  lo = 0;           hi = 50;     change = delta * 0.1f; }
   float snap = (mode == G_RELAY) ? 0.5f : 0.1f;                // the value always lands on the fine grid
-  *val = constrain(niceSnap(*val + delta * step, snap), lo, hi);
+  *val = constrain(niceSnap(*val + change, snap), lo, hi);
   drawStepValue();
 }
 
@@ -540,11 +539,15 @@ void drawReview() {
   for (int r = 0; r < 4; r++) {
     bool ch = false;
     for (uint8_t i = 0; i < wn; i++) if (wq[i].item == rowItem[r]) ch = true;
-    char w[12], nw[12], b[40];
+    char w[12], nw[12];
     if (isnan(was[r])) strcpy(w, "--"); else snprintf(w, sizeof w, r < 2 ? "%.1f" : "%.1f%%", was[r]);
     snprintf(nw, sizeof nw, r < 2 ? "%.1f" : "%.1f%%", now[r]);
-    snprintf(b, sizeof b, "%-6s %7s > %-7s%s", L[r], w, nw, ch ? "*" : " ");
-    ui::label(8, 40 + r * 28, b, 2, ch ? ui::FG : ui::DIM);
+    int16_t y = 36 + r * 28; uint16_t col = ch ? ui::FG : ui::DIM;
+    ui::put(ui::FNT_BOLD, 10, y, 78, 26, L[r], col, ui::AL_LEFT);
+    ui::put(ui::FNT_BOLD, 88, y, 82, 26, w, col, ui::AL_RIGHT);
+    ui::put(ui::FNT_BOLD, 178, y, 22, 26, ">", ui::DIM, ui::AL_CENTER);
+    ui::put(ui::FNT_BOLD, 206, y, 84, 26, nw, col, ui::AL_RIGHT);
+    if (ch) ui::put(ui::FNT_BOLD, 294, y, 20, 26, "*", ui::WARN, ui::AL_CENTER);
   }
   ui::label(8, 160, "* = will be written into the FS10 and saved.", 1, ui::DIM);
   ui::label(8, 174, "Relay is stored by the FS10 as a flow value; the", 1, ui::DIM);
@@ -583,7 +586,7 @@ void guidedInput(board::Event e) {
       if (e.type == board::EV_PANEL) openMenu();
       break;
     case G_MIN: case G_MAX: case G_RELAY: case G_SEP:
-      if (e.type == board::EV_TURN) stepTurn(e.delta);
+      if (e.type == board::EV_TURN) stepTurn(e.delta, e.clicks, e.rate);
       else if (e.type == board::EV_PRESS) {
         board::beep(1500, 30);
         if (mode == G_MAX && gMax <= gMin) { board::beep(300, 200); ui::status("Max must be above min", ui::BAD); return; }
@@ -609,7 +612,7 @@ void programmerInput(board::Event e) {
   const Param &p = PARAMS[pmenu.selected];
   switch (mode) {
     case M_MENU:
-      if (e.type == board::EV_TURN) { if (ui::menuTurn(fmenu, e.delta)) board::beep(2400, 3); }
+      if (e.type == board::EV_TURN) { if (ui::menuTurn(fmenu, e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) {
         board::beep(1500, 30);
         if (fmenu.selected == 0) toMonitor();
@@ -620,7 +623,7 @@ void programmerInput(board::Event e) {
       guidedInput(e);
       break;
     case P_LIST:
-      if (e.type == board::EV_TURN) { if (ui::menuTurn(pmenu, e.delta)) board::beep(2400, 3); }
+      if (e.type == board::EV_TURN) { if (ui::menuTurn(pmenu, e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) {
         if (isnan(pv[pmenu.selected])) { board::beep(300, 120); ui::status("Not read from the FS10 yet", ui::WARN); return; }
         editValue = pv[pmenu.selected];
@@ -655,16 +658,16 @@ void programmerInput(board::Event e) {
 }
 
 // ---------------------------------------------------------------- screen
-ui::Field fFlow    = { 8, 46, 4, 6, ui::FG, "" };
-ui::Field fRelay   = { 214, 58, 4, 2, ui::FG, "" };
-ui::Field fTemp    = { 56, 122, 2, 8, ui::FG, "" };
-ui::Field fDr      = { 56, 144, 2, 8, ui::FG, "" };
-ui::Field fLoop    = { 56, 166, 2, 8, ui::FG, "" };
-ui::Field fSerial  = { 56, 188, 2, 8, ui::FG, "" };
-ui::Field fSwPt    = { 214, 122, 2, 8, ui::FG, "" };
-ui::Field fMin     = { 214, 144, 2, 8, ui::FG, "" };
-ui::Field fMax     = { 214, 166, 2, 8, ui::FG, "" };
-ui::Field fVin     = { 214, 188, 2, 8, ui::FG, "" };
+ui::Field fFlow    = { 8, 44, 0, 0, ui::FG, "", ui::FNT_HUGE, 184, 38, ui::AL_LEFT };
+ui::Field fRelay   = { 204, 56, 0, 0, ui::FG, "", ui::FNT_HUGE, 104, 46, ui::AL_CENTER };
+ui::Field fTemp    = { 54, 120, 0, 0, ui::FG, "", ui::FNT_BOLD, 108, 22, ui::AL_LEFT };
+ui::Field fDr      = { 54, 142, 0, 0, ui::FG, "", ui::FNT_BOLD, 108, 22, ui::AL_LEFT };
+ui::Field fLoop    = { 54, 164, 0, 0, ui::FG, "", ui::FNT_BOLD, 108, 22, ui::AL_LEFT };
+ui::Field fSerial  = { 54, 186, 0, 0, ui::FG, "", ui::FNT_BOLD, 108, 22, ui::AL_LEFT };
+ui::Field fSwPt    = { 208, 120, 0, 0, ui::FG, "", ui::FNT_BOLD, 104, 22, ui::AL_LEFT };
+ui::Field fMin     = { 208, 142, 0, 0, ui::FG, "", ui::FNT_BOLD, 104, 22, ui::AL_LEFT };
+ui::Field fMax     = { 208, 164, 0, 0, ui::FG, "", ui::FNT_BOLD, 104, 22, ui::AL_LEFT };
+ui::Field fVin     = { 208, 186, 0, 0, ui::FG, "", ui::FNT_BOLD, 104, 22, ui::AL_LEFT };
 ui::Field *const FIELDS[] = { &fFlow, &fRelay, &fTemp, &fDr, &fLoop, &fSerial, &fSwPt, &fMin, &fMax, &fVin };
 
 void fmt(char *b, size_t n, float v, const char *f, const char *unit = "") {

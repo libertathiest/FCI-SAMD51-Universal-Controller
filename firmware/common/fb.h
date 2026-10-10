@@ -6,8 +6,10 @@
 #pragma once
 #include <Adafruit_GFX.h>
 #include <Adafruit_ILI9341.h>
+#ifndef FB_HOST                       // FB_HOST: PC preview build (tools/host), no DMA hardware
 #include <SPI.h>
 #include <Adafruit_ZeroDMA.h>
+#endif
 
 class Fb : public Adafruit_GFX {
  public:
@@ -18,6 +20,7 @@ class Fb : public Adafruit_GFX {
   bool ok() const { return buf != nullptr; }
   static uint16_t color565(uint8_t r, uint8_t g, uint8_t b) { return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3); }
 
+#ifndef FB_HOST
   // Transmit-only DMA: the library's own SPI DMA also moves a received byte for every byte sent,
   // which caps it near 11 Mbit/s. Call after tft.begin() (needs SPI up). Returns false: stay on writePixels().
   bool dmaBegin() {
@@ -35,6 +38,13 @@ class Fb : public Adafruit_GFX {
   }
   bool dmaOn() const { return useDma; }
   void dmaEnable(bool on) { useDma = on && dmaReady; }
+
+#else
+  bool dmaBegin() { return false; }
+  bool dmaOn() const { return false; }
+  void dmaEnable(bool) {}
+  const uint16_t *pixels() const { return buf; }      // big-endian RGB565, for screenshots
+#endif
 
   void drawPixel(int16_t x, int16_t y, uint16_t c) override {
     if (!buf || (uint16_t)x >= FW || (uint16_t)y >= FH) return;
@@ -86,6 +96,7 @@ class Fb : public Adafruit_GFX {
   }
 
  private:
+#ifndef FB_HOST
   Adafruit_ZeroDMA dma;
   DmacDescriptor *d[BAND] = {};
   volatile Sercom *sc = nullptr;
@@ -109,6 +120,11 @@ class Fb : public Adafruit_GFX {
     while (!sc->SPI.INTFLAG.bit.TXC) {}                 // last byte fully shifted out before CS goes high
     for (int j = 0; j < BAND - 1; j++) d[j]->DESCADDR.reg = (uint32_t)d[j + 1];   // restore the chain
   }
+#else
+  bool useDma = false;
+  int cursor = 0;
+  void sendDma(int16_t, int16_t, int16_t) {}
+#endif
   Adafruit_ILI9341 &tft;
   uint16_t *buf = nullptr;
   int16_t dx0[NB], dx1[NB];

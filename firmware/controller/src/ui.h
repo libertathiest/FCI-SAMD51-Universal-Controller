@@ -45,8 +45,29 @@ struct Field {
   uint8_t width;         // characters reserved (padding erases old text)
   uint16_t colour;
   char shown[24];        // last text drawn
+  // optional nicer font: when font is not FNT_SMALL the value is drawn in the box (x, y, boxW, boxH) instead
+  uint8_t font;          // a ui::Font value (0 = the built-in size above)
+  int16_t boxW, boxH;
+  uint8_t align;         // a ui::Align value
 };
 void label(int16_t x, int16_t y, const char *text, uint8_t size = 1, uint16_t colour = DIM);
+
+// ---- nicer text (bold proportional fonts from Adafruit GFX; they live in flash, no RAM)
+enum Font : uint8_t { FNT_SMALL,      // built-in 6x8: dense captions, status line
+                      FNT_TEXT,       // Sans 9 pt: paragraphs
+                      FNT_TEXTB,      // Sans Bold 9 pt: list rows, short prompts
+                      FNT_BOLD,       // Sans Bold 12 pt: values, choices, titles
+                      FNT_BIG,        // Sans Bold 18 pt
+                      FNT_HUGE };     // Sans Bold 24 pt: the main readout
+enum Align : uint8_t { AL_LEFT, AL_CENTER, AL_RIGHT };
+int16_t textWidth(Font f, const char *s);
+// Text inside the box (x, y, w, h): centred vertically, aligned horizontally, shortened with ".." if it would not fit.
+// bg >= 0 fills the box with that colour first (these fonts draw no background of their own).
+void put(Font f, int16_t x, int16_t y, int16_t w, int16_t h, const char *s, uint16_t colour,
+         Align a = AL_LEFT, int32_t bg = -1);
+// Word-wrapped paragraph, at most maxLines lines of height lineH. Returns the number of lines drawn.
+int wrap(Font f, int16_t x, int16_t y, int16_t w, int16_t lineH, int maxLines, const char *s, uint16_t colour,
+         int32_t bg = -1);
 void field(Field &f, const char *text, uint16_t colour);
 inline void field(Field &f, const char *text) { field(f, text, f.colour); }
 void fieldReset(Field &f);              // force the next field() to draw

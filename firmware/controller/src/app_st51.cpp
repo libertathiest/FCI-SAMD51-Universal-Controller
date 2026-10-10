@@ -70,15 +70,15 @@ void drawChoices() {
   for (uint8_t i = 0; i < ch.n; i++) {
     int16_t y = ch.y0 + i * (ch.h + 4); bool on = i == ch.sel;
     ui::tft.fillRoundRect(8, y, 304, ch.h, 5, on ? ui::ACCENT : ui::PANEL);
-    ui::label(20, y + (ch.h - 16) / 2, ch.items[i], 2, on ? ui::FG : ui::DIM);
+    ui::put(ui::FNT_BOLD, 8, y, 304, ch.h, ch.items[i], on ? ui::FG : 0xC618, ui::AL_CENTER);
   }
 }
 void setChoices(const char *const *items, uint8_t n, uint8_t sel, int16_t y0, int16_t h) {
   ch.items = items; ch.n = n; ch.sel = sel; ch.y0 = y0; ch.h = h; drawChoices();
 }
-bool turnChoices(int16_t delta) {
-  int s = ch.sel + (delta > 0 ? 1 : -1);
-  if (s < 0 || s >= ch.n) return false;
+bool turnChoices(int16_t clicks) {                          // one choice per click
+  int s = ch.sel + clicks; if (s < 0) s = 0; if (s >= ch.n) s = ch.n - 1;
+  if (s == ch.sel) return false;
   ch.sel = (uint8_t)s; drawChoices(); return true;
 }
 
@@ -93,15 +93,15 @@ const char *const ABANDON_ITEMS[] = { "Keep going", "Abandon and go back" };
 char dlgTitle[24] = "";
 Info lastReply;                                 // the reply being shown (to redraw after the abandon question)
 char ed[20]; uint8_t edLen = 0; uint8_t palSel = 0;
-bool spinMode = false; float spinV = 0;              // numeric prompts: spin the knob (0.1 steps, bigger when fast)
+bool spinMode = false; float spinV = 0;              // numeric prompts: spin the knob (0.1 per detent)
 constexpr float SPIN_MAX = 99999.9f;
 const char *const PAL[] = { "SEND", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "-", "DEL" };
 constexpr uint8_t NPAL = sizeof PAL / sizeof PAL[0];
 
 // ---------------------------------------------------------------- live flow
-ui::Field fFlow  = { 8, 40, 5, 8, ui::FG, "" };
-ui::Field fTemp  = { 8, 104, 2, 20, ui::FG, "" };
-ui::Field fTotal = { 8, 128, 2, 20, ui::FG, "" };
+ui::Field fFlow  = { 8, 32, 0, 0, ui::FG, "", ui::FNT_HUGE, 200, 46, ui::AL_LEFT };
+ui::Field fTemp  = { 8, 84, 0, 0, ui::FG, "", ui::FNT_BOLD, 300, 24, ui::AL_LEFT };
+ui::Field fTotal = { 8, 110, 0, 0, ui::FG, "", ui::FNT_BOLD, 300, 24, ui::AL_LEFT };
 constexpr int CH_N = 60;                        // chart history
 float hist[CH_N]; uint8_t histN = 0; uint32_t lastGroups = 0;
 constexpr int16_t CX = 8, CY = 158, CW = 304, CHH = 44;
@@ -137,13 +137,12 @@ void failScreen(const char *l1, const char *l2) {
   screen = SC_FAIL;
   ui::clear();
   ui::header("ST51 / ST75", "NO LINK", ui::BAD);
-  ui::label(12, 38, l1, 2, ui::FG);
-  ui::label(12, 64, l2, 1, ui::DIM);
-  ui::label(12, 84, "Check the cable (RJ12 to J5), the meter's power, and", 1, ui::DIM);
-  ui::label(12, 96, "that the meter is in RS-232 mode (HART and Modbus", 1, ui::DIM);
-  ui::label(12, 108, "modes stay silent). Cable 025859: white = pin 1 at", 1, ui::DIM);
-  ui::label(12, 120, "both ends.", 1, ui::DIM);
-  setChoices(FAIL_ITEMS, 1, 0, 150, 26);
+  ui::put(ui::FNT_TEXTB, 12, 32, 296, 22, l1, ui::FG, ui::AL_LEFT);
+  int y = 58 + ui::wrap(ui::FNT_SMALL, 12, 58, 296, 12, 2, l2, ui::FG) * 12 + 8;
+  ui::wrap(ui::FNT_SMALL, 12, y, 296, 12, 6,
+           "Check the cable (RJ12 to J5), the meter's power, and that the meter is in RS-232 mode "
+           "(HART and Modbus modes stay silent). Cable 025859: white = pin 1 at both ends.", ui::DIM);
+  setChoices(FAIL_ITEMS, 1, 0, 168, 26);
   say("Push: try again   Panel: back to products");
 }
 
@@ -151,13 +150,14 @@ void drawModeAsk() {
   screen = SC_MODE_ASK;
   ui::clear();
   ui::header("Meter mode", "ASK", ui::WARN);
-  ui::label(12, 36, "The meter is not in RS-232 mode.", 2, ui::FG);
-  ui::label(12, 58, "(HART or Modbus, or at its mode menu.)", 1, ui::DIM);
+  int y = 32 + ui::wrap(ui::FNT_BOLD, 12, 32, 296, 22, 2, "The meter is not in RS-232 mode.", ui::FG) * 22 + 2;
+  char heard[96] = "";                                         // what the meter said, joined into one line
   const Info &r = session.reply();
-  for (int i = 0; i < r.nLines && i < 4; i++) ui::label(12, 74 + i * 12, r.lines[i], 1, ui::DIM);
-  ui::label(12, 126, "Switch to RS-232 for this session?", 2, ui::WARN);
-  setChoices(ASK_ITEMS, 2, 0, 152, 24);
-  say("Turn: choose   Push: confirm   Panel: back to products");
+  for (int i = 0; i < r.nLines; i++) { if (heard[0]) strncat(heard, " ", sizeof heard - strlen(heard) - 1); strncat(heard, r.lines[i], sizeof heard - strlen(heard) - 1); }
+  if (heard[0]) y += ui::wrap(ui::FNT_SMALL, 12, y, 296, 11, 3, heard, ui::DIM) * 11 + 6;
+  y += ui::wrap(ui::FNT_TEXTB, 12, y, 296, 18, 2, "Switch to RS-232 for this session?", ui::WARN) * 18 + 4;
+  setChoices(ASK_ITEMS, 2, 0, y < 150 ? 150 : y, 24);
+  say("Turn: choose  Push: confirm  Panel: products");
 }
 
 // ---- live flow
@@ -169,7 +169,7 @@ void drawMonitorStatic() {
   const Identity &id = session.identity();
   if (id.haveCmin && id.haveCmax) {
     char b[48]; snprintf(b, sizeof b, "4-20 mA range %.1f .. %.1f %s", id.cmin, id.cmax, id.haveUnits ? unitsName(id.unitsCode) : "");
-    ui::label(8, 206 - 0, b, 1, ui::DIM);
+    ui::label(8, 142, b, 1, ui::DIM);
   }
   say("Panel: stop and go back");
 }
@@ -201,8 +201,7 @@ void updateMonitor() {
   char b[32];
   if (m.groups == 0) { ui::field(fFlow, "--"); ui::field(fTemp, "waiting for the meter ..."); ui::field(fTotal, ""); return; }
   snprintf(b, sizeof b, "%.1f", m.flow); ui::field(fFlow, b);
-  ui::label(262, 62, "      ", 2, ui::DIM);
-  ui::label(262, 62, m.unit, 2, ui::DIM);
+  ui::put(ui::FNT_BOLD, 214, 44, 98, 30, m.unit, ui::DIM, ui::AL_LEFT, ui::BG);
   snprintf(b, sizeof b, "%.1f Degrees F", m.temp); ui::field(fTemp, b);
   snprintf(b, sizeof b, "Total %.1f", m.total); ui::field(fTotal, b);
   if (m.groups != lastGroups) {
@@ -225,14 +224,10 @@ void drawDumpRun() {
 void updateDumpRun() {
   char b[40];
   snprintf(b, sizeof b, "%d values read", session.dumpCount());
-  ui::label(12, 50, "                          ", 2, ui::BG);
-  ui::label(12, 50, b, 2, ui::FG);
+  ui::put(ui::FNT_BOLD, 12, 46, 296, 26, b, ui::FG, ui::AL_LEFT, ui::BG);
   int w = session.dumpCount() * 296 / 110; if (w > 296) w = 296;
   ui::tft.fillRect(12, 91, w, 12, ui::ACCENT);
-  if (session.dumpCount()) {
-    ui::label(12, 116, "                          ", 2, ui::BG);
-    ui::label(12, 116, session.dumpEntry(session.dumpCount() - 1).name, 2, ui::DIM);
-  }
+  if (session.dumpCount()) ui::put(ui::FNT_TEXT, 12, 112, 296, 20, session.dumpEntry(session.dumpCount() - 1).name, ui::DIM, ui::AL_LEFT, ui::BG);
 }
 
 void drawDumpRow(int i) {
@@ -241,9 +236,9 @@ void drawDumpRow(int i) {
   ui::tft.fillRect(0, y, 312, DUMP_RH, on ? ui::ACCENT : ui::BG);
   if (i < session.dumpCount()) {
     const DumpEntry &e = session.dumpEntry(i);
-    char n[16], v[14]; snprintf(n, sizeof n, "%.13s", e.name); snprintf(v, sizeof v, "%.11s", e.value);
-    ui::label(6, y + 3, n, 2, on ? ui::FG : ui::DIM);
-    ui::label(306 - (int16_t)strlen(v) * 12, y + 3, v, 2, on ? ui::FG : ui::FG);
+    int16_t vw = ui::textWidth(ui::FNT_TEXTB, e.value); if (vw > 190) vw = 190;
+    ui::put(ui::FNT_TEXTB, 6, y, 300 - vw - 8, DUMP_RH, e.name, on ? ui::FG : ui::DIM, ui::AL_LEFT);
+    ui::put(ui::FNT_TEXTB, 306 - vw, y, vw, DUMP_RH, e.value, ui::FG, ui::AL_RIGHT);
   }
 }
 
@@ -259,10 +254,10 @@ void drawDumpRows() {
   }
 }
 
-bool turnDump(int16_t delta) {
+bool turnDump(int16_t clicks) {                             // one row per click
   int n = session.dumpCount(); if (!n) return false;
-  int s = dumpSel + (delta > 0 ? 1 : -1);
-  if (s < 0 || s >= n) return false;
+  int s = dumpSel + clicks; if (s < 0) s = 0; if (s >= n) s = n - 1;
+  if (s == dumpSel) return false;
   dumpSel = s;
   if (dumpSel < dumpTop) dumpTop = dumpSel;
   if (dumpSel >= dumpTop + DUMP_ROWS) dumpTop = dumpSel - DUMP_ROWS + 1;
@@ -318,65 +313,59 @@ void drawInfo() {
   screen = SC_INFO;
   ui::clear();
   ui::header("Meter info", "CLI", ui::OK);
-  ui::label(8, 38, "Serial", 1, ui::DIM);        ui::label(8, 72, "Units", 1, ui::DIM);
-  ui::label(8, 106, "Line size", 1, ui::DIM);    ui::label(8, 140, "4-20 mA range", 1, ui::DIM);
+  ui::label(8, 36, "Serial", 1, ui::DIM);        ui::label(8, 76, "Units", 1, ui::DIM);
+  ui::label(8, 116, "Line size", 1, ui::DIM);    ui::label(8, 156, "4-20 mA range", 1, ui::DIM);
   say("Reading the meter ...");
 }
 
-void infoRow(int16_t y, const char *text) {
-  ui::label(8, y, "                          ", 2, ui::BG);
-  ui::label(8, y, text, 2, ui::FG);
-}
+void infoRow(int16_t y, const char *text) { ui::put(ui::FNT_BOLD, 8, y, 300, 28, text, ui::FG, ui::AL_LEFT, ui::BG); }
 
 void updateInfo() {
   const Identity &id = session.identity();
   char b[40];
-  infoRow(48, id.haveSerial ? id.serial : "--");
-  infoRow(82, id.haveUnits ? unitsName(id.unitsCode) : "--");
+  infoRow(46, id.haveSerial ? id.serial : "--");
+  infoRow(86, id.haveUnits ? unitsName(id.unitsCode) : "--");
   if (id.haveLine) snprintf(b, sizeof b, "%.3f", id.lineSize); else strcpy(b, "--");
-  infoRow(116, b);
+  infoRow(126, b);
   if (id.haveCmin && id.haveCmax) snprintf(b, sizeof b, "%.1f .. %.1f", id.cmin, id.cmax); else strcpy(b, "--");
-  infoRow(150, b);
+  infoRow(166, b);
 }
 
 // ---- dialog
 void drawEditValue() {
   char b[24]; snprintf(b, sizeof b, "%s_", ed);
-  ui::label(12, 84, "                ", 4, ui::BG);
-  ui::label(12, 84, b, 4, ui::FG);
+  ui::put(ui::FNT_HUGE, 12, 72, 296, 50, b, ui::FG, ui::AL_LEFT, ui::BG);
   uint8_t p = (palSel + NPAL - 1) % NPAL, n = (palSel + 1) % NPAL;      // palette: previous, current (boxed), next
-  ui::tft.fillRect(0, 140, 320, 48, ui::BG);
-  ui::tft.fillRoundRect(124, 142, 72, 40, 6, ui::ACCENT);
-  ui::label(130 + (strlen(PAL[palSel]) > 1 ? 4 : 18), 152, PAL[palSel], 3, ui::FG);
-  ui::label(52, 156, PAL[p], 2, ui::DIM);
-  ui::label(236, 156, PAL[n], 2, ui::DIM);
+  ui::tft.fillRect(0, 134, 320, 56, ui::BG);
+  ui::tft.fillRoundRect(112, 136, 96, 48, 8, ui::ACCENT);
+  ui::put(ui::FNT_BIG, 112, 136, 96, 48, PAL[palSel], ui::FG, ui::AL_CENTER);
+  ui::put(ui::FNT_BOLD, 20, 142, 84, 36, PAL[p], ui::DIM, ui::AL_RIGHT);
+  ui::put(ui::FNT_BOLD, 216, 142, 84, 36, PAL[n], ui::DIM, ui::AL_LEFT);
 }
 
 void spinText(char *b, size_t n) { snprintf(b, n, "%.1f", spinV); }
 
 void drawSpinValue() {
   char b[16]; spinText(b, sizeof b);
-  ui::tft.fillRoundRect(8, 84, 304, 56, 8, ui::PANEL);
-  int16_t w = (int16_t)strlen(b) * 30;                       // size 5 text: 30 px per character
-  ui::label(160 - w / 2, 100, b, 5, ui::FG);
+  ui::tft.fillRoundRect(8, 78, 304, 60, 8, ui::PANEL);
+  ui::put(ui::FNT_HUGE, 8, 78, 304, 60, b, ui::FG, ui::AL_CENTER);
 }
 
 void drawDialogSpin() {
   dview = DV_EDIT; spinMode = true;
   ui::clear(); ui::header(dlgTitle, "VALUE", ui::WARN);
-  ui::label(12, 38, lastReply.prompt, 2, ui::FG);
+  ui::wrap(ui::FNT_BOLD, 12, 32, 296, 22, 2, lastReply.prompt, ui::FG);
   drawSpinValue();
-  ui::label(12, 152, "Slow = 0.1 steps. Fast = bigger steps.", 1, ui::DIM);
-  ui::label(12, 166, "Hold the knob to type digits instead.", 1, ui::DIM);
+  ui::wrap(ui::FNT_TEXT, 12, 148, 296, 16, 3, "Slow turns change the value by 0.1. Spin faster for bigger steps. Hold the knob to type digits instead.", ui::DIM);
   say("Turn: set   Push: send   Panel: cancel");
 }
 
 void drawDialogDigits() {
   dview = DV_EDIT; spinMode = false;
   ui::clear(); ui::header(dlgTitle, lastReply.kind == K_PASSCODE ? "CODE" : "DIGITS", ui::WARN);
-  ui::label(12, 38, lastReply.prompt, 2, ui::FG);
+  ui::wrap(ui::FNT_BOLD, 12, 32, 296, 22, 1, lastReply.prompt, ui::FG);
   drawEditValue();
-  say(lastReply.kind == K_PASSCODE ? "Turn: pick   Push: add or SEND   Panel: cancel" : "Turn: pick  Push: add/SEND  Hold: spin  Panel: cancel");
+  say(lastReply.kind == K_PASSCODE ? "Turn: pick   Push: add or SEND   Panel: cancel" : "Turn pick  Push add/SEND  Hold spin  Panel cancel");
 }
 
 void drawDialogWait() {
@@ -404,7 +393,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
     case K_YESNO:
       dview = DV_YESNO;
       ui::clear(); ui::header(dlgTitle, "Y/N", ui::WARN);
-      ui::label(12, 40, r.prompt, 2, ui::FG);
+      ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 2, r.prompt, ui::FG);
       setChoices(YN_ITEMS, 2, 1, 110, 28);                    // the highlight starts on No, the safe answer
       say("Turn: choose   Push: send   Panel: cancel");
       return;
@@ -421,9 +410,9 @@ void showReply(const Info &r) {                 // the meter said something: sho
       dview = DV_TEXT;
       ui::clear();
       ui::header(dlgTitle, r.kind == K_EMPTY ? "NO REPLY" : "TEXT", r.kind == K_EMPTY ? ui::BAD : ui::WARN);
-      if (r.kind == K_EMPTY) ui::label(12, 40, "No reply from the meter.", 2, ui::BAD);
-      else if (r.kind == K_CONTINUE) ui::label(12, 40, r.prompt, 2, ui::FG);
-      else for (int i = 0; i < r.nLines && i < 5; i++) ui::label(12, 38 + i * 18, r.lines[i], 2, ui::FG);
+      if (r.kind == K_EMPTY) ui::put(ui::FNT_BOLD, 12, 34, 296, 24, "No reply from the meter.", ui::BAD, ui::AL_LEFT);
+      else if (r.kind == K_CONTINUE) ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 3, r.prompt, ui::FG);
+      else for (int i = 0; i < r.nLines && i < 5; i++) ui::put(ui::FNT_TEXTB, 12, 34 + i * 20, 296, 20, r.lines[i], ui::FG, ui::AL_LEFT);
       setChoices(TEXT_ITEMS, 2, 0, 150, 24);
       say("Turn: choose   Push: send   Panel: cancel");
       return;
@@ -433,9 +422,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
 void askAbandon() {
   dview = DV_ABANDON;
   ui::clear(); ui::header("Leave this dialog?", "ASK", ui::WARN);
-  ui::label(12, 40, "The meter keeps the settings it", 2, ui::FG);
-  ui::label(12, 60, "already has. Nothing more is sent", 2, ui::FG);
-  ui::label(12, 80, "except ESC.", 2, ui::FG);
+  ui::wrap(ui::FNT_TEXTB, 12, 34, 296, 20, 4, "The meter keeps the settings it already has. Nothing more is sent except ESC.", ui::FG);
   setChoices(ABANDON_ITEMS, 2, 0, 130, 28);
   say("Turn: choose   Push: confirm");
 }
@@ -510,7 +497,7 @@ void run() {
       if (now - lastDraw >= 250) { lastDraw = now; updateInfo(); }
       if (session.op() == Session::OP_IDLE && session.result() != Session::R_NONE && session.replyFresh()) {
         session.clearReplyFlag(); updateInfo();
-        say(session.result() == Session::R_OK ? "Panel: back" : "The meter did not answer its command line.  Panel: back",
+        say(session.result() == Session::R_OK ? "Panel: back" : "No answer to the command line.  Panel: back",
             session.result() == Session::R_OK ? ui::DIM : ui::WARN);
       }
       break;
@@ -536,21 +523,20 @@ void dialogInput(board::Event e) {
       if (e.type == board::EV_PANEL) abandon();
       break;
     case DV_MENU:
-      if (e.type == board::EV_TURN) { if (ui::menuTurn(mDlg, e.delta)) board::beep(2400, 3); }
+      if (e.type == board::EV_TURN) { if (ui::menuTurn(mDlg, e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS && mDlg.count) { board::beep(1500, 30); sendAnswer(optKey[mDlg.selected]); }
       else if (e.type == board::EV_PANEL) askAbandon();
       break;
     case DV_YESNO:
-      if (e.type == board::EV_TURN) { if (turnChoices(e.delta)) board::beep(2400, 3); }
+      if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) { board::beep(1500, 30); sendAnswer(ch.sel == 0 ? "Y" : "N"); }
       else if (e.type == board::EV_PANEL) askAbandon();
       break;
     case DV_EDIT:
       if (spinMode) {
         if (e.type == board::EV_TURN) {
-          int16_t ad = e.delta < 0 ? -e.delta : e.delta;
-          float step = ad >= 8 ? 100.0f : ad >= 4 ? 10.0f : ad >= 2 ? 1.0f : 0.1f;       // the knob already reports how fast you spin
-          float v = spinV + (e.delta < 0 ? -step : step);
+          // exact clicks, fixed 0.1 per detent (no speed-up: values like pipe size stay under 60)
+          float v = spinV + e.clicks * 0.1f;
           v = roundf(v * 10.0f) / 10.0f;                                                   // always on the 0.1 grid
           if (v > SPIN_MAX) v = SPIN_MAX;
           if (v < -SPIN_MAX) v = -SPIN_MAX;
@@ -564,7 +550,7 @@ void dialogInput(board::Event e) {
         char *end; float v = strtof(ed, &end); spinV = (edLen && end != ed) ? roundf(v * 10.0f) / 10.0f : 0.0f;
         board::beep(1800, 20); drawDialogSpin(); break;
       }
-      if (e.type == board::EV_TURN) { palSel = (uint8_t)((palSel + NPAL + (e.delta > 0 ? 1 : -1)) % NPAL); drawEditValue(); board::beep(2400, 2); }
+      if (e.type == board::EV_TURN) { int p = ((int)palSel + e.clicks) % NPAL; if (p < 0) p += NPAL; palSel = (uint8_t)p; drawEditValue(); board::beep(2400, 2); }
       else if (e.type == board::EV_PRESS) {
         const char *it = PAL[palSel];
         if (!strcmp(it, "SEND")) { if (edLen) { board::beep(1500, 30); sendAnswer(ed); } else board::beep(300, 100); }
@@ -573,12 +559,12 @@ void dialogInput(board::Event e) {
       } else if (e.type == board::EV_PANEL) askAbandon();
       break;
     case DV_TEXT:
-      if (e.type == board::EV_TURN) { if (turnChoices(e.delta)) board::beep(2400, 3); }
+      if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) { board::beep(1500, 30); if (ch.sel == 0) sendAnswer(""); else abandon(); }
       else if (e.type == board::EV_PANEL) askAbandon();
       break;
     case DV_ABANDON:
-      if (e.type == board::EV_TURN) { if (turnChoices(e.delta)) board::beep(2400, 3); }
+      if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) { if (ch.sel == 1) abandon(); else showReply(lastReply); }
       else if (e.type == board::EV_PANEL) showReply(lastReply);
       break;
@@ -590,7 +576,7 @@ void input(board::Event e) {
     case SC_CONNECT:
       break;                                                   // wait; the panel button leaves the product (main.cpp)
     case SC_MODE_ASK:
-      if (e.type == board::EV_TURN) turnChoices(e.delta);
+      if (e.type == board::EV_TURN) turnChoices(e.clicks);
       else if (e.type == board::EV_PRESS) {
         if (ch.sel == 0) { rs232Agreed = true; screen = SC_CONNECT; drawConnect("Switching to RS-232 ..."); session.chooseRs232(); }
         else failScreen("Not in RS-232 mode", "Nothing was changed on the meter.");
@@ -600,7 +586,7 @@ void input(board::Event e) {
       if (e.type == board::EV_PRESS) startConnect();
       break;
     case SC_MENU:
-      if (e.type == board::EV_TURN) { if (ui::menuTurn(mMain, e.delta)) board::beep(2400, 3); }
+      if (e.type == board::EV_TURN) { if (ui::menuTurn(mMain, e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS && session.op() == Session::OP_IDLE) {
         board::beep(1500, 30);
         switch (mMain.selected) {
@@ -613,21 +599,21 @@ void input(board::Event e) {
       }
       break;
     case SC_MORE:
-      if (e.type == board::EV_TURN) { if (ui::menuTurn(mMore, e.delta)) board::beep(2400, 3); }
+      if (e.type == board::EV_TURN) { if (ui::menuTurn(mMore, e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PANEL) toMenu();
       else if (e.type == board::EV_PRESS && session.op() == Session::OP_IDLE) {
         board::beep(1500, 30);
         if (MORE_KEYS[mMore.selected] == 'N') {                // warm reset: confirm first, the meter may not ask
           screen = SC_WARM;
           ui::clear(); ui::header("Warm reset", "CONFIRM", ui::WARN);
-          ui::label(12, 40, "Re-initialises the meter.", 2, ui::FG);
+          ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 2, "Re-initialises the meter.", ui::FG);
           setChoices(WARM_ITEMS, 2, 0, 110, 28);
           say("Turn: choose   Push: confirm   Panel: back");
         } else { char key[2] = { MORE_KEYS[mMore.selected], 0 }; startDialog(key, MORE_ITEMS[mMore.selected]); }
       }
       break;
     case SC_WARM:
-      if (e.type == board::EV_TURN) turnChoices(e.delta);
+      if (e.type == board::EV_TURN) turnChoices(e.clicks);
       else if (e.type == board::EV_PANEL) toMore();
       else if (e.type == board::EV_PRESS) { if (ch.sel == 1) startDialog("N", "N  Warm reset"); else toMore(); }
       break;
@@ -643,7 +629,7 @@ void input(board::Event e) {
       if (e.type == board::EV_PANEL) { session.cancelDump(); ui::banner("Cancelling ...", ui::DIM); }
       break;
     case SC_DUMP_VIEW:
-      if (e.type == board::EV_TURN) { if (turnDump(e.delta)) board::beep(2400, 2); }
+      if (e.type == board::EV_TURN) { if (turnDump(e.clicks)) board::beep(2400, 2); }
       else if (e.type == board::EV_PRESS && session.dumpCount()) { sendCsv(); say("Sent over USB (CSV, same layout as the ST51 page)", ui::OK); }
       else if (e.type == board::EV_PANEL) toMenu();
       break;

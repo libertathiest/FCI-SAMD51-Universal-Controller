@@ -187,40 +187,37 @@ int32_t encoderRaw() { noInterrupts(); int32_t v = encQuarter; interrupts(); ret
 
 static Event queue[16];
 static uint8_t qHead = 0, qTail = 0;
-static void push(EventType t, int16_t d = 0) {
+static void push(EventType t, int16_t d = 0, int16_t clicks = 0, int16_t rate = 0) {
   // merge consecutive turns so a fast spin never overflows the queue
   if (t == EV_TURN && qHead != qTail) {
     Event &last = queue[(qHead + 15) & 15];
-    if (last.type == EV_TURN && (last.delta > 0) == (d > 0)) { last.delta += d; return; }
+    if (last.type == EV_TURN && (last.delta > 0) == (d > 0)) { last.delta += d; last.clicks += clicks; last.rate = rate; return; }
   }
   uint8_t n = (qHead + 1) & 15;
-  if (n != qTail) { queue[qHead] = { t, d }; qHead = n; }
+  if (n != qTail) { queue[qHead] = { t, d, clicks, rate }; qHead = n; }
 }
 #ifdef FCI_GC_DEV
-void inject(EventType t, int16_t d) { push(t, d); }
+void inject(EventType t, int16_t d) {                  // test key: a turn of 1 / 2 / 4 / 8 stands for slow / medium / fast / very fast
+  if (t != EV_TURN) { push(t, d); return; }
+  int16_t ad = d < 0 ? -d : d, c = d < 0 ? -1 : 1, rate = ad >= 8 ? 45 : ad >= 4 ? 25 : ad >= 2 ? 12 : 3;
+  push(t, d, c, rate);
+}
 #endif
 Event nextEvent() {
-  if (qHead == qTail) return { EV_NONE, 0 };
+  if (qHead == qTail) return { EV_NONE, 0, 0, 0 };
   Event e = queue[qTail]; qTail = (qTail + 1) & 15; return e;
 }
 
 // Detents: 4 quarter-steps each. Acceleration from the time between detents.
-static int32_t encUsed = 0;
-static uint32_t lastDetentMs = 0;
+#include "knob_accel.h"
+static KnobAccel knobAccel(ENC_QUARTERS_PER_DETENT);      // detents and a smoothed turning speed (tested on a PC)
 
 static void serviceEncoder() {
 #if ENC_DEBOUNCE_US
   encDebounce();
 #endif
-  int32_t raw = encoderRaw();
-  while (raw - encUsed >= ENC_QUARTERS_PER_DETENT || encUsed - raw >= ENC_QUARTERS_PER_DETENT) {
-    int8_t dir = raw > encUsed ? 1 : -1;
-    encUsed += ENC_QUARTERS_PER_DETENT * dir;
-    uint32_t t = millis(), dt = t - lastDetentMs;
-    lastDetentMs = t;
-    int16_t step = dt < 25 ? 8 : dt < 50 ? 4 : dt < 90 ? 2 : 1;
-    push(EV_TURN, dir * step);
-  }
+  KnobTurn t;
+  if (knobAccel.update(encoderRaw(), millis(), t)) push(EV_TURN, t.clicks * t.accel, t.clicks, t.rate);
 }
 
 struct Button { uint8_t pin; bool down; uint32_t since; bool consumed; };
@@ -320,6 +317,7 @@ void begin() {
 #endif
   attachInterrupt(digitalPinToInterrupt(PIN_ENC_A), encIsr, CHANGE);
   attachInterrupt(digitalPinToInterrupt(PIN_ENC_B), encIsr, CHANGE);
+  knobAccel.reset(encoderRaw(), millis());
   Wire.begin();
   Wire.setClock(400000);
   for (int i = 0; i < 8; i++) senseUpdate();

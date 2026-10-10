@@ -1,8 +1,11 @@
 #include "ui.h"
 #include "board.h"
 #include "app.h"
+#include <Fonts/FreeSans9pt7b.h>
 #include <Fonts/FreeSansBold9pt7b.h>
 #include <Fonts/FreeSansBold12pt7b.h>
+#include <Fonts/FreeSansBold18pt7b.h>
+#include <Fonts/FreeSansBold24pt7b.h>
 
 namespace ui {
 
@@ -31,6 +34,65 @@ static void ftext(const GFXfont *f, int16_t x0, int16_t y0, int16_t w, int16_t h
   tft.setCursor(x, y);
   tft.print(s);
   tft.setFont(nullptr);
+}
+
+static const GFXfont *gfxFor(Font f) {
+  switch (f) {
+    case FNT_TEXT:  return &FreeSans9pt7b;
+    case FNT_TEXTB: return &FreeSansBold9pt7b;
+    case FNT_BOLD:  return &FreeSansBold12pt7b;
+    case FNT_BIG:   return &FreeSansBold18pt7b;
+    case FNT_HUGE:  return &FreeSansBold24pt7b;
+    default:        return nullptr;
+  }
+}
+
+int16_t textWidth(Font f, const char *s) {
+  int16_t bx, by; uint16_t bw, bh;
+  tft.setFont(gfxFor(f)); tft.setTextSize(1);
+  tft.getTextBounds(s, 0, 0, &bx, &by, &bw, &bh);
+  tft.setFont(nullptr);
+  return (int16_t)bw;
+}
+
+void put(Font f, int16_t x, int16_t y, int16_t w, int16_t h, const char *s, uint16_t colour, Align a, int32_t bg) {
+  if (bg >= 0) tft.fillRect(x, y, w, h, (uint16_t)bg);
+  char buf[64]; strncpy(buf, s, sizeof buf - 1); buf[sizeof buf - 1] = 0;
+  size_t n = strlen(buf);
+  while (n > 2 && textWidth(f, buf) > w) {                  // too wide: shorten and mark it
+    n--; buf[n] = 0;
+    if (n > 2) { buf[n - 1] = '.'; buf[n - 2] = '.'; }
+  }
+  int16_t bx, by; uint16_t bw, bh;
+  tft.setFont(gfxFor(f)); tft.setTextSize(1);
+  tft.getTextBounds(buf, 0, 0, &bx, &by, &bw, &bh);
+  int16_t cx = (a == AL_LEFT ? x : a == AL_CENTER ? x + (w - (int16_t)bw) / 2 : x + w - (int16_t)bw) - bx;
+  int16_t cy = y + (h - (int16_t)bh) / 2 - by;
+  tft.setTextColor(colour);
+  tft.setCursor(cx, cy);
+  tft.print(buf);
+  tft.setFont(nullptr);
+}
+
+int wrap(Font f, int16_t x, int16_t y, int16_t w, int16_t lineH, int maxLines, const char *s, uint16_t colour, int32_t bg) {
+  char line[64]; line[0] = 0; int lines = 0;
+  const char *p = s;
+  while (*p && lines < maxLines) {
+    const char *e = p; while (*e && *e != ' ') e++;         // next word
+    char word[40]; size_t wl = (size_t)(e - p); if (wl >= sizeof word) wl = sizeof word - 1;
+    memcpy(word, p, wl); word[wl] = 0;
+    char trial[sizeof line + 40]; snprintf(trial, sizeof trial, "%s%s%s", line, line[0] ? " " : "", word);
+    if (line[0] && textWidth(f, trial) > w) {               // the word does not fit: emit the line, start a new one
+      put(f, x, y + lines * lineH, w, lineH, line, colour, AL_LEFT, bg); lines++; line[0] = 0;
+      if (lines >= maxLines) return lines;
+      strncpy(line, word, sizeof line - 1); line[sizeof line - 1] = 0;
+    } else {
+      strncpy(line, trial, sizeof line - 1); line[sizeof line - 1] = 0;
+    }
+    p = e; while (*p == ' ') p++;
+  }
+  if (line[0] && lines < maxLines) { put(f, x, y + lines * lineH, w, lineH, line, colour, AL_LEFT, bg); lines++; }
+  return lines;
 }
 
 void begin() {
@@ -88,6 +150,12 @@ void fieldReset(Field &f) { f.shown[0] = '\x01'; f.shown[1] = 0; }
 
 void field(Field &f, const char *s, uint16_t colour) {
   if (colour == f.colour && strncmp(f.shown, s, sizeof f.shown) == 0) return;
+  if (f.font) {                                             // nicer font: draw into the box (it clears the old text)
+    put((Font)f.font, f.x, f.y, f.boxW, f.boxH, s, colour, (Align)f.align, BG);
+    strncpy(f.shown, s, sizeof f.shown - 1); f.shown[sizeof f.shown - 1] = 0;
+    f.colour = colour;
+    return;
+  }
   char buf[32];
   snprintf(buf, sizeof buf, "%-*.*s", f.width, f.width, s);   // pad to erase old text
   text(f.x, f.y, buf, f.size, colour, BG);
@@ -105,7 +173,16 @@ static void menuRow(Menu &m, uint8_t i) {
   uint16_t sel = m.selColour ? m.selColour : ACCENT;
   tft.fillRoundRect(8, y, W - 16, ROW_H - 5, 5, on ? sel : PANEL);
   if (m.centered) ftext(&FreeSansBold12pt7b, 8, y, W - 16, ROW_H - 5, m.items[i], on ? FG : 0xC618, true);
-  else text(20, y + 7, m.items[i], 2, on ? FG : DIM, on ? sel : PANEL);
+  else {                                                    // data list: name left, value right (rows are "name       value")
+    char left[28], right[28];
+    strncpy(left, m.items[i], sizeof left - 1); left[sizeof left - 1] = 0;
+    right[0] = 0;
+    if (strlen(left) > 13) { strncpy(right, left + 13, sizeof right - 1); right[sizeof right - 1] = 0; left[13] = 0; }
+    for (char *q = left + strlen(left); q > left && q[-1] == ' '; ) *--q = 0;
+    const char *r = right; while (*r == ' ') r++;
+    put(FNT_BOLD, 16, y, 150, ROW_H - 5, left, on ? FG : DIM, AL_LEFT);
+    put(FNT_BOLD, 150, y, W - 150 - 16, ROW_H - 5, r, FG, AL_RIGHT);
+  }
 }
 
 void menuDraw(Menu &m, bool full) {
@@ -121,7 +198,7 @@ void menuDraw(Menu &m, bool full) {
 }
 
 bool menuTurn(Menu &m, int16_t delta) {
-  int16_t s = constrain((int16_t)m.selected + (delta > 0 ? 1 : -1), 0, (int16_t)m.count - 1);  // menus: one row per detent
+  int16_t s = constrain((int16_t)m.selected + delta, 0, (int16_t)m.count - 1);   // delta = clicks: one row per click
   if (s == m.selected) return false;
   uint8_t old = m.selected;
   m.selected = s;
@@ -134,8 +211,7 @@ bool menuTurn(Menu &m, int16_t delta) {
 void banner(const char *s, uint16_t colour) {
   const int16_t y = 96, h = 44;
   tft.fillRoundRect(16, y, W - 32, h, 6, colour);
-  int16_t x = (W - (int16_t)strlen(s) * 12) / 2;
-  text(x > 20 ? x : 20, y + 14, s, 2, BG, colour);
+  put(FNT_BOLD, 24, y, W - 48, h, s, BG, AL_CENTER);
 }
 
 }  // namespace ui

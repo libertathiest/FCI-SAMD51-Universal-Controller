@@ -32,7 +32,7 @@ void inputsEnter() {
   ui::header("Inputs", "LIVE", ui::OK);
   labels(IN_L, 11, 8, 34, 15);
   fieldsAt(11, 120, 34, 15, 1, 30);
-  ui::status("Turn the knob, press buttons, apply 24 V / USB / loop");
+  ui::status("Turn the knob, press buttons, apply 24 V/USB/loop");
 }
 void inputsLoop() {
   if (!every(100)) return;
@@ -218,7 +218,7 @@ void calEnter() {
   else strcpy(b, "Stored: none (nominal 150 ohm in use)");
   ui::field(F[4], b, ui::DIM);
   ui::field(F[5], "Hold: clear the calibration (back to nominal)", ui::DIM);
-  ui::status("Loop input: J10 pin 3 (green), return COM.   Panel: back");
+  ui::status("Loop in: J10 pin 3 (green), return COM. Panel: back");
 }
 void calLoop() {
   if (!every(200)) return;
@@ -362,7 +362,7 @@ void leave() { if (current >= 0) PAGES[current].leave(); current = -1; board::le
 void run() { if (current >= 0) PAGES[current].loop(); }
 void input(board::Event e) {
   if (current < 0) {
-    if (e.type == board::EV_TURN) { if (ui::menuTurn(list, e.delta)) board::beep(2400, 3); }
+    if (e.type == board::EV_TURN) { if (ui::menuTurn(list, e.clicks)) board::beep(2400, 3); }
     else if (e.type == board::EV_PRESS) { current = list.selected; ui::clear(); tick = 0; PAGES[current].enter(); }
     return;
   }

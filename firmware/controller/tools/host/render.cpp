@@ -1,0 +1,87 @@
+// PC preview of the real screens: runs ui.cpp + fb.h + app_st51.cpp against the simulated meter and saves
+// the framebuffer as BMP files. Build and run with tools/host/preview.sh.
+#include "app.h"
+#include "ui.h"
+#include "st51_meter_model.h"
+#include <string>
+#include <deque>
+#include <stdio.h>
+using namespace st51sim;
+
+uint32_t g_ms = 0;
+uint32_t millis() { return g_ms; }
+
+// ---- Serial1 = the meter's RS-232 line, 960 bytes per second, with a switch to cut the wire
+struct MeterSerial : HardwareSerial {
+  Meter *meter = nullptr; std::deque<uint8_t> rx; bool deaf = false;
+  int available() override { return (int)rx.size(); }
+  int read() override { if (rx.empty()) return -1; int c = rx.front(); rx.pop_front(); return c; }
+  size_t write(uint8_t c) override { if (meter && !deaf) meter->feed((char)c, g_ms); return 1; }
+  using Print::write;
+  void tick() { char b; if (meter && !deaf && meter->take(&b, 1, g_ms)) rx.push_back((uint8_t)b); else if (deaf) { char d[4]; meter->take(d, 4, g_ms); } }
+};
+struct UsbSerial : HardwareSerial { std::string out; size_t write(uint8_t c) override { out += (char)c; return 1; } using Print::write; };
+static MeterSerial meterSerial; static UsbSerial usbSerial;
+HardwareSerial &Serial1 = meterSerial;
+HardwareSerial &Serial = usbSerial;
+
+static const App &app = appSt51;
+static void step(uint32_t ms) { for (uint32_t i = 0; i < ms; i++) { g_ms++; meterSerial.tick(); app.loop(); if (i % 5 == 0) ui::flush(); } }
+static void turn(int clicks, int rate = 3) { board::Event e = { board::EV_TURN, (int16_t)(clicks * 1), (int16_t)clicks, (int16_t)rate }; app.input(e); step(30); }
+static void press() { board::Event e = { board::EV_PRESS, 0, 0, 0 }; app.input(e); step(30); }
+static void panel() { board::Event e = { board::EV_PANEL, 0, 0, 0 }; app.input(e); step(30); }
+static void select(int idx) { turn(-10); if (idx) turn(idx); }
+static void hold() { board::Event e = { board::EV_LONG, 0, 0, 0 }; app.input(e); step(30); }
+
+static void snap(const char *name) {
+  FILE *f = fopen(name, "wb"); if (!f) return;
+  const int W = 320, H = 240; uint8_t hdr[54] = { 'B', 'M' };
+  uint32_t size = 54 + W * H * 3; memcpy(hdr + 2, &size, 4); hdr[10] = 54; hdr[14] = 40; int32_t w = W, h = H; memcpy(hdr + 18, &w, 4); memcpy(hdr + 22, &h, 4); hdr[26] = 1; hdr[28] = 24;
+  fwrite(hdr, 1, 54, f);
+  const uint16_t *px = ui::tft.pixels();
+  for (int y = H - 1; y >= 0; y--) for (int x = 0; x < W; x++) {
+    uint16_t c = __builtin_bswap16(px[y * W + x]);
+    uint8_t r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31, o[3] = { (uint8_t)(b << 3 | b >> 2), (uint8_t)(g << 2 | g >> 4), (uint8_t)(r << 3 | r >> 2) };
+    fwrite(o, 1, 3, f);
+  }
+  fclose(f);
+}
+
+int main(int argc, char **argv) {
+  std::string dir = argc > 1 ? argv[1] : ".";
+  auto S = [&](const char *n) { snap((dir + "/" + n + ".bmp").c_str()); };
+  Config cfg; Meter meter(cfg); meterSerial.meter = &meter;
+  ui::begin(); ui::flushAll();
+  app.enter(); step(1800); S("st51_01_menu");
+
+  select(0); press(); step(4500); S("st51_02_live");
+  panel(); step(1500);
+  select(1); press(); step(14000); S("st51_03_dump_view");
+  turn(9); S("st51_04_dump_scrolled");
+  panel(); step(800);
+
+  // Flow set-up (Z)
+  select(2); press(); step(2000); S("st51_05_z_passcode");
+  press(); step(2000); S("st51_06_z_units_menu");
+  turn(4); S("st51_07_z_units_choose"); press(); step(2000); S("st51_08_z_line_spin");
+  turn(10, 3); turn(1, 12); turn(2, 3); S("st51_09_z_spin_set");
+  press(); step(2000); turn(3, 30); turn(1, 12); S("st51_10_z_cmin_spin");
+  press(); step(2000); turn(30, 45); S("st51_11_z_cmax_spin");
+  hold(); S("st51_12_z_digits"); hold();
+  press(); step(2000); S("st51_13_z_yesno");
+  panel(); S("st51_14_z_abandon_ask");
+  panel(); step(300);
+  turn(-1); press(); step(3000);                  // Y/N: Yes -> saved
+  S("st51_15_after_z");
+
+  // meter info and more commands
+  select(3); press(); step(3500); S("st51_16_info"); panel(); step(500);
+  select(4); press(); S("st51_17_more"); turn(4); press(); S("st51_18_warm_confirm"); panel(); panel(); step(300);
+
+  // meter in HART / Modbus mode
+  app.leave(); meter.reset(false); meterSerial.rx.clear(); app.enter(); step(5000); S("st51_19_mode_ask");
+  // no meter at all
+  app.leave(); meterSerial.deaf = true; app.enter(); step(6000); S("st51_20_no_link");
+  printf("USB serial output so far: %zu bytes\n", usbSerial.out.size());
+  return 0;
+}

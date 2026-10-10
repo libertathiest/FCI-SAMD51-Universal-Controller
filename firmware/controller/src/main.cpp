@@ -44,10 +44,9 @@ static void stop() {
 
 static void splash() {
   ui::clear();
-  ui::tft.fillRect(0, 70, ui::W, 70, ui::ACCENT);
-  ui::tft.setTextColor(ui::FG, ui::ACCENT);
-  ui::tft.setTextSize(3); ui::tft.setCursor(24, 82);  ui::tft.print("FCI Universal");
-  ui::tft.setTextSize(2); ui::tft.setCursor(24, 114); ui::tft.print("Controller  SAMD51");
+  ui::tft.fillRect(0, 62, ui::W, 84, ui::ACCENT);
+  ui::put(ui::FNT_BIG, 0, 70, ui::W, 38, "FCI Universal", ui::FG, ui::AL_CENTER);
+  ui::put(ui::FNT_BOLD, 0, 108, ui::W, 30, "Controller  SAMD51", ui::FG, ui::AL_CENTER);
   ui::status("Knob + panel button held 1 s: choose product");
 }
 
@@ -95,7 +94,7 @@ void loop() {
       continue;
     }
     if (active) { active->input(e); continue; }
-    if (e.type == board::EV_TURN) { if (ui::menuTurn(menu, e.delta)) board::beep(2400, 3); }
+    if (e.type == board::EV_TURN) { if (ui::menuTurn(menu, e.clicks)) board::beep(2400, 3); }
     else if (e.type == board::EV_PRESS) {      // (the panel button is "up": nothing above this menu)
       board::beep(1500, 40);
       start(menu.selected);

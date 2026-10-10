@@ -19,7 +19,7 @@ static st51sim::Meter st51meter;
 
 struct Item { int id; float v; };
 static Item active[] = { {107, 0.0f}, {108, 100.0f}, {112, 50.0f}, {113, 2.0f}, {114, 1}, {115, 1}, {116, 0},
-                         {117, 0}, {119, 2}, {49, 1}, {32, 12345} };
+                         {117, 0}, {119, 2}, {49, 1}, {32, 12345}, {227, 1.5f}, {238, 74.5f} };
 static float bank0[sizeof active / sizeof active[0]];
 constexpr int N = sizeof active / sizeof active[0];
 static bool level2 = false, refuse = false, silent = false;
