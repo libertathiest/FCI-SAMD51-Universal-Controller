@@ -51,6 +51,8 @@ static void splash() {
   ui::status("Knob + panel button held 1 s: choose product");
 }
 
+namespace fs10sim { void begin(); void service(); }
+
 void setup() {
 #ifdef FCI_RAM_BALLAST                         // bench: make the 256 KB Grand Central behave like the 192 KB real chip
   static uint8_t *volatile ballast = (uint8_t *)malloc(FCI_RAM_BALLAST);   (void)ballast;   // volatile: else the compiler drops the unused malloc
@@ -58,6 +60,9 @@ void setup() {
   board::begin();
   Serial.begin(115200);           // USB CDC (the FS10 bridge uses it as the PC port)
   ui::begin();
+#ifdef FCI_FS10_SIM
+  fs10sim::begin();
+#endif
   for (uint8_t i = 0; i < N_PRODUCTS; i++) names[i] = PRODUCTS[i]->name;
   splash();
   ui::flushAll();
@@ -71,6 +76,9 @@ void setup() {
 
 void loop() {
   board::service();
+#ifdef FCI_FS10_SIM
+  fs10sim::service();
+#endif
 
   board::Event e;
   while ((e = board::nextEvent()).type != board::EV_NONE) {

@@ -29,6 +29,12 @@
   the real board: if the screen is blank or garbled, set `tft.dmaBegin()` aside in `ui::begin()` (writePixels fallback).
   **RAM: about 32 KB free on the real chip** (measured on the Grand Central with 64 KB held back): budget new
   buffers against that. Service > System shows the live number.
+- **FS10 menu** (turn or push the knob on the monitor): Monitor / Set flow range, relay / Advanced parameters.
+  The guided setup sets flow min (#107), flow max (#108), relay point as % of span (#112, written in flow units) and
+  relay separation (#113, default 2 %), each step showing the value that will be programmed; one confirm screen, one
+  write session (password, set, read back, restore on any mismatch, `*EXIT` saves). Tested against a **simulated FS10**
+  on the Grand Central (`controller/src/fs10_sim.cpp`: two jumpers D1-D19, D18-D0), including a refused-write run.
+  **Not yet tried on a real FS10**: its reply to a write, and whether it checks min < max itself, are unknown.
 - Bench-only settings live in `firmware/common/gc_pins.h` (knob debounce, RAM hold-back, no RTC, USB fixed off).
 - `firmware/controller/experimental-i2c/`: a time-limited I2C layer, written and never tested against a working
   device, not built. Wire is still used. The bench bus had no pull-ups; the real board has R10/R11 (4.7 kOhm).

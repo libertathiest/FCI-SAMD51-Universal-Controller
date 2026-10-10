@@ -101,8 +101,13 @@ static void senseUpdate() {
   loopV = loopV ? loopV + 0.3f * (lv - loopV) : lv;
 }
 
+#ifdef FCI_FAKE_SUPPLY_V
+float vin()        { return FCI_FAKE_SUPPLY_V; }          // bench: no 24 V divider connected
+bool  supply24()   { return true; }
+#else
 float vin()        { return vinF; }
 bool  supply24()   { return vinF > 18.0f; }
+#endif
 bool  usbPresent() {                               // VUSB x 0.6 = 3.0 V (about 3700 counts) when present
 #ifdef FCI_USB_PRESENT_FIXED
   return FCI_USB_PRESENT_FIXED;                    // bench: the pin is not wired
@@ -191,6 +196,9 @@ static void push(EventType t, int16_t d = 0) {
   uint8_t n = (qHead + 1) & 15;
   if (n != qTail) { queue[qHead] = { t, d }; qHead = n; }
 }
+#ifdef FCI_GC_DEV
+void inject(EventType t, int16_t d) { push(t, d); }
+#endif
 Event nextEvent() {
   if (qHead == qTail) return { EV_NONE, 0 };
   Event e = queue[qTail]; qTail = (qTail + 1) & 15; return e;

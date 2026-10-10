@@ -216,6 +216,7 @@ void serviceBridge() {
 
 // ---------------------------------------------------------------- programmer
 void restartPolling();
+void openMenu();
 // Stand-alone only (with the USB cable in, the PC software owns the FS10).
 // Hold the knob to open. The list reads every item fresh from the FS10; push an
 // item to edit it, push again to confirm. A write is:
@@ -239,7 +240,11 @@ constexpr uint8_t N_PARAMS = sizeof PARAMS / sizeof PARAMS[0];
 constexpr uint16_t STEP_MS = 300, READBACK_MS = 1500;
 const char *const PASSWORD = "19113";        // level 2 (field), from the FS10 manual
 
-enum Mode : uint8_t { MONITOR, P_LIST, P_EDIT, P_CONFIRM, P_WRITING, P_RESULT };
+// MONITOR: live screen / USB bridge.  M_MENU: FS10 menu (turn or push from the monitor).
+// G_*: guided setup of flow min, flow max, relay point and relay separation.
+// P_*: the advanced list of every parameter.
+enum Mode : uint8_t { MONITOR, M_MENU, G_LOAD, G_MIN, G_MAX, G_RELAY, G_SEP, G_REVIEW,
+                      P_LIST, P_EDIT, P_CONFIRM, P_WRITING, P_RESULT };
 Mode mode = MONITOR;
 float pv[N_PARAMS];                          // values read from the FS10 (NAN = not yet)
 char rowText[N_PARAMS][28];
@@ -256,6 +261,10 @@ uint8_t wTries = 0;
 uint32_t wSentMs = 0;
 bool wGot = false, wOk = false;
 float wGotValue = NAN;
+struct WItem { int item; float value; uint8_t dec; };     // what a write session sends: up to 4 items
+WItem wq[4];
+uint8_t wn = 0, wi = 0;                                   // items queued / item being written
+bool fromGuided = false;                                  // where the result screen returns to
 
 int paramIndex(int item) {
   for (uint8_t i = 0; i < N_PARAMS; i++) if (PARAMS[i].item == item) return i;
@@ -271,7 +280,7 @@ void programmerSaw(int item, float v) {
   int i = paramIndex(item);
   if (i < 0) return;
   pv[i] = v; listDirty = true;
-  if (wstep == W_READ && item == PARAMS[pmenu.selected].item) { wGot = true; wGotValue = v; }
+  if (wstep == W_READ && wi < wn && item == wq[wi].item) { wGot = true; wGotValue = v; }
 }
 
 void buildRows() {
@@ -287,11 +296,12 @@ void drawList() {
   ui::header("FS10 program", "STAND ALONE", ui::OK);
   buildRows();
   ui::menuDraw(pmenu, true);
-  ui::status("Push: edit    Panel: back to monitor");
+  ui::status("Push: edit    Panel: back");
   listDirty = false;
 }
 
 void openList() {
+  fromGuided = false;
   for (float &v : pv) v = NAN;
   readIndex = readPasses = 0;
   mode = P_LIST;
@@ -329,8 +339,8 @@ void drawEditValue() {
   }
 }
 
-void startWrite() {
-  mode = P_WRITING; wstep = W_PASS; wTries = 0; wGot = false; wOk = false;
+void startWrite() {                            // wq[0..wn-1] holds the items
+  mode = P_WRITING; wstep = W_PASS; wTries = 0; wGot = false; wOk = false; wi = 0;
   wSentMs = millis() - STEP_MS;
   ui::banner("Writing ...", ui::WARN);
   ui::status("Relay and 4-20 mA are not safety rated while writing", ui::WARN);
@@ -342,17 +352,17 @@ void showResult() {
   if (wOk) { ui::banner("Saved and confirmed", ui::OK); board::beep2(1200, 1800, 80, 30); }
   else {
     if (isnan(wGotValue)) snprintf(b, sizeof b, "No reply: not saved");
-    else snprintf(b, sizeof b, "FS10 kept %.*f: not saved", PARAMS[pmenu.selected].dec, wGotValue);
+    else snprintf(b, sizeof b, "#%d kept %.*f: not saved", wq[wi].item, wq[wi].dec, wGotValue);
     ui::banner(b, ui::BAD); board::beep2(450, 450, 180, 80);
   }
-  ui::status("Any key: back to the list");
+  ui::status(fromGuided ? "Any key: back to the menu" : "Any key: back to the list");
 }
 
 bool sameValue(float a, float b) { return fabsf(a - b) <= fmaxf(1e-3f, fabsf(b) * 1e-5f); }
 
 void serviceWrite() {
   uint32_t t = millis();
-  const Param &p = PARAMS[pmenu.selected];
+  const WItem &w = wq[wi < wn ? wi : 0];
   char cmd[32];
   switch (wstep) {
     case W_PASS:
@@ -361,24 +371,25 @@ void serviceWrite() {
       wSentMs = t; wstep = W_SET; return;
     case W_SET:
       if (t - wSentMs < STEP_MS || !quiet()) return;
-      if (p.dec) snprintf(cmd, sizeof cmd, "*%d=%.6E", p.item, editValue);   // as in the manual: *228=1.100119E+03
-      else snprintf(cmd, sizeof cmd, "*%d=%ld", p.item, lroundf(editValue));
+      if (w.dec) snprintf(cmd, sizeof cmd, "*%d=%.6E", w.item, w.value);   // as in the manual: *228=1.100119E+03
+      else snprintf(cmd, sizeof cmd, "*%d=%ld", w.item, lroundf(w.value));
       send(cmd);
       wSentMs = t; wstep = W_READ; wGot = false; wGotValue = NAN; wTries = 0;
       return;
     case W_READ:
       if (wGot) {
-        wOk = sameValue(wGotValue, editValue);
-        wstep = wOk ? W_EXIT : W_RESTORE; return;
+        if (!sameValue(wGotValue, w.value)) { wOk = false; wstep = W_RESTORE; return; }
+        if (++wi < wn) { wstep = W_SET; return; }          // next item of the session
+        wOk = true; wstep = W_EXIT; return;
       }
       if (wTries > 0 && t - wSentMs < READBACK_MS) return;
       if (wTries == 0 && (t - wSentMs < STEP_MS || !quiet())) return;
       if (wTries >= 3) { wOk = false; wstep = W_RESTORE; return; }
       if (!quiet()) return;
-      snprintf(cmd, sizeof cmd, "*%03d", p.item); send(cmd);
+      snprintf(cmd, sizeof cmd, "*%03d", w.item); send(cmd);
       wSentMs = t; wTries++;
       return;
-    case W_RESTORE:                            // drop the unconfirmed change
+    case W_RESTORE:                            // drop every unconfirmed change of this session
       if (t - wSentMs < STEP_MS || !quiet()) return;
       send("*RCL 0"); wSentMs = t; wstep = W_EXIT; return;
     case W_EXIT:                               // leave level 2; saves the active set to bank 0
@@ -396,7 +407,7 @@ void serviceWrite() {
 // Stand-alone serial service while the programmer is open (replaces *meas polling).
 void serviceProgrammer() {
   while (Serial1.available()) { watchByte((char)Serial1.read()); lastActivityMs = millis(); }
-  if (cableFault) return;
+  if (cableFault || mode == M_MENU) return;     // the menu screen does not poll
   if (mode == P_WRITING) { serviceWrite(); return; }
   if (wstep != W_DONE) return;
   // fill in the list: ask for each item not yet known, at most 3 passes
@@ -415,16 +426,206 @@ void closeProgrammer() {
   needStatic = true;
 }
 
+// ---------------------------------------------------------------- FS10 menu
+const char *const MENU_ITEMS[] = { "Monitor", "Set flow range, relay", "Advanced parameters" };
+ui::Menu fmenu = { MENU_ITEMS, 3, 0, 0 };
+
+void drawMenu() {
+  ui::clear();
+  ui::header("FS10", "MENU", ui::OK);
+  ui::menuDraw(fmenu, true);
+  ui::status("Turn: choose   Push: open   Panel: monitor");
+}
+
+void openMenu() { mode = M_MENU; fromGuided = false; drawMenu(); }
+
+void toMonitor() { closeProgrammer(); }
+
+bool canProgram() {
+  if (usbMode)         { board::beep(300, 120); ui::status("Unplug USB to program (the PC owns the FS10)", ui::WARN); return false; }
+  if (!supplyOk)       { board::beep(300, 120); ui::status("No 24 V: the FS10 is off", ui::BAD); return false; }
+  if (cableFault)      { board::beep(300, 120); ui::status("Check the FS10 cable first", ui::WARN); return false; }
+  return true;
+}
+
+// ---------------------------------------------------------------- guided setup
+// 4 steps: flow min (#107), flow max (#108), relay point as % of the span (#112, stored in flow
+// units), relay separation (#113, % of span). Each step shows the value that will be programmed:
+// push keeps it and goes on, turn changes it. Only changed items are written, in one session.
+constexpr int ITEM_HYST = 113, ITEM_HYST_SIDE = 114;
+constexpr float DEFAULT_SEP = 2.0f;                           // % of span, when the FS10 gives none
+float gMin, gMax, gPct, gSep;                                 // values to be programmed
+float oMin, oMax, oLimit, oSep, oPct;                         // as read from the FS10
+uint32_t gLoadMs = 0;
+
+float pvOf(int item) { int i = paramIndex(item); return i >= 0 ? pv[i] : NAN; }
+
+void openGuided() {
+  for (float &v : pv) v = NAN;
+  readIndex = readPasses = 0;
+  fromGuided = true; mode = G_LOAD; gLoadMs = millis();
+  ui::clear();
+  ui::header("Flow range & relay", "READING", ui::WARN);
+  ui::banner("Reading the FS10 ...", ui::DIM);
+  ui::status("Panel: cancel");
+}
+
+const char *stepTitle(Mode m) {
+  return m == G_MIN ? "4 mA flow (min)" : m == G_MAX ? "20 mA flow (max)" : m == G_RELAY ? "Relay point" : "Relay separation";
+}
+
+void drawStepValue() {
+  char b[24], v[16];
+  if (mode == G_MIN)        snprintf(v, sizeof v, "%.1f", gMin);
+  else if (mode == G_MAX)   snprintf(v, sizeof v, "%.1f", gMax);
+  else if (mode == G_RELAY) snprintf(v, sizeof v, "%.1f %%", gPct);
+  else                      snprintf(v, sizeof v, "%.1f %%", gSep);
+  snprintf(b, sizeof b, "%-9s", v);
+  ui::label(12, 64, b, 5, ui::FG);
+}
+
+void drawStep() {
+  char b[64], now[24];
+  ui::clear();
+  int n = mode - G_MIN + 1;
+  snprintf(b, sizeof b, "STEP %d/4", n);
+  ui::header(stepTitle(mode), b, ui::WARN);
+  if (mode == G_MIN)        { snprintf(now, sizeof now, "%.1f", oMin);  ui::label(12, 36, "Flow at 4 mA (4-20 mA output low end)", 1, ui::DIM); }
+  else if (mode == G_MAX)   { snprintf(now, sizeof now, "%.1f", oMax);  ui::label(12, 36, "Flow at 20 mA (4-20 mA output high end)", 1, ui::DIM); }
+  else if (mode == G_RELAY) { snprintf(now, sizeof now, "%.1f %%", oPct); ui::label(12, 36, "Relay switches at this % from low to high flow", 1, ui::DIM); }
+  else {
+    snprintf(now, sizeof now, "%s", isnan(oSep) ? "--" : "");
+    if (!isnan(oSep)) snprintf(now, sizeof now, "%.1f %%", oSep);
+    ui::label(12, 36, "Gap between relay ON and OFF, % of span", 1, ui::DIM);
+    float side = pvOf(ITEM_HYST_SIDE);
+    snprintf(b, sizeof b, "The gap sits %s the relay point (set in Advanced)", isnan(side) ? "around" : side >= 0.5f ? "above" : "below");
+    ui::label(12, 168, b, 1, ui::DIM);
+    snprintf(b, sizeof b, "Default separation %.0f %%", DEFAULT_SEP);
+    ui::label(12, 182, b, 1, ui::DIM);
+  }
+  snprintf(b, sizeof b, "In the FS10 now: %s", now);
+  ui::label(12, 150, b, 1, ui::DIM);
+  ui::label(12, 120, "The value shown is what will be programmed.", 1, ui::WARN);
+  drawStepValue();
+  ui::status(mode == G_MIN ? "Turn: change  Push: next  Panel: menu" : "Turn: change  Push: next  Panel: back");
+}
+
+void gotoStep(Mode m) { mode = m; drawStep(); }
+
+float niceSnap(float v, float step) { return roundf(v / step) * step; }
+
+void stepTurn(int16_t delta) {
+  // Slow turning = fine steps. The knob already reports a bigger delta when spun fast (1, 2, 4, 8); for
+  // flow values that is boosted further so 0 to 1000 takes about 125 fast detents.
+  float *val; float lo, hi, step;
+  int16_t ad = delta < 0 ? -delta : delta;
+  float boost = ad >= 8 ? 10.0f : ad >= 4 ? 5.0f : ad >= 2 ? 2.0f : 1.0f;
+  if (mode == G_MIN)        { val = &gMin;  lo = 0;           hi = 999.9f; step = 0.1f * boost; }
+  else if (mode == G_MAX)   { val = &gMax;  lo = gMin + 0.1f; hi = 1000;   step = 0.1f * boost; }
+  else if (mode == G_RELAY) { val = &gPct;  lo = 0;           hi = 100;    step = 0.5f; }
+  else                      { val = &gSep;  lo = 0;           hi = 50;     step = 0.1f; }
+  float snap = (mode == G_RELAY) ? 0.5f : 0.1f;                // the value always lands on the fine grid
+  *val = constrain(niceSnap(*val + delta * step, snap), lo, hi);
+  drawStepValue();
+}
+
+float finalLimit() { return gMin + gPct * (gMax - gMin) / 100.0f; }
+
+void drawReview() {
+  ui::clear();
+  ui::header("Check, then program", "REVIEW", ui::WARN);
+  const char *L[] = { "4 mA", "20 mA", "Relay", "Gap" };
+  float was[4] = { oMin, oMax, oPct, isnan(oSep) ? NAN : oSep }, now[4] = { gMin, gMax, gPct, gSep };
+  int rowItem[4] = { 107, 108, 112, ITEM_HYST };
+  for (int r = 0; r < 4; r++) {
+    bool ch = false;
+    for (uint8_t i = 0; i < wn; i++) if (wq[i].item == rowItem[r]) ch = true;
+    char w[12], nw[12], b[40];
+    if (isnan(was[r])) strcpy(w, "--"); else snprintf(w, sizeof w, r < 2 ? "%.1f" : "%.1f%%", was[r]);
+    snprintf(nw, sizeof nw, r < 2 ? "%.1f" : "%.1f%%", now[r]);
+    snprintf(b, sizeof b, "%-6s %7s > %-7s%s", L[r], w, nw, ch ? "*" : " ");
+    ui::label(8, 40 + r * 28, b, 2, ch ? ui::FG : ui::DIM);
+  }
+  ui::label(8, 160, "* = will be written into the FS10 and saved.", 1, ui::DIM);
+  ui::label(8, 174, "Relay is stored by the FS10 as a flow value; the", 1, ui::DIM);
+  ui::label(8, 186, "percent is from low flow (4 mA) to high flow (20 mA).", 1, ui::DIM);
+  ui::status(wn ? "Push: program the FS10    Panel: back" : "Nothing to change.    Panel: back", wn ? ui::WARN : ui::DIM);
+}
+
+bool buildSession() {                                          // fills wq with what differs from the FS10
+  wn = 0;
+  if (!sameValue(gMin, oMin)) wq[wn++] = { ITEM_MIN, gMin, 1 };
+  if (!sameValue(gMax, oMax)) wq[wn++] = { ITEM_MAX, gMax, 1 };
+  float lim = finalLimit();
+  if (!sameValue(lim, oLimit)) wq[wn++] = { ITEM_LIMIT, lim, 1 };
+  if (isnan(oSep) || !sameValue(gSep, oSep)) wq[wn++] = { ITEM_HYST, gSep, 1 };
+  return wn > 0;
+}
+
+void checkLoaded() {                                           // while mode == G_LOAD
+  float a = pvOf(ITEM_MIN), b = pvOf(ITEM_MAX), l = pvOf(ITEM_LIMIT);
+  if (!isnan(a) && !isnan(b) && !isnan(l) && (!isnan(pvOf(ITEM_HYST)) || readPasses >= 2)) {
+    oMin = a; oMax = b; oLimit = l; oSep = pvOf(ITEM_HYST);
+    oPct = b != a ? constrain((l - a) * 100.0f / (b - a), 0.0f, 100.0f) : 50.0f;
+    gMin = oMin; gMax = oMax; gPct = oPct; gSep = isnan(oSep) ? DEFAULT_SEP : oSep;
+    board::beep(1500, 30);
+    gotoStep(G_MIN);
+  } else if (readPasses >= 3 && quiet()) {
+    board::beep(300, 200);
+    openMenu();
+    ui::status("No reply from the FS10 (check cable and power)", ui::BAD);
+  }
+}
+
+void guidedInput(board::Event e) {
+  switch (mode) {
+    case G_LOAD:
+      if (e.type == board::EV_PANEL) openMenu();
+      break;
+    case G_MIN: case G_MAX: case G_RELAY: case G_SEP:
+      if (e.type == board::EV_TURN) stepTurn(e.delta);
+      else if (e.type == board::EV_PRESS) {
+        board::beep(1500, 30);
+        if (mode == G_MAX && gMax <= gMin) { board::beep(300, 200); ui::status("Max must be above min", ui::BAD); return; }
+        if (mode == G_SEP) { buildSession(); mode = G_REVIEW; drawReview(); }
+        else gotoStep((Mode)(mode + 1));
+      } else if (e.type == board::EV_PANEL) {
+        if (mode == G_MIN) openMenu(); else gotoStep((Mode)(mode - 1));
+      }
+      break;
+    case G_REVIEW:
+      if (e.type == board::EV_PRESS) {
+        if (!buildSession()) { board::beep(300, 120); return; }
+        if (gMax <= gMin) { board::beep(300, 200); gotoStep(G_MAX); ui::status("Max must be above min", ui::BAD); return; }
+        fromGuided = true;
+        startWrite();
+      } else if (e.type == board::EV_PANEL) gotoStep(G_SEP);
+      break;
+    default: break;
+  }
+}
+
 void programmerInput(board::Event e) {
   const Param &p = PARAMS[pmenu.selected];
   switch (mode) {
+    case M_MENU:
+      if (e.type == board::EV_TURN) { if (ui::menuTurn(fmenu, e.delta)) board::beep(2400, 3); }
+      else if (e.type == board::EV_PRESS) {
+        board::beep(1500, 30);
+        if (fmenu.selected == 0) toMonitor();
+        else if (canProgram()) { if (fmenu.selected == 1) openGuided(); else openList(); }
+      } else if (e.type == board::EV_PANEL) toMonitor();
+      break;
+    case G_LOAD: case G_MIN: case G_MAX: case G_RELAY: case G_SEP: case G_REVIEW:
+      guidedInput(e);
+      break;
     case P_LIST:
       if (e.type == board::EV_TURN) { if (ui::menuTurn(pmenu, e.delta)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) {
         if (isnan(pv[pmenu.selected])) { board::beep(300, 120); ui::status("Not read from the FS10 yet", ui::WARN); return; }
         editValue = pv[pmenu.selected];
         mode = P_EDIT; drawEdit(); drawEditValue(); board::beep(1500, 30);
-      } else if (e.type == board::EV_PANEL) closeProgrammer();
+      } else if (e.type == board::EV_PANEL) openMenu();
       break;
     case P_EDIT:
       if (e.type == board::EV_TURN) {
@@ -435,6 +636,7 @@ void programmerInput(board::Event e) {
         if (sameValue(editValue, pv[pmenu.selected])) { board::beep(300, 120); ui::status("Same as the FS10: nothing to write", ui::WARN); return; }
         char b[40], v[16]; fmtParam(v, sizeof v, p, editValue);
         snprintf(b, sizeof b, "Write #%d = %s ?", p.item, v);
+        wq[0] = { p.item, editValue, p.dec }; wn = 1; fromGuided = false;
         mode = P_CONFIRM; ui::banner(b, ui::WARN);
         ui::status("Push: write and save    Panel: cancel", ui::WARN);
       } else if (e.type == board::EV_PANEL) { mode = P_LIST; drawList(); }
@@ -446,7 +648,7 @@ void programmerInput(board::Event e) {
     case P_WRITING:
       break;                                   // finishes on its own (a few seconds at most)
     case P_RESULT:
-      if (e.type == board::EV_PRESS || e.type == board::EV_PANEL) { mode = P_LIST; drawList(); }
+      if (e.type == board::EV_PRESS || e.type == board::EV_PANEL) { if (fromGuided) openMenu(); else { mode = P_LIST; drawList(); } }
       break;
     default: break;
   }
@@ -522,7 +724,7 @@ void drawValues() {
   if (!supplyOk)          ui::status("No 24 V: switch on the 24 V supply", ui::BAD);
   else if (cableFault)    ui::status(usbMode ? "FS10 cable? (USB bridge still forwarding)" : "Check the FS10 cable (M12)", ui::WARN);
   else if (usbMode && pcIdle) ui::status("USB bridge: PC idle", ui::DIM);
-  else                    ui::status(usbMode ? "USB bridge: PC software in control" : "Push: re-read    Hold knob: program");
+  else                    ui::status(usbMode ? "USB bridge: PC software in control" : "Turn or push the knob: FS10 menu");
 }
 
 // ---------------------------------------------------------------- condition changes
@@ -589,6 +791,7 @@ void run() {
     // the programmer needs 24 V, the cable, and no PC on USB
     if (!supplyOk || usbMode) { if (mode != P_WRITING) closeProgrammer(); }
     else serviceProgrammer();
+    if (mode == G_LOAD) checkLoaded();
     if (mode == P_LIST && listDirty && quiet()) { buildRows(); ui::menuDraw(pmenu, false); listDirty = false; }
     if (mode != MONITOR) return;
   }
@@ -605,15 +808,10 @@ void run() {
 
 void input(board::Event e) {
   if (mode != MONITOR) { programmerInput(e); return; }
-  if (e.type == board::EV_LONG) {
-    if (usbMode)          { board::beep(300, 120); ui::status("Unplug USB to program (the PC owns the FS10)", ui::WARN); }
-    else if (!supplyOk)   { board::beep(300, 120); ui::status("No 24 V: the FS10 is off", ui::BAD); }
-    else if (cableFault)  { board::beep(300, 120); ui::status("Check the FS10 cable first", ui::WARN); }
-    else                  { board::beep(1500, 40); openList(); }
-    return;
-  }
-  if (e.type == board::EV_PRESS) {            // (panel = back to products, handled in main.cpp)
-    if (!usbMode) { clearReadings(); trendN = 0; restartPolling(); dirty = true; board::beep(1200, 40); }
+  // Monitor: turn or push the knob for the FS10 menu (panel = back to products, handled in main.cpp).
+  if (e.type == board::EV_TURN || e.type == board::EV_PRESS || e.type == board::EV_LONG) {
+    if (usbMode) { board::beep(300, 120); ui::status("USB bridge: unplug USB to use the FS10 menu", ui::WARN); }
+    else { board::beep(1500, 30); openMenu(); }
   }
 }
 

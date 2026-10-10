@@ -41,6 +41,9 @@ enum EventType : uint8_t {
 };
 struct Event { EventType type; int16_t delta; };
 Event nextEvent();         // pop one event; type EV_NONE if empty
+#ifdef FCI_GC_DEV
+void inject(EventType t, int16_t delta);   // bench: feed a knob / button event (test keys over USB)
+#endif
 int32_t encoderRaw();      // raw quarter-step count (service screen)
 bool knobDown();
 bool panelDown();
