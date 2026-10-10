@@ -42,6 +42,19 @@
   flow (#231 FLOW_FINAL, SFPS) as min, max or switch point; the manual lists no serial capture command. Scope decision:
   the on-board setup stays as it is (typed/knob values, no capture screens, no alarm-direction screen); deeper
   settings are the advanced list or the PC software (an HTML guide for it is a later job, like the ST51 one).
+- **ST51 / FC88 replacement** (`controller/src/app_st51.cpp`, protocol in `st51_session.*`, `st51_parse.*`): connects to the
+  meter's RS-232 port (Serial1, 9600 8N1). Detects the mode: ENTER, else **ESC then ENTER** shows the ST51A `Mode?` menu
+  and the controller asks "switch to RS-232 for this session?". Screens: Live flow (T stream + chart), Diagnostics dump
+  (D menu read into RAM, scroll, push = CSV over USB in the ST51 page's layout), Flow set-up (Z) and More commands (V, F,
+  S, W, N) as a **meter-driven dialog** (menu / Y-N / value / passcode / continue classified from what the meter prints;
+  the user answers everything, 357 is only pre-filled), Meter info (serial, units, line size, 4-20 mA range via the
+  command line, Y then 357). Origin of the protocol: the ST51 browser page (`st51_builder_*.html` in Downloads) and its
+  recorded D dumps. Host tests: `controller/tools/test_st51_*.cpp` (compile commands in the file headers); they run the
+  session against a simulated meter (`st51_meter_model.*`) that replays a recorded D-menu sample sheet. Bench: the
+  same simulated meter answers on Serial2 (jumpers D1-D19, D18-D0); bench USB keys: h = silent (HART) mode, e = reset to
+  letter menu, z = print its state. **Not yet tried on a real meter**; the Z screens in the simulator are INVENTED
+  (the real Z dialog is not recorded). Open: "commit to USB drive" is CSV over the USB cable for now (option: show up
+  as a drive later; the board has no USB-A host port). RAM: the ST51 product adds about 8.5 KB static (about 23 KB free).
 - Bench-only settings live in `firmware/common/gc_pins.h` (knob debounce, RAM hold-back, no RTC, USB fixed off).
 - `firmware/controller/experimental-i2c/`: a time-limited I2C layer, written and never tested against a working
   device, not built. Wire is still used. The bench bus had no pull-ups; the real board has R10/R11 (4.7 kOhm).

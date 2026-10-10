@@ -36,6 +36,7 @@ class Meter {
   float lineSize() const { return line_; }
   int zWrites() const { return zWrites_; }                   // times a Z dialog saved changes (test hook)
   int unitsCode() const { return units_; }
+  void reset(bool atLetterMenu) { head_ = tail_ = 0; inLen_ = 0; tStarted_ = false; state_ = atLetterMenu ? S_LETTER : S_SILENT; }   // test hook
 
  private:
   void put(const char *s);

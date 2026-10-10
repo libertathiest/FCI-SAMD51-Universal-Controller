@@ -8,9 +8,13 @@
 //   a / b = knob clockwise / counter-clockwise   p = knob push   x = panel button   l = knob hold
 #include <Arduino.h>
 #include "board.h"          // (pulls in the bench pin map, which defines FCI_FS10_SIM)
+#include "st51_meter_model.h"
 #ifdef FCI_FS10_SIM
 
 namespace fs10sim {
+
+uint8_t target = 0;                                  // 0 = simulated FS10, 1 = simulated ST51 meter (set by the active app)
+static st51sim::Meter st51meter;
 
 struct Item { int id; float v; };
 static Item active[] = { {107, 0.0f}, {108, 100.0f}, {112, 50.0f}, {113, 2.0f}, {114, 1}, {115, 1}, {116, 0},
@@ -64,7 +68,12 @@ void begin() {
 }
 
 void service() {
-  while (Serial2.available()) {
+  if (target == 1) {                                   // simulated ST51 meter on Serial2
+    while (Serial2.available()) st51meter.feed((char)Serial2.read(), millis());
+    char b[48]; size_t n = st51meter.take(b, sizeof b, millis());
+    if (n) Serial2.write((const uint8_t *)b, n);
+  }
+  while (target == 0 && Serial2.available()) {
     char ch = Serial2.read();
     if (ch == '\r' || ch == '\n') { if (n) { buf[n] = 0; handle(buf); n = 0; } }
     else if (n < sizeof buf - 1) buf[n++] = ch;
@@ -80,6 +89,9 @@ void service() {
       case 'p': board::inject(board::EV_PRESS, 0); break;
       case 'x': board::inject(board::EV_PANEL, 0); break;
       case 'l': board::inject(board::EV_LONG, 0); break;
+      case 'h': st51meter.reset(false); Serial.println("SIM ST51 meter: HART/Modbus mode (silent until ESC, ENTER, 1)"); break;
+      case 'z': Serial.print("SIM ST51 meter: state "); Serial.print((int)st51meter.state()); Serial.print(" units "); Serial.print(st51meter.unitName()); Serial.print(" line "); Serial.print(st51meter.lineSize(), 3); Serial.print(" range "); Serial.print(st51meter.cmin(), 3); Serial.print(" .. "); Serial.print(st51meter.cmax(), 3); Serial.print(" zWrites "); Serial.println(st51meter.zWrites()); break;
+      case 'e': st51meter.reset(true); Serial.println("SIM ST51 meter: reset to the letter menu"); break;
       case 's': for (int i = 0; i < N; i++) { Serial.print("SIM #"); Serial.print(active[i].id); Serial.print("="); Serial.print(active[i].v, 3); Serial.print(" (bank0 "); Serial.print(bank0[i], 3); Serial.println(")"); } break;
     }
   }

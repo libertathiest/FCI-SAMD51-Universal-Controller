@@ -14,14 +14,6 @@ void page(const char *title, const char *const *lines, uint8_t n) {
 void none() {}
 void noInput(board::Event) {}
 
-void st51() {
-  static const char *const L[] = {
-    "FC88 replacement for ST51 / ST75 series meters.",
-    "RS-232 service port through the RJ12 jack, 9600 8N1.",
-    "Monitor flow and temperature, write selected settings.",
-  };
-  page("ST51 / FC88", L, 3);
-}
 void generator() {
   static const char *const L[] = {
     "Function generator: sine, square, triangle, sweep.",
@@ -39,6 +31,5 @@ void rs485() {
 
 }  // namespace
 
-const App appSt51      = { "ST51 (FC88)",   st51,      none, none, noInput, nullptr };
 const App appGenerator = { "Generator",     generator, none, none, noInput, nullptr };
 const App appRs485     = { "RS-485 tester", rs485,     none, none, noInput, nullptr };

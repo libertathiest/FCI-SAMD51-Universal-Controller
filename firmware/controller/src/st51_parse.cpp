@@ -23,6 +23,8 @@ size_t clean(const char *in, size_t n, char *out) {
   return o;
 }
 
+static void cpy(char *dst, size_t cap, const char *src) { size_t n = strlen(src); if (n >= cap) n = cap - 1; memcpy(dst, src, n); dst[n] = 0; }
+
 static bool ieq(const char *a, const char *b, size_t n) {     // case-insensitive compare of n chars
   for (size_t i = 0; i < n; i++) if (tolower((unsigned char)a[i]) != tolower((unsigned char)b[i])) return false;
   return true;
@@ -112,7 +114,7 @@ const char *kindName(Kind k) {
 }
 
 void classify(const char *text, size_t n, Info &info) {
-  memset(&info, 0, sizeof info);
+  info = Info();
   info.kind = K_EMPTY;
   char buf[200];
   if (n > sizeof buf - 1) { text += n - (sizeof buf - 1); n = sizeof buf - 1; }   // keep the end of long text
@@ -125,7 +127,7 @@ void classify(const char *text, size_t n, Info &info) {
     char *e = p; while (*e && *e != '\r' && *e != '\n') e++;
     char save = *e; *e = 0;
     char *t = ltrim(p); rtrim(t);
-    if (*t) { strncpy(info.lines[info.nLines], t, LINE_LEN - 1); info.nLines++; }
+    if (*t) { cpy(info.lines[info.nLines], LINE_LEN, t); info.nLines++; }
     if (!save) break;
     p = e + 1;
   }
@@ -144,28 +146,28 @@ void classify(const char *text, size_t n, Info &info) {
     strncat(joined, info.lines[i], sizeof joined - strlen(joined) - 1);
   }
   char *last = info.lines[info.nLines - 1];
-  char bare[LINE_LEN]; strncpy(bare, last, sizeof bare - 1); bare[sizeof bare - 1] = 0; stripPrompt(bare);
-  char question[sizeof info.prompt]; strncpy(question, joined, sizeof question - 1); question[sizeof question - 1] = 0; stripPrompt(question);
+  char bare[LINE_LEN]; cpy(bare, sizeof bare, last); stripPrompt(bare);
+  char question[sizeof info.prompt]; cpy(question, sizeof question, joined); stripPrompt(question);
 
   // passcode gates first: most specific
   if (ifind(joined, "password") || ifind(joined, "pass word") || ifind(joined, "passcode") || ifind(joined, "pass code") ||
       ifind(joined, "enter code") || ifind(joined, "security code")) {
-    info.kind = K_PASSCODE; strncpy(info.prompt, question, sizeof info.prompt - 1); return;
+    info.kind = K_PASSCODE; cpy(info.prompt, sizeof info.prompt, question); return;
   }
-  if (ifind(joined, "Y/N") || ifind(joined, "Y / N")) { info.kind = K_YESNO; strncpy(info.prompt, question, sizeof info.prompt - 1); return; }
+  if (ifind(joined, "Y/N") || ifind(joined, "Y / N")) { info.kind = K_YESNO; cpy(info.prompt, sizeof info.prompt, question); return; }
 
   for (uint8_t i = 0; i < info.nLines; i++) parseOptions(info.lines[i], info);
   if (info.nOptions >= 2) {
     info.kind = K_MENU;
     Info probe; probe.nOptions = 0; parseOptions(info.lines[0], probe);     // heading = first line if it holds no options
-    if (!probe.nOptions) { strncpy(info.prompt, info.lines[0], sizeof info.prompt - 1); stripPrompt(info.prompt); }
+    if (!probe.nOptions) { cpy(info.prompt, sizeof info.prompt, info.lines[0]); stripPrompt(info.prompt); }
     return;
   }
   info.nOptions = 0;
 
-  if (ifind(joined, "ENTER to continue") || ifind(joined, "press ENTER")) { info.kind = K_CONTINUE; strncpy(info.prompt, question, sizeof info.prompt - 1); return; }
+  if (ifind(joined, "ENTER to continue") || ifind(joined, "press ENTER")) { info.kind = K_CONTINUE; cpy(info.prompt, sizeof info.prompt, question); return; }
   if (ieq(info.lines[0], "enter", 5) || (ifind(joined, "enter ") && ifind(joined, " value"))) {
-    info.kind = K_VALUE; strncpy(info.prompt, question, sizeof info.prompt - 1); return;
+    info.kind = K_VALUE; cpy(info.prompt, sizeof info.prompt, question); return;
   }
   if (!bare[0] || (ieq(bare, "menu", 4) && (bare[4] == 0 || bare[4] == ':'))) { info.kind = K_PROMPT; return; }
 
@@ -181,7 +183,7 @@ void classify(const char *text, size_t n, Info &info) {
         char *end; float v = strtof(s, &end);
         while (*end == ' ' || *end == '\t') end++;
         Reading &r = info.readings[info.nReadings++];
-        r.value = v; strncpy(r.unit, end, sizeof r.unit - 1);
+        r.value = v; cpy(r.unit, sizeof r.unit, end);
       }
       return;
     }
@@ -195,14 +197,14 @@ void classify(const char *text, size_t n, Info &info) {
       size_t l0 = strlen(l0s);
       if ((l0 && l0s[l0 - 1] == ':') || hasPromptTail(l1s)) {
         info.kind = K_PAIR;
-        strncpy(info.name, l0s, sizeof info.name - 1);
+        cpy(info.name, sizeof info.name, l0s);
         size_t nl = strlen(info.name); if (nl && info.name[nl - 1] == ':') info.name[nl - 1] = 0; rtrim(info.name);
-        strncpy(info.value, l1s, sizeof info.value - 1); stripPrompt(info.value);
+        cpy(info.value, sizeof info.value, l1s); stripPrompt(info.value);
         return;
       }
     }
   }
-  info.kind = K_UNKNOWN; strncpy(info.prompt, question, sizeof info.prompt - 1);
+  info.kind = K_UNKNOWN; cpy(info.prompt, sizeof info.prompt, question);
 }
 
 }  // namespace st51

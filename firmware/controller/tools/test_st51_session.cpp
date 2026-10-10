@@ -27,7 +27,7 @@ static bool run(Loop &l, Session &s, uint32_t maxMs) {      // until the operati
   return false;
 }
 static void runFor(Loop &l, Session &s, uint32_t ms) { for (uint32_t t = 0; t < ms; t++) { l.clock++; s.service(); } }
-static Port portOf(Loop &l) { Port p; p.ctx = &l; p.read = rd; p.write = wr; p.now = nowf; return p; }
+static Io portOf(Loop &l) { Io p; p.ctx = &l; p.read = rd; p.write = wr; p.now = nowf; return p; }
 
 int main() {
   // 1. already at the letter menu
@@ -57,7 +57,7 @@ int main() {
   // 6. no answer at all and no mode menu
   { st51sim::Config c; c.startAtLetterMenu = false; Loop l{c}; l.meter.feed('x', 0); Session s(portOf(l));
     // a meter that ignores even ESC would be a dead cable; the model always answers ESC, so cut the wire instead
-    Port p = portOf(l); p.read = [](void *, char *, size_t) -> size_t { return 0; };
+    Io p = portOf(l); p.read = [](void *, char *, size_t) -> size_t { return 0; };
     Session dead(p); dead.connect(); bool d = run(l, dead, 6000);
     CHECK(d && dead.conn() == Session::C_NO_REPLY && dead.result() == Session::R_FAILED, "dead line -> NO_REPLY (%lu ms)", (unsigned long)l.clock); }
 

@@ -16,19 +16,19 @@ const char *unitsName(int code) {
   return code >= 0 && code < 10 ? n[code] : "?";
 }
 
-static void cpy(char *dst, size_t cap, const char *src) { strncpy(dst, src, cap - 1); dst[cap - 1] = 0; }
+static void cpy(char *dst, size_t cap, const char *src) { size_t n = strlen(src); if (n >= cap) n = cap - 1; memcpy(dst, src, n); dst[n] = 0; }
 
-void Session::tx(const char *s, size_t n) { port_.write(port_.ctx, s, n); }
+void Session::tx(const char *s, size_t n) { io_.write(io_.ctx, s, n); }
 void Session::txLine(const char *s) { tx(s, strlen(s)); tx("\r", 1); }
 
 void Session::begin(Op o, uint16_t timeoutMs) {
   op_ = o; result_ = R_NONE; step_ = 0; tries_ = 0; rxLen_ = 0; replyFresh_ = false;
-  started_ = port_.now(port_.ctx); deadline_ = started_ + timeoutMs; waitingEsc_ = false;
+  started_ = io_.now(io_.ctx); deadline_ = started_ + timeoutMs; waitingEsc_ = false;
 }
 void Session::finish(Result r) { result_ = r; op_ = OP_IDLE; deadline_ = 0; waitingEsc_ = false; }
 
 bool Session::monitorStale(uint32_t ms) {
-  uint32_t now = port_.now(port_.ctx);
+  uint32_t now = io_.now(io_.ctx);
   return now - (mon_.groups ? mon_.lastMs : started_) > ms;
 }
 
@@ -45,7 +45,7 @@ void Session::chooseRs232() {
 
 void Session::readIdentity() {
   begin(OP_IDENTITY, REPLY_MS);
-  memset(&id_, 0, sizeof id_);
+  id_ = Identity();
   txLine("Y");
 }
 
@@ -86,7 +86,7 @@ void Session::sendEsc() {
 
 // ---------------------------------------------------------------- monitor stream (T)
 void Session::feedMonitor(const char *b, size_t n) {
-  uint32_t now = port_.now(port_.ctx);
+  uint32_t now = io_.now(io_.ctx);
   for (size_t i = 0; i < n; i++) {
     unsigned char c = (unsigned char)b[i];
     if (escPend_) {
@@ -124,9 +124,9 @@ void Session::feedMonitor(const char *b, size_t n) {
 
 // ---------------------------------------------------------------- reply handling
 void Session::service() {
-  uint32_t now = port_.now(port_.ctx);
+  uint32_t now = io_.now(io_.ctx);
   if (waitingEsc_ && now >= escAt_) { tx("\r", 1); waitingEsc_ = false; deadline_ = now + MODE_MS; }
-  char b[64]; size_t n = port_.read(port_.ctx, b, sizeof b);
+  char b[64]; size_t n = io_.read(io_.ctx, b, sizeof b);
   if (op_ == OP_MONITOR) { if (n) feedMonitor(b, n); return; }
   if (n) {
     if (rxLen_ + n > sizeof rx_) {                             // keep the newest bytes
@@ -141,7 +141,7 @@ void Session::service() {
   if (complete) { classify(rx_, rxLen_, reply_); replyFresh_ = true; onReply(); }
   else if (!rxLen_ && deadline_ && now > deadline_) {
     // timeout: nothing arrived
-    memset(&reply_, 0, sizeof reply_); reply_.kind = K_EMPTY; replyFresh_ = true;
+    reply_ = Info(); reply_.kind = K_EMPTY; replyFresh_ = true;
     onReply();
   }
 }
@@ -149,7 +149,7 @@ void Session::service() {
 // One complete (or empty, on timeout) reply is in reply_. Decide the next step for the current operation.
 void Session::onReply() {
   rxLen_ = 0;
-  uint32_t now = port_.now(port_.ctx);
+  uint32_t now = io_.now(io_.ctx);
   bool none = reply_.kind == K_EMPTY;
   deadline_ = now + REPLY_MS;
   switch (op_) {

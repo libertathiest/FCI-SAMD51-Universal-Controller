@@ -1,5 +1,5 @@
 // ST51 / ST75 meter session: a non-blocking state machine that talks to the meter over RS-232 (9600 8N1).
-// Plain C++ with an abstract serial Port, so the same code runs against the simulated meter in host tests,
+// Plain C++ with an abstract serial Io, so the same code runs against the simulated meter in host tests,
 // against the bench simulator on the Grand Central, and on the real board.
 //
 // Rules learned on real meters (see the ST51 browser page): commands are upper case ended with CR; a reply is
@@ -10,7 +10,7 @@
 
 namespace st51 {
 
-struct Port {
+struct Io {
   void *ctx;
   size_t (*read)(void *ctx, char *buf, size_t max);       // bytes received (non-blocking)
   void (*write)(void *ctx, const char *buf, size_t n);
@@ -34,7 +34,7 @@ constexpr int DUMP_MAX = 128;
 
 class Session {
  public:
-  explicit Session(const Port &p) : port_(p) {}
+  explicit Session(const Io &p) : io_(p) {}
   void service();                                          // call as often as possible
 
   enum Op : uint8_t { OP_IDLE, OP_CONNECT, OP_RS232, OP_IDENTITY, OP_MONITOR, OP_LEAVE_MONITOR, OP_DUMP, OP_DIALOG };
@@ -80,7 +80,7 @@ class Session {
   void recoverStep();
   bool cliValue(const char *mnemonic, char *out, size_t cap);
 
-  Port port_;
+  Io io_;
   Op op_ = OP_IDLE; Result result_ = R_NONE; Conn conn_ = C_UNKNOWN;
   uint8_t step_ = 0, tries_ = 0;
   uint32_t deadline_ = 0, lastRx_ = 0, started_ = 0, escAt_ = 0;
