@@ -82,3 +82,7 @@
   the M12 body by about 1.5 mm. Measure the socket height and how far the M12 reaches in behind
   the wall; fallback `MDC_Z_OFFSET` -2. Then refine and send it out for
   printing. Exports are STEP files only.
+  2026-10-10: M12 moved 3 mm down (`MDC_Z_OFFSET` -3) to clear the TFT's back SD socket; user re-ran the script and saved
+  `FCI-Handheld.FCStd`. Brochure renders and an assembly animation (Blender, from the saved model) are in `assets/`.
+- **Presentation**: 13-slide deck (source in `docs/presentation/`, live copy is a private claude.ai artifact; download
+  .pptx/PDF from its page). Pictures and GIFs in `assets/`.
