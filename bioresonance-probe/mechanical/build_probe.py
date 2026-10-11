@@ -1,8 +1,9 @@
 # Bioresonance probe - body (clamshell, bent grip)
 #
-# A 30 mm vibration speaker (spiral-spring suspension, M8 centre stud) drives an
-# M8 shaft through a coupling nut.  The shaft rides in two nylon bushings that take
-# the side force; the speaker only pushes along the axis.  The body is two mirror
+# A 30 mm vibration speaker (spiral-spring suspension, M5 centre stud) drives an
+# 8 mm shaft (turned, rear end tapped M5) that screws straight onto the stud.  The shaft
+# rides in two nylon bushings that take the side force; the speaker only pushes along
+# the axis.  The body is two mirror
 # halves (split on the X = 0 plane) held by M3 self-tappers.  A bent, oval grip hangs
 # under the head, with the 3.5 mm jack (Switchcraft 35PRM3) in the butt.
 #
@@ -32,30 +33,40 @@ App.Console.PrintMessage("Probe: rebuilding...\n")
 WALL = 2.5                    # shell wall
 FIT = 0.3                     # clearance per side for the speaker pocket
 # speaker (Qian Yin 30 mm vibration speaker)
-SPK_D, SPK_H = 30.0, 17.0     # body diameter, height (drawing)
-STUD_H = 6.0                  # centre stud above the speaker's front rim - MEASURE
+SPK_D_F, SPK_H_F = 30.0, 7.5   # front half (stud end): diameter, height (measured)
+SPK_D_R, SPK_H_R = 28.0, 7.5   # rear half: diameter, height (measured); body 15 mm without the stud
+STUD_D = 4.9                  # centre stud diameter (measured, M5)
+STUD_H = 2.5                  # stud tip above the speaker's front rim (from the photo - measure)
+HUB_BELOW_RIM = 1.0           # hub the stud stands on, below the rim - MEASURE
 SOFT = 1.5                    # foam/silicone layer around the speaker
 SPK_BACK_PAD = 1.5            # foam behind the speaker
-BACK_T = 3.0                  # rear wall behind the pad
+BACK_T = 3.0                  # rear wall behind the pad (used when the heat-sink cap is off)
+# aluminum heat-sink cap behind the speaker (turned on the lathe); 0 removes it completely
+HEATSINK_ON = 1
+CAP_D = 31.2                  # cap diameter (pocket is the speaker's rear pocket)
+CAP_T = 10.0                  # cap body thickness (thermal mass)
+CAP_LIP_T = 2.0               # printed lip behind the cap that holds it in
+CAP_WIN_D = 22.0              # window through the lip; the cap's finned boss comes out here
+CAP_OUT = 3.0                 # boss sticks out past the lip
 SHOULDER_T = 3.0              # wall in front of the speaker rim (holds the speaker in)
-# shaft, nut and bushings
-SHAFT_D = 8.0
+# shaft and bushings
+SHAFT_D = 8.0                 # turned 8 mm rod (the 8 mm tuning-fork overlay fits it)
 SHAFT_OUT = 12.0              # shaft sticks out beyond the nose (your spec)
-SHAFT_IN = 8.0                # shaft thread engaged in the coupling nut
-NUT_L, NUT_AF = 24.0, 13.0    # M8 coupling nut (DIN 6334), across flats
-NUT_GAP = 2.0                 # speaker rim to the back of the nut at rest
-NUT_CLEAR = 3.5               # rear bushing flange to the nut front (covers the stroke)
-BUSH_ID, BUSH_OD, BUSH_L = 8.0, 12.0, 10.0   # nylon flanged bushing
-FLANGE_D, FLANGE_T = 16.0, 1.5
+SHAFT_TAP_DEPTH = 4.0         # M5 tapped hole in the shaft's rear end (reference only)
+SHAFT_BORE_D = 6.0            # hollow shaft: bore drilled from the tip (0 = solid rod); leaves a 1 mm wall
+SHAFT_BORE_DEPTH = 34.0       # bore depth from the tip; the rest of the rod stays solid for the M5 thread
+SHAFT_GAP = 6.0               # rear bushing flange to the shaft's rear face (stroke room)
+BUSH_ID, BUSH_OD, BUSH_L = 8.0, 12.0, 8.0    # flanged bushing 8 x 12 x 8 (Uxcell sintered bronze); length includes the flange
+FLANGE_D, FLANGE_T = 16.0, 2.0
 BUSH_FIT = 0.1                # pocket diameter = OD + this
 BUSH_SPACE = 24.0             # centre-to-centre between the two bushings
-R_FRONT = 9.5                 # chamber radius around the nut and the stud
+R_FRONT = 11.5                # chamber radius in front of the speaker rim (clears the spring)
 # outer shape
 R_NOSE = 13.0                 # nose radius around the bushings
 HEAD_FILLET = 5.0             # rear edge round
 NOSE_FILLET = 1.5
 # grip
-GRIP_Z = -60.0                # grip start (centre) along the shaft axis
+GRIP_Z = -42.0                # grip start (centre) along the shaft axis
 GRIP_EMBED = 8.0              # grip top starts this far inside the head's lower surface
 GRIP_L = 105.0                # length of the grip along its centre line
 GRIP_TILT = 6.0               # grip leans back from vertical, degrees
@@ -66,27 +77,39 @@ GRIP_MID = 0.45               # where the palm swell sits (0 top .. 1 butt)
 BUTT_PANEL_T = 1.5            # wall left at the jack (35PRM3: max 1.5)
 JACK_HOLE_D = 6.2
 JACK_SPOT_D = 10.5
+JACK_RECESS = 2.3             # flange recess depth inside the butt (35PRM3 flange is 2.1 thick)
+# Switchcraft 35PRM3 (datasheet): M6x0.75 thread 3.5 long, flange 9.5 x 2.1, body 7.9 x 14.2,
+# solder lugs 6.3 past the body, knurled nut 9.5 x 2.0, plug bore 3.6 - reference part only
 # screws (M3 self-tappers)
 BOSS_D, PILOT_D, CLEAR_D, HEAD_D = 7.0, 2.7, 3.4, 6.2
+NOSE_SCREW_Y = 9.5            # nose screws above and below the shaft bore
 EAR_ON = 1                    # two screw ears on top of the head (0 = none)
 EAR_D = 7.0
 WIRE_D = 6.0                  # wire hole from the speaker chamber to the grip
+WIRE_Z = -0.75                # wire hole centre: from the speaker's back face (negative = behind it)
 
 PARAMS = [
     ("WALL", "shell wall"), ("FIT", "speaker pocket clearance per side"),
-    ("SPK_D", "speaker diameter"), ("SPK_H", "speaker height"),
-    ("STUD_H", "centre stud above the speaker rim (measure)"),
-    ("SOFT", "foam layer around the speaker"), ("SPK_BACK_PAD", "foam behind the speaker"),
-    ("BACK_T", "rear wall thickness"), ("SHOULDER_T", "wall in front of the speaker rim"),
+    ("SPK_D_F", "speaker front half diameter (stud end)"), ("SPK_H_F", "speaker front half height"),
+    ("SPK_D_R", "speaker rear half diameter"), ("SPK_H_R", "speaker rear half height"),
+    ("STUD_D", "centre stud diameter"), ("STUD_H", "stud tip above the speaker rim (measure)"),
+    ("HUB_BELOW_RIM", "hub the stud stands on, below the rim (measure)"),
+    ("SOFT", "foam layer around the speaker"), ("SPK_BACK_PAD", "foam or thermal pad behind the speaker"),
+    ("BACK_T", "rear wall thickness (cap off)"),
+    ("HEATSINK_ON", "aluminum heat-sink cap (1 = on, 0 = removed)"), ("CAP_D", "cap diameter"),
+    ("CAP_T", "cap thickness (thermal mass)"), ("CAP_LIP_T", "printed lip behind the cap"),
+    ("CAP_WIN_D", "window through the lip (boss diameter + 0.4)"), ("CAP_OUT", "boss sticks out past the lip"),
+    ("SHOULDER_T", "wall in front of the speaker rim"),
     ("SHAFT_D", "shaft diameter"), ("SHAFT_OUT", "shaft sticks out beyond the nose"),
-    ("SHAFT_IN", "shaft thread engaged in the coupling nut"),
-    ("NUT_L", "coupling nut length"), ("NUT_AF", "coupling nut across flats"),
-    ("NUT_GAP", "speaker rim to nut back at rest"), ("NUT_CLEAR", "rear bushing to nut front (stroke room)"),
+    ("SHAFT_TAP_DEPTH", "M5 tapped hole depth in the shaft rear end"),
+    ("SHAFT_BORE_D", "hollow shaft bore from the tip (0 = solid)"), ("SHAFT_BORE_DEPTH", "hollow bore depth from the tip"),
+    ("SHAFT_GAP", "rear bushing flange to shaft rear face (stroke room)"),
     ("BUSH_ID", "bushing bore"), ("BUSH_OD", "bushing outside diameter"), ("BUSH_L", "bushing length"),
     ("FLANGE_D", "bushing flange diameter"), ("FLANGE_T", "bushing flange thickness"),
     ("BUSH_FIT", "bushing pocket diameter over OD"),
     ("BUSH_SPACE", "distance between bushing centres (more = stiffer against side force)"),
-    ("R_FRONT", "chamber radius around the nut"),
+    ("R_FRONT", "chamber radius in front of the speaker rim"),
+    ("NOSE_SCREW_Y", "nose screw offset above/below the bore"),
     ("R_NOSE", "nose radius"), ("HEAD_FILLET", "round on the rear of the head"),
     ("NOSE_FILLET", "round on the nose edge"),
     ("GRIP_Z", "grip start along the shaft axis (0 = nose)"),
@@ -104,6 +127,7 @@ PARAMS = [
     ("HEAD_D", "M3 screw head counterbore"),
     ("EAR_ON", "screw ears on top of the head (0/1)"), ("EAR_D", "ear diameter"),
     ("WIRE_D", "wire hole speaker chamber to grip"),
+    ("WIRE_Z", "wire hole position from the speaker back face (- = behind)"),
 ]
 
 # ---------------------------------------------------------------- document
@@ -129,6 +153,22 @@ for r in range(2, 400):
             sheet.clear(f"{col}{r}")
     else:
         rows[name] = r
+OBSOLETE = ("SHAFT_IN", "NUT_L", "NUT_AF", "NUT_GAP", "NUT_CLEAR", "SPK_D", "SPK_H")      # rows from the M8-nut version
+for name in OBSOLETE:
+    if name in rows:
+        r = rows.pop(name)
+        for col in "ABC":
+            sheet.clear(f"{col}{r}")
+CHANGED = {"BUSH_L": ((10.0,), 8.0), "FLANGE_T": ((1.5,), 2.0), "R_FRONT": ((9.5,), 11.5), "GRIP_Z": ((-60.0,), -42.0), "STUD_H": ((6.0,), 2.5),
+           "GRIP_TILT": ((12.0,), 6.0), "GRIP_BEND": ((14.0,), 10.0)}   # earlier defaults -> new
+for name, (olds, new) in CHANGED.items():          # only rows still holding an old default
+    if name in rows:
+        try:
+            if any(abs(float(sheet.getContents(f"B{rows[name]}")) - old) < 1e-6 for old in olds):
+                sheet.set(f"B{rows[name]}", str(new))
+        except ValueError:
+            pass
+sheet.recompute()
 next_row = max(rows.values(), default=1) + 1
 for name, desc in PARAMS:
     if name in rows and sheet.getContents(f"B{rows[name]}").strip():
@@ -149,17 +189,30 @@ L = BUSH_L
 Z_FB0 = -L                                              # front bushing (flange at the nose face)
 # bushing centres: front at -L/2, rear at -L/2 - BUSH_SPACE
 Z_RB_C = -L / 2 - BUSH_SPACE
-Z_RB0, Z_RB1 = Z_RB_C - L / 2, Z_RB_C + L / 2          # rear bushing, rear flange behind Z_RB0
-Z_NUT_F = Z_RB0 - FLANGE_T - NUT_CLEAR
-Z_NUT_B = Z_NUT_F - NUT_L
-Z_SPK_F = Z_NUT_B - NUT_GAP                             # speaker front rim
-Z_SPK_B = Z_SPK_F - SPK_H
+Z_RB0 = Z_RB_C - L / 2 + FLANGE_T                       # wall plane; the rear flange sits behind it, in the chamber
+Z_RB1 = Z_RB_C + L / 2                                  # front end of the rear bushing
+Z_SHAFT_B = Z_RB0 - FLANGE_T - SHAFT_GAP                # shaft rear face (seated on the hub)
+Z_SPK_F = Z_SHAFT_B + HUB_BELOW_RIM                     # speaker front rim
+Z_SPK_B = Z_SPK_F - SPK_H_F - SPK_H_R
+Z_SPK_STEP = Z_SPK_F - SPK_H_F                           # where 30 mm becomes 28 mm
 Z_CAV_B = Z_SPK_B - SPK_BACK_PAD                        # back of the speaker chamber
-Z_BACK = Z_CAV_B - BACK_T                               # outside rear
-R_POCKET = SPK_D / 2 + SOFT + FIT
+Z_CAP_F = Z_CAV_B                                       # cap front face (the thermal pad is between it and the speaker)
+Z_CAP_B = Z_CAV_B - CAP_T                               # cap back face
+Z_BACK = (Z_CAP_B - CAP_LIP_T) if HEATSINK_ON else (Z_CAV_B - BACK_T)   # outside rear
+R_POCKET = SPK_D_F / 2 + SOFT + FIT                    # pocket around the front half
+R_POCKET_R = SPK_D_R / 2 + SOFT + FIT                  # pocket around the rear half
 R_HEAD = R_POCKET + WALL
 Z_C0 = Z_SPK_F + SHOULDER_T                             # head cylinder ends, cone starts
-Z_C1 = Z_RB0                                            # cone ends at the rear bushing
+Z_C1 = Z_FB0                                            # cone ends at the front bushing
+
+
+def r_out(z):
+    """Outer radius of the head at z."""
+    if z >= Z_C1:
+        return R_NOSE
+    if z <= Z_C0:
+        return R_HEAD
+    return R_HEAD + (R_NOSE - R_HEAD) * (z - Z_C0) / (Z_C1 - Z_C0)
 
 # ---------------------------------------------------------------- grip centre line
 TH = math.radians(GRIP_TILT)
@@ -246,13 +299,16 @@ grip = grip_solid(0.0, 0.0, GRIP_L)
 outer = head.fuse(grip).removeSplitter()
 
 # ---------------------------------------------------------------- cavities
-cav_head = revolve([(0, Z_CAV_B), (R_POCKET, Z_CAV_B), (R_POCKET, Z_SPK_F), (R_FRONT, Z_SPK_F),
-                    (R_FRONT, Z_RB0), (0, Z_RB0)])
+rear_profile = ([(0, Z_BACK), (CAP_WIN_D / 2, Z_BACK), (CAP_WIN_D / 2, Z_CAP_B), (R_POCKET_R, Z_CAP_B)]
+                if HEATSINK_ON else [(0, Z_CAV_B), (R_POCKET_R, Z_CAV_B)])
+cav_head = revolve(rear_profile + [(R_POCKET_R, Z_SPK_STEP), (R_POCKET, Z_SPK_STEP),
+                                   (R_POCKET, Z_SPK_F), (R_FRONT, Z_SPK_F),
+                                   (R_FRONT, Z_RB0), (0, Z_RB0)])
 S_CAV0 = GRIP_EMBED + WALL
-S_CAV1 = GRIP_L - (BUTT_PANEL_T + max(0.0, 3.5 - BUTT_PANEL_T))   # solid butt (3.5 total)
+S_CAV1 = GRIP_L - (BUTT_PANEL_T + JACK_RECESS)          # solid butt (wall + flange recess)
 cav_grip = grip_solid(WALL, S_CAV0, S_CAV1)
-z_wire = Z_SPK_B + 8.0
-wire = Part.makeCylinder(WIRE_D / 2, R_HEAD - R_POCKET + 12.0, V(0, -R_POCKET + 1.0, z_wire), V(0, -1, 0))
+z_wire = Z_SPK_B + WIRE_Z
+wire = Part.makeCylinder(WIRE_D / 2, R_HEAD - R_POCKET_R + 12.0, V(0, -R_POCKET_R + 1.0, z_wire), V(0, -1, 0))
 cavity = cav_head.fuse(cav_grip).fuse(wire)
 
 shell = outer.cut(cavity)
@@ -278,7 +334,7 @@ def tcyl(radius, z0, z1):
     return Part.makeCylinder(radius, z1 - z0, Cb + Tb * z0, Tb)
 
 
-butt_total = BUTT_PANEL_T + max(0.0, 3.5 - BUTT_PANEL_T)
+butt_total = BUTT_PANEL_T + JACK_RECESS
 shell = shell.cut(tcyl(JACK_HOLE_D / 2, -butt_total - 1.0, 1.0))
 shell = shell.cut(tcyl(JACK_SPOT_D / 2, -butt_total, -BUTT_PANEL_T))
 
@@ -288,6 +344,9 @@ base_left = shell.common(Part.makeBox(big, big, big, V(-big, -big / 2, -big / 2)
 base_right = shell.common(Part.makeBox(big, big, big, V(0, -big / 2, -big / 2)))        # x > 0
 
 
+SCREWS = []
+
+
 def build_half(base, sg):
     """Add this half's screw columns and ears, then cut its holes (sg = -1 left, +1 right)."""
     half = base
@@ -295,6 +354,7 @@ def build_half(base, sg):
 
     def hole(y, z, x_out):
         if sg < 0:                    # clearance + counterbore from the outside
+            SCREWS.append((y, z, x_out))
             c = Part.makeCylinder(CLEAR_D / 2, x_out + 2.5, V(-(x_out + 2.0), y, z), V(1, 0, 0))
             cb = Part.makeCylinder(HEAD_D / 2, 5.0, V(-(x_out + 2.0), y, z), V(1, 0, 0))
             cuts.append(c.fuse(cb))
@@ -307,8 +367,8 @@ def build_half(base, sg):
 
     # nose screws: through the solid nose plug above and below the bushing bore
     z_plug = (Z_RB1 + Z_FB0) / 2
-    for y in (R_FRONT, -R_FRONT):
-        hole(y, z_plug, math.sqrt(max(R_NOSE ** 2 - y ** 2, 0.0)))
+    for y in (NOSE_SCREW_Y, -NOSE_SCREW_Y):
+        hole(y, z_plug, math.sqrt(max(r_out(z_plug) ** 2 - y ** 2, 0.0)))
     # ears on top of the head (speaker chamber)
     if EAR_ON:
         for z in (Z_BACK + 10.0, Z_C0 - 4.0):
@@ -346,6 +406,30 @@ def add(name, shape):
 add("Probe_Half_L", left)
 add("Probe_Half_R", right)
 
+# ---------------------------------------------------------------- wire path check
+# a 2 mm bundle from the speaker's solder pads (bottom of the back face) down the wire hole
+# and along the grip to the inner end of the jack must stay inside the void
+def wire_path():
+    pts = [V(0, -SPK_D_R / 2 + 1.0, Z_SPK_B - 0.5), V(0, -SPK_D_R / 2 - 6.0, z_wire),
+           V(0, -R_HEAD - GRIP_EMBED + 2.0, z_wire)]     # straight down the hole into the grip first
+    for f in (0.12, 0.3, 0.5, 0.7, 0.88):
+        pts.append(centre(GRIP_L * f))
+    pts.append(Cb - Tb * (BUTT_PANEL_T + 2.1 + 14.2 + 3.5))     # the solder holes at the lug ends
+    return pts
+
+
+path_pts = wire_path()
+blocked = 0.0
+for p0, p1 in zip(path_pts[:-1], path_pts[1:]):
+    d = p1 - p0
+    if d.Length < 1e-6:
+        continue
+    blocked += shell.common(Part.makeCylinder(1.0, d.Length, p0, d)).Volume
+print(f"Wire path: {len(path_pts) - 1} segments, hole at Z {z_wire:.2f}, "
+      f"{'CLEAR' if blocked < 0.5 else f'BLOCKED ({blocked:.1f} mm^3 inside the shell)'}")
+if blocked >= 0.5:
+    App.Console.PrintWarning("Wire path blocked: check WIRE_Z and the grip position\n")
+
 # ---------------------------------------------------------------- reference parts (not printed)
 def tube(z0, z1, od, idia):
     return zcyl(z0, z1, od).cut(zcyl(z0 - 1, z1 + 1, idia))
@@ -353,16 +437,55 @@ def tube(z0, z1, od, idia):
 
 bush_f = tube(Z_FB0, 0.0, BUSH_OD, BUSH_ID).fuse(tube(-FLANGE_T, 0.0, FLANGE_D, BUSH_ID))
 bush_r = tube(Z_RB0, Z_RB1, BUSH_OD, BUSH_ID).fuse(tube(Z_RB0 - FLANGE_T, Z_RB0, FLANGE_D, BUSH_ID))
-shaft = zcyl(Z_NUT_F - SHAFT_IN, SHAFT_OUT, SHAFT_D)
-rc = NUT_AF / math.sqrt(3)
-hexpts = [V(rc * math.cos(math.radians(a)), rc * math.sin(math.radians(a)), Z_NUT_B) for a in range(0, 360, 60)]
-nut = Part.Face(Part.makePolygon(hexpts + [hexpts[0]])).extrude(V(0, 0, NUT_L))
-speaker = zcyl(Z_SPK_B, Z_SPK_F, SPK_D).fuse(zcyl(Z_SPK_F, Z_SPK_F + STUD_H, 8.0))
-jack = tcyl(3.0, -BUTT_PANEL_T, 2.0)                                            # thread through the wall
-jack = jack.fuse(tcyl(4.75, -BUTT_PANEL_T - 1.5, -BUTT_PANEL_T))                # flange (inside)
-jack = jack.fuse(tcyl(3.95, -BUTT_PANEL_T - 1.5 - 14.2, -BUTT_PANEL_T - 1.5))   # body
-refs = [("Bushing_Front", bush_f), ("Bushing_Rear", bush_r), ("Shaft_M8", shaft),
-        ("Coupling_Nut_M8", nut), ("Speaker_30mm", speaker), ("Jack_35PRM3", jack)]
+shaft = zcyl(Z_SHAFT_B, SHAFT_OUT, SHAFT_D).cut(zcyl(Z_SHAFT_B - 1.0, Z_SHAFT_B + SHAFT_TAP_DEPTH, STUD_D))
+if SHAFT_BORE_D > 0 and SHAFT_BORE_DEPTH > 0:                  # hollow, drilled from the tip
+    shaft = shaft.cut(zcyl(SHAFT_OUT - SHAFT_BORE_DEPTH, SHAFT_OUT + 1.0, SHAFT_BORE_D))
+print(f"Shaft mass: about {shaft.Volume * 2.7e-3:.1f} g aluminum, {shaft.Volume * 7.9e-3:.1f} g stainless "
+      f"(solid would be {(zcyl(Z_SHAFT_B, SHAFT_OUT, SHAFT_D).Volume) * 2.7e-3:.1f} / {(zcyl(Z_SHAFT_B, SHAFT_OUT, SHAFT_D).Volume) * 7.9e-3:.1f} g)")
+speaker = zcyl(Z_SPK_B, Z_SPK_STEP, SPK_D_R).fuse(zcyl(Z_SPK_STEP, Z_SPK_F, SPK_D_F)).fuse(zcyl(Z_SPK_F - HUB_BELOW_RIM, Z_SPK_F + STUD_H, STUD_D))
+# jack in its own frame (z along the grip, 0 = butt end face, + outward), then placed
+def lcyl(r, z0, z1):
+    return Part.makeCylinder(r, z1 - z0, V(0, 0, z0))
+
+
+def lbox(x0, x1, y0, y1, z0, z1):
+    return Part.makeBox(x1 - x0, y1 - y0, z1 - z0, V(x0, y0, z0))
+
+
+z_fl0, z_fl1 = -(BUTT_PANEL_T + 2.1), -BUTT_PANEL_T          # flange, inside the recess
+z_bd0 = z_fl0 - 14.2                                         # back of the body
+jk = lcyl(3.0, z_fl1, 2.0)                                   # M6 thread through the wall
+jk = jk.fuse(lcyl(4.75, z_fl0, z_fl1))                       # flange
+jk = jk.fuse(lcyl(3.95, z_bd0, z_fl0))                       # body
+nut = lcyl(4.75, 0.0, 2.0)                                   # knurled nut outside the butt
+for i in range(30):
+    a_ = 2 * math.pi * i / 30
+    nut = nut.cut(Part.makeCylinder(0.35, 2.2, V(4.85 * math.cos(a_), 4.85 * math.sin(a_), -0.1)))
+jk = jk.fuse(nut)
+jk = jk.cut(lcyl(1.8, 2.0 - 15.0, 2.1))                      # plug bore, 3.6 mm
+sleeve = lbox(-1.75, 1.75, -3.2, -2.8, z_bd0 - 6.3, z_bd0)   # solder lugs (approximate)
+sleeve = sleeve.cut(Part.makeCylinder(0.6, 1.0, V(0, -3.5, z_bd0 - 6.3 + 3.5), V(0, 1, 0)))
+jk = jk.fuse(sleeve)
+jk = jk.fuse(lbox(-1.3, -0.9, -1.5, 1.5, z_bd0 - 6.3, z_bd0))    # ring
+jk = jk.fuse(lbox(0.9, 1.3, -1.5, 1.5, z_bd0 - 6.3, z_bd0))      # tip
+mm = App.Matrix()
+Nb = Tb.cross(V(1, 0, 0))
+mm.A11, mm.A21, mm.A31 = 1.0, 0.0, 0.0
+mm.A12, mm.A22, mm.A32 = Nb.x, Nb.y, Nb.z
+mm.A13, mm.A23, mm.A33 = Tb.x, Tb.y, Tb.z
+mm.A14, mm.A24, mm.A34 = Cb.x, Cb.y, Cb.z
+jack = jk.copy()
+jack.Placement = P(mm)
+if HEATSINK_ON:
+    cap = zcyl(Z_CAP_B, Z_CAP_F, CAP_D).fuse(zcyl(Z_BACK - CAP_OUT, Z_CAP_B, CAP_WIN_D - 0.4))
+    for r_ in (3.5, 7.0):                                      # turned fins: ring grooves in the back
+        cap = cap.cut(zcyl(Z_BACK - CAP_OUT - 1.0, Z_BACK - CAP_OUT + 6.0, 2 * r_ + 1.5).cut(
+            zcyl(Z_BACK - CAP_OUT - 2.0, Z_BACK - CAP_OUT + 7.0, 2 * r_ - 1.5)))
+    cap = cap.cut(Part.makeCylinder(WIRE_D / 2, R_HEAD - R_POCKET_R + 12.0,
+                                    V(0, -R_POCKET_R + 1.0, z_wire), V(0, -1, 0)))   # wire notch
+    print(f"Heat-sink cap: D {CAP_D:.1f} x {CAP_T:.0f} body, boss out {CAP_OUT:.0f}, about {cap.Volume * 2.7e-3:.0f} g aluminum")
+refs = [("Bushing_Front", bush_f), ("Bushing_Rear", bush_r), ("Shaft_8mm", shaft),
+        ("Speaker_30mm", speaker), ("Jack_35PRM3", jack)] + ([("Heatsink_Cap_Al", cap)] if HEATSINK_ON else [])
 for n_, s_ in refs:
     add(n_, s_)
 
@@ -375,9 +498,9 @@ else:
 # ---------------------------------------------------------------- report
 ob = outer.BoundBox
 print(f"Body: {ob.XLength:.1f} wide x {ob.YLength:.1f} tall x {ob.ZLength:.1f} long (shaft adds {SHAFT_OUT:.0f} past the nose)")
-print(f"Head: R {R_HEAD:.1f} (D {2 * R_HEAD:.1f}); nose D {2 * R_NOSE:.1f}; speaker pocket D {2 * R_POCKET:.1f}")
+print(f"Head: R {R_HEAD:.1f} (D {2 * R_HEAD:.1f}); nose D {2 * R_NOSE:.1f}; speaker pocket D {2 * R_POCKET:.1f} front / {2 * R_POCKET_R:.1f} rear")
 print(f"Z stations: nose 0, front bushing {Z_FB0:.1f}, rear bushing {Z_RB0:.1f}..{Z_RB1:.1f}, "
-      f"nut {Z_NUT_B:.1f}..{Z_NUT_F:.1f}, speaker {Z_SPK_B:.1f}..{Z_SPK_F:.1f}, back {Z_BACK:.1f}")
+      f"shaft rear {Z_SHAFT_B:.1f}, speaker {Z_SPK_B:.1f}..{Z_SPK_F:.1f}, back {Z_BACK:.1f}")
 gp = [centre(GRIP_L * f) for f in (0, 1)]
 print(f"Grip: {GRIP_L:.0f} long, butt at Y {gp[1].y:.1f} Z {gp[1].z:.1f}; "
       f"circumference at the palm swell about "
@@ -392,5 +515,8 @@ for rn, rs in refs:
         if v > 0.5:
             msg = f"INTERFERENCE {rn} x {sn}: {v:.2f} mm^3"
             print(msg); App.Console.PrintWarning(msg + "\n")
+print("Screw room (M3, head recessed 3 mm, pilot blind): " +
+      ", ".join(f"{2 * xo - 4.5:.1f}" for _, _, xo in SCREWS) + " mm  (nose, nose, ears, columns)")
+print(f"Shaft: {SHAFT_D:.0f} mm rod, length {SHAFT_OUT - Z_SHAFT_B:.1f} mm (rear {Z_SHAFT_B:.1f}), M5 tapped {SHAFT_TAP_DEPTH:.0f} deep")
 print(f"saved {doc.FileName}")
 print("done")

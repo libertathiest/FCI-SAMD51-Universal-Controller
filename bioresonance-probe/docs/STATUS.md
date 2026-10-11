@@ -70,16 +70,18 @@ Driver is a TPA3118 module at 12 V (TPA3118D2: 4.5-26 V supply, min 4 ohm BTL lo
 ## Inventory part: Qian Yin vibration speaker (2026-10-10)
 Invoice 2023-08-10 (Dongguan Qian Yin Electroacoustic): 26 mm 4 ohm 3 W and 8 ohm 3 W
 (5 each), plus 30 mm 4 ohm 5 W and 8 ohm 5 W (free samples). User reports 15 of the 30 mm in stock.
-30 mm unit dimensions from the supplier drawing: 30 mm top disc (1.5 mm thick, 22 mm
-cap), 28 mm body, 17 mm total height (7 mm + 7.5 mm).
+Body measured by the user (2026-10-10), not counting the stud: 15 mm tall, front half
+(stud end) 7.5 mm at exactly 30 mm diameter, rear half 7.5 mm at 28 mm. The model
+(SPK_D_F/H_F, SPK_D_R/H_R) uses this stepped shape; the pocket steps to match, so the
+step also locates the speaker. (The supplier drawing's 17 mm height included the cap.)
 Spiral-spring suspension with a threaded centre stud and a screw-on cap. Cap/stud
-thread is M8 (measured by user).
-Plan: keep this as the motor; the shaft rides in two nylon bushings; a thin stiff-axial,
-flexible-lateral link (stinger, e.g. music wire) from the stud to the shaft so the
-spiral spring never sees side force. Head about 30-35 mm on an ergonomic handle,
+stud is M5 (4.9 mm measured, 2026-10-10; earlier "M8" was wrong). Stud tip about 2.5 mm above the rim in the photo.
+Plan: keep this as the motor; the shaft rides in two nylon bushings. Because the stud is
+only M5 and short, the shaft is a turned 8 mm rod with its rear end tapped M5 that screws
+straight onto the stud (thread-locker), seated on the hub. No coupling nut. Head about 30-35 mm on an ergonomic handle,
 actuator soft-mounted. Use the 8 ohm 5 W version on the TPA3118; limit drive to about
 5 W and filter out very low frequencies so the stroke does not bottom out.
-Open: resonance frequency, stroke, which part moves most.
+Open: stroke, resonance frequency, stroke, which part moves most.
 
 ## Body CAD (2026-10-10)
 `mechanical/build_probe.py` builds `mechanical/BioResonance-Probe.FCStd` from its
@@ -88,11 +90,65 @@ clear a cell to restore the default). Preview: `docs/probe-preview-cutaway.png`.
 - Pistol-style clamshell, two mirror halves split on the shaft axis (print each half flat on
   its split face, no supports). M3 self-tappers: 2 through the nose, 2 ears on top of the head,
   4 columns in the grip.
-- Stack from the tip: shaft out 12 mm, front bushing, 24 mm to the rear bushing, M8 coupling
-  nut on the speaker stud, speaker in a foam-lined pocket held by a front shoulder.
+- Stack from the tip: shaft out 12 mm, front bushing, 24 mm to the rear bushing, then the shaft
+  screws onto the M5 stud of the speaker, which sits in a foam-lined pocket held by a front shoulder.
+  (No coupling nut after the stud measurement.) Head is about 62 mm long plus the 12 mm shaft.
 - Grip: oval section, about 124 mm round at the palm swell, 6 deg lean + 10 deg curve back,
   hollow, wire hole from the speaker chamber, 35PRM3 jack in the butt (1.5 mm wall).
-- Checked: each half is one solid, and the speaker, nut, shaft, bushings and jack do not
+- Checked: each half is one solid, and the speaker, shaft, bushings and jack do not
   collide with the shell. Not yet printed or exported (STEP export macro comes when final).
-- Guesses to measure: STUD_H (stud above the speaker rim), the nut and bushing sizes, the
-  speaker's actual height, the stroke (NUT_CLEAR).
+- Guesses to measure: HUB_BELOW_RIM (hub depth below the rim, assumed 1 mm), the bushing sizes,
+  the speaker's actual height, the stroke (SHAFT_GAP, 6 mm room).
+- Speaker label on the unit photographed: 4 ohm 8 W. TPA3118 min load is 4 ohm, so limit the drive.
+
+## Bushings (decided 2026-10-10)
+Uxcell flanged sintered-bronze bushings, 8 mm bore x 12 mm OD x 8 mm long (flange 16 x 2 mm,
+length includes the flange), 2 per probe. Model: BUSH_L 8, FLANGE_T 2; the front flange
+sits in a recess in the nose face, the rear flange sits behind the wall in the chamber.
+The plastic options (igus iglidur GFM, plain nylon) were dropped: no exact nylon 8 x 12 x 8.
+Screws from the model: nose 2 x M3x16, ears 2 x M3x8, grip columns 4 x M3x25. Shaft 50 mm.
+Bill of materials: `BOM.md`.
+
+## Wire path (checked 2026-10-10)
+Speaker solder pads are on the rear face at the edge. Fit the speaker with the pads at the
+bottom (6 o'clock). A 6 mm hole (WIRE_D, centred WIRE_Z = -0.75 from the speaker back face,
+i.e. in the foam pad zone) drops straight into the hollow grip; the grip is one open cavity
+down to the 35PRM3 jack in the butt. The build script runs a check: a 2 mm bundle from the
+pads, down the hole, along the grip to the inner end of the jack must stay inside the void.
+Result: CLEAR. Keep foam off the pad corner so the wires can drop. Wire length needed:
+about 150 mm each. No strain relief yet.
+
+## Jack placeholder (2026-10-10)
+The 35PRM3 reference part now follows the Switchcraft drawing (docs/datasheets): M6 x 0.75 thread
+3.5 long through the 1.5 mm butt wall, flange 9.5 x 2.1 in a 2.3 mm recess, body 7.9 x 14.2,
+three solder lugs 6.3 past the body (ring, tip, sleeve; lug shapes approximate), knurled nut
+9.5 x 2.0 outside the butt, 3.6 mm plug bore. Lug orientation around the axis is not fixed.
+
+## Heat (2026-10-10)
+Vibration speakers turn most of the drive into heat at low frequency, and the foam and printed shell
+insulate the can. Plan: (1) cap the drive level first (firmware), (2) optional aluminum heat-sink cap
+behind the speaker with a 1.5 mm silicone thermal pad, (3) print the head in ASA/ABS/PETG, not PLA.
+Cap: 31.2 x 10 mm body (about 24 g), finned boss through a printed retaining lip, captured by the two
+halves. Switch: `HEATSINK_ON` in the sheet (1 on, 0 removes the cap, the lip and the window, and the
+original solid rear wall returns). With the cap the head is 9 mm longer. The cap is near the web of the
+hand: keep it under about 45 C or guard it. Test first: run the speaker at the intended power in free
+air for 10 minutes and measure the can temperature.
+
+## Hollow shaft (2026-10-10)
+Moving mass matters, so the shaft is hollow: 8 mm OD, 6 mm bore drilled 34 mm from the tip
+(`SHAFT_BORE_D`, `SHAFT_BORE_DEPTH`; set the depth to 0 for a solid rod), rear 16 mm left solid and
+tapped M5 x 4. About 4 g in aluminum or 11.7 g in stainless (solid: 6.8 / 19.9 g). The open tip
+needs a plug or the tuning-fork overlay: a 1 mm wall will not take a set screw.
+
+## Thermal FEM (2026-10-10)
+`mechanical/fem_thermal.py` builds `mechanical/BioResonance-Probe-Thermal.FCStd` (FreeCAD FEM, CalculiX,
+steady state; reads the probe model, never changes it). Speaker, thermal pad, aluminum cap and the printed
+head are meshed together; the speaker dissipates POWER_W as heat; outside surfaces convect at 10 W/m2/K;
+the closed cavity is insulated; air gaps stay as voids. Run with FreeCAD's own gmsh and ccx on the path:
+`PATH=/Applications/FreeCAD.app/Contents/Resources/bin:$PATH freecadcmd .../fem_thermal.py`
+(about 30 seconds). Open the .FCStd in the FEM workbench to change material, film coefficient, power, mesh.
+Results at 1 W continuous, ambient 25 C: cap ON speaker about 59 C (34 C per watt), cap OFF about 95 C
+(70 C per watt). Time constant roughly 30 minutes, so a few minutes of use warms it only a little.
+Rough, from guesses: effective speaker conductivity, convection coefficient, insulated cavity, shaft
+and bushing conduction ignored, coil hot spot hotter than the can. Mesh is first order (second order
+gave bad elements); the script guards against freecadcmd running it twice (that was most of the delay).
