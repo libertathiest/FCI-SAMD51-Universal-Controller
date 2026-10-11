@@ -27,7 +27,17 @@ HardwareSerial &Serial = usbSerial;
 
 static const App &app = appSt51;
 static void step(uint32_t ms) { for (uint32_t i = 0; i < ms; i++) { g_ms++; meterSerial.tick(); app.loop(); if (i % 5 == 0) ui::flush(); } }
-static void turn(int clicks, int rate = 3) { board::Event e = { board::EV_TURN, (int16_t)(clicks * 1), (int16_t)clicks, (int16_t)rate }; app.input(e); step(30); }
+static void snap(const char *name);
+static std::string frameDir; static int frameNo = 0;       // set (second argument) to record the Z set-up as animation frames
+static void frame(int hold = 1) { if (frameDir.empty()) return; for (int i = 0; i < hold; i++) { char n[64]; snprintf(n, sizeof n, "/f%03d.bmp", frameNo++); snap((frameDir + n).c_str()); } }
+static void turn(int clicks, int rate = 3) {
+  if (!frameDir.empty() && clicks != 0) {            // one click at a time so the spin can be seen
+    int n = clicks < 0 ? -clicks : clicks, every = n > 12 ? n / 12 : 1;
+    for (int i = 0; i < n; i++) { board::Event e = { board::EV_TURN, (int16_t)(clicks < 0 ? -1 : 1), (int16_t)(clicks < 0 ? -1 : 1), (int16_t)rate }; app.input(e); step(30); if (i % every == 0 || i == n - 1) frame(); }
+    return;
+  }
+  board::Event e = { board::EV_TURN, (int16_t)(clicks * 1), (int16_t)clicks, (int16_t)rate }; app.input(e); step(30);
+}
 static void press() { board::Event e = { board::EV_PRESS, 0, 0, 0 }; app.input(e); step(30); }
 static void panel() { board::Event e = { board::EV_PANEL, 0, 0, 0 }; app.input(e); step(30); }
 static void select(int idx) { turn(-10); if (idx) turn(idx); }
@@ -61,18 +71,19 @@ int main(int argc, char **argv) {
   panel(); step(800);
 
   // Flow set-up (Z)
-  select(2); press(); step(2000); S("st51_05_z_passcode");
-  press(); step(2000); S("st51_06_z_units_menu");
-  turn(4); S("st51_07_z_units_choose"); press(); step(2000); S("st51_08_z_line_spin");
-  turn(10, 3); turn(1, 12); turn(2, 3); S("st51_09_z_spin_set");
-  press(); step(2000); turn(3, 30); turn(1, 12); S("st51_10_z_cmin_spin");
-  press(); step(2000); turn(30, 45); S("st51_11_z_cmax_spin");
+  if (argc > 2) frameDir = argv[2];
+  select(2); press(); step(2000); S("st51_05_z_passcode"); frame(6);
+  press(); step(2000); S("st51_06_z_units_menu"); frame(6);
+  turn(4); S("st51_07_z_units_choose"); frame(6); press(); step(2000); S("st51_08_z_line_spin"); frame(6);
+  turn(10, 3); turn(1, 12); turn(2, 3); S("st51_09_z_spin_set"); frame(8);
+  press(); step(2000); frame(4); turn(3, 30); turn(1, 12); S("st51_10_z_cmin_spin"); frame(8);
+  press(); step(2000); frame(4); turn(30, 45); S("st51_11_z_cmax_spin"); frame(8);
   hold(); S("st51_12_z_digits"); hold();
   press(); step(2000); S("st51_13_z_yesno");
   panel(); S("st51_14_z_abandon_ask");
   panel(); step(300);
   turn(-1); press(); step(3000);                  // Y/N: Yes -> saved
-  S("st51_15_after_z");
+  S("st51_15_after_z"); frame(10); frameDir.clear();
 
   // meter info and more commands
   select(3); press(); step(3500); S("st51_16_info"); panel(); step(500);

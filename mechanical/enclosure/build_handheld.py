@@ -149,7 +149,7 @@ BAT_X, BAT_Y = -25.0, 65.0             # its centre
 # 5.8 mm jam nut inside.  Hole is split by the parting line.
 MDC_HOLE_D = 15.5                      # PG9 panel hole
 MDC_X = 0.0                            # across the case (0 = centred)
-MDC_Z_OFFSET = 0.0                     # from the parting line (0 = centred on it)
+MDC_Z_OFFSET = -3.0                    # from the parting line (0 = centred on it); -3 clears the TFT's back SD socket
 MDC_NUT_AF = 20.0                      # inside jam nut across flats - check yours
 MDC_DEPTH_IN = 20.0                    # connector body depth behind the wall (approx.)
 
@@ -336,7 +336,7 @@ CHANGED = {"PILOT_D": ((2.5,), 2.7), "BOSS_INSET": ((3.5,), 3.0),   # earlier de
            # the user's measurements and decisions from 2026-10-06/07, still holding old defaults
            "DISP_GLASS_T": ((2.7,), 3.37), "DISP_AA_OFFSET_X": ((4.85,), 4.40), "STANDOFF_HOLE_D": ((3.2,), 0.0),
            "AMP_L": ((46.0,), 47.0), "AMP_W": ((35.0,), 35.5), "AMP_Y": ((70.0,), 72.0),
-           "OPEN_CLR_DC": ((0.75,), 0.3), "OPEN_CLR_SWITCH": ((0.5,), 0.3)}
+           "MDC_Z_OFFSET": ((0.0,), -3.0), "OPEN_CLR_DC": ((0.75,), 0.3), "OPEN_CLR_SWITCH": ((0.5,), 0.3)}
 for name, (olds, new) in CHANGED.items():   # only rows still holding an old default
     if name in rows:
         try:

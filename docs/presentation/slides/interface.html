@@ -1,0 +1,23 @@
+<section id="interface" data-transition="fade" style="background:#F4F1EA;color:#101A2B;font-family:'IBM Plex Sans', Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:48px">
+<div style="display:flex;flex-direction:column;gap:12px">
+<p style="font-size:28px;font-weight:600;letter-spacing:4px;text-transform:uppercase;color:#B85C00">Using it</p>
+<h2 style="font-family:'Rubik', Arial, sans-serif;font-size:72px;font-weight:600;line-height:1.1">A quick screen and a knob that keeps up</h2>
+</div>
+<div style="display:flex;gap:32px">
+<div style="flex:1;display:flex;flex-direction:column;gap:12px;background:#FFFFFF;padding:40px;border:1px solid #D9D4C7;border-radius:16px">
+<p style="font-family:'Rubik', Arial, sans-serif;font-size:96px;font-weight:600;line-height:1.05;color:#1F5F99">320×240</p>
+<p style="font-size:28px;line-height:1.35;color:#4A5568">Colour display, drawn into memory and sent as changed strips</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:12px;background:#FFFFFF;padding:40px;border:1px solid #D9D4C7;border-radius:16px">
+<p style="font-family:'Rubik', Arial, sans-serif;font-size:96px;font-weight:600;line-height:1.05;color:#1F5F99">51 ms</p>
+<p style="font-size:28px;line-height:1.35;color:#4A5568">To redraw the whole screen. A text field takes about 1.6 ms.</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:12px;background:#FFFFFF;padding:40px;border:1px solid #D9D4C7;border-radius:16px">
+<p style="font-family:'Rubik', Arial, sans-serif;font-size:96px;font-weight:600;line-height:1.05;color:#1F5F99">1 click</p>
+<p style="font-size:28px;line-height:1.35;color:#4A5568">One row per detent in menus, however fast you turn</p>
+</div>
+</div>
+<p style="font-size:32px;line-height:1.4;color:#4A5568;width:1500px">Push the knob to select. The panel button goes back one level. Hold the knob and the panel button to choose a different product.</p>
+<p style="position:absolute;left:128px;bottom:64px;font-size:24px;color:#6A7179">Timings measured on the development board at a 24 MHz SPI clock.</p>
+<aside>The speed comes from transmit-only DMA to the display. Not yet run on the real board; there is a fallback if the display misbehaves.</aside>
+</section>
