@@ -36,7 +36,7 @@ FIT = 0.3                     # clearance per side for the speaker pocket
 SPK_D_F, SPK_H_F = 30.0, 7.5   # front half (stud end): diameter, height (measured)
 SPK_D_R, SPK_H_R = 28.0, 7.5   # rear half: diameter, height (measured); body 15 mm without the stud
 STUD_D = 4.9                  # centre stud diameter (measured, M5)
-STUD_H = 2.5                  # stud tip above the speaker's front rim (from the photo - measure)
+STUD_H = 3.0                  # stud tip above the speaker's front rim (measured, M5 confirmed)
 HUB_BELOW_RIM = 1.0           # hub the stud stands on, below the rim - MEASURE
 SOFT = 1.5                    # foam/silicone layer around the speaker
 SPK_BACK_PAD = 1.5            # foam behind the speaker
@@ -52,9 +52,12 @@ SHOULDER_T = 3.0              # wall in front of the speaker rim (holds the spea
 # shaft and bushings
 SHAFT_D = 8.0                 # turned 8 mm rod (the 8 mm tuning-fork overlay fits it)
 SHAFT_OUT = 12.0              # shaft sticks out beyond the nose (your spec)
-SHAFT_TAP_DEPTH = 4.0         # M5 tapped hole in the shaft's rear end (reference only)
-SHAFT_BORE_D = 6.0            # hollow shaft: bore drilled from the tip (0 = solid rod); leaves a 1 mm wall
-SHAFT_BORE_DEPTH = 34.0       # bore depth from the tip; the rest of the rod stays solid for the M5 thread
+SHAFT_TAP_DEPTH = 4.5         # M5 tapped hole in the rear plug (stud is 3 mm out + 1 mm hub = 4 mm of thread)
+SHAFT_BORE_D = 6.0            # shaft = 8 x 6 mm tube (carbon fibre) with a solid plug in the rear end (0 = solid rod)
+SHAFT_BORE_DEPTH = 42.0       # tube length from the tip; the rest (50 - 42 = 8 mm) is the aluminum plug, tapped M5
+TIP_ON = 1                    # printed tip add-on for a tuning fork (0 = bare tube end)
+TIP_LEN = 10.0                # add-on length beyond the tube end (8 mm diameter, domed)
+TIP_PLUG_L = 8.0              # plug length that glues into the tube
 SHAFT_GAP = 6.0               # rear bushing flange to the shaft's rear face (stroke room)
 BUSH_ID, BUSH_OD, BUSH_L = 8.0, 12.0, 8.0    # flanged bushing 8 x 12 x 8 (Uxcell sintered bronze); length includes the flange
 FLANGE_D, FLANGE_T = 16.0, 2.0
@@ -104,6 +107,8 @@ PARAMS = [
     ("SHAFT_TAP_DEPTH", "M5 tapped hole depth in the shaft rear end"),
     ("SHAFT_BORE_D", "hollow shaft bore from the tip (0 = solid)"), ("SHAFT_BORE_DEPTH", "hollow bore depth from the tip"),
     ("SHAFT_GAP", "rear bushing flange to shaft rear face (stroke room)"),
+    ("TIP_ON", "printed 8 mm tuning-fork tip add-on (0/1)"), ("TIP_LEN", "tip add-on length past the tube end"),
+    ("TIP_PLUG_L", "tip add-on plug length inside the tube"),
     ("BUSH_ID", "bushing bore"), ("BUSH_OD", "bushing outside diameter"), ("BUSH_L", "bushing length"),
     ("FLANGE_D", "bushing flange diameter"), ("FLANGE_T", "bushing flange thickness"),
     ("BUSH_FIT", "bushing pocket diameter over OD"),
@@ -159,7 +164,7 @@ for name in OBSOLETE:
         r = rows.pop(name)
         for col in "ABC":
             sheet.clear(f"{col}{r}")
-CHANGED = {"BUSH_L": ((10.0,), 8.0), "FLANGE_T": ((1.5,), 2.0), "R_FRONT": ((9.5,), 11.5), "GRIP_Z": ((-60.0,), -42.0), "STUD_H": ((6.0,), 2.5),
+CHANGED = {"STUD_H": ((2.5, 6.0), 3.0), "SHAFT_TAP_DEPTH": ((4.0,), 4.5), "SHAFT_BORE_DEPTH": ((34.0,), 42.0), "BUSH_L": ((10.0,), 8.0), "FLANGE_T": ((1.5,), 2.0), "R_FRONT": ((9.5,), 11.5), "GRIP_Z": ((-60.0,), -42.0),
            "GRIP_TILT": ((12.0,), 6.0), "GRIP_BEND": ((14.0,), 10.0)}   # earlier defaults -> new
 for name, (olds, new) in CHANGED.items():          # only rows still holding an old default
     if name in rows:
@@ -440,8 +445,15 @@ bush_r = tube(Z_RB0, Z_RB1, BUSH_OD, BUSH_ID).fuse(tube(Z_RB0 - FLANGE_T, Z_RB0,
 shaft = zcyl(Z_SHAFT_B, SHAFT_OUT, SHAFT_D).cut(zcyl(Z_SHAFT_B - 1.0, Z_SHAFT_B + SHAFT_TAP_DEPTH, STUD_D))
 if SHAFT_BORE_D > 0 and SHAFT_BORE_DEPTH > 0:                  # hollow, drilled from the tip
     shaft = shaft.cut(zcyl(SHAFT_OUT - SHAFT_BORE_DEPTH, SHAFT_OUT + 1.0, SHAFT_BORE_D))
-print(f"Shaft mass: about {shaft.Volume * 2.7e-3:.1f} g aluminum, {shaft.Volume * 7.9e-3:.1f} g stainless "
-      f"(solid would be {(zcyl(Z_SHAFT_B, SHAFT_OUT, SHAFT_D).Volume) * 2.7e-3:.1f} / {(zcyl(Z_SHAFT_B, SHAFT_OUT, SHAFT_D).Volume) * 7.9e-3:.1f} g)")
+shaft_len = SHAFT_OUT - Z_SHAFT_B
+if SHAFT_BORE_D > 0 and SHAFT_BORE_DEPTH > 0:
+    m_tube = math.pi * ((SHAFT_D / 2) ** 2 - (SHAFT_BORE_D / 2) ** 2) * SHAFT_BORE_DEPTH * 1.6e-3      # carbon fibre
+    m_plug = (math.pi * (SHAFT_BORE_D / 2) ** 2 * (shaft_len - SHAFT_BORE_DEPTH)
+              - math.pi * (STUD_D / 2) ** 2 * SHAFT_TAP_DEPTH) * 2.7e-3                               # aluminum, tapped
+    print(f"Shaft: {shaft_len:.0f} mm, {SHAFT_D:.0f} x {SHAFT_BORE_D:.0f} carbon tube {SHAFT_BORE_DEPTH:.0f} mm + "
+          f"aluminum plug {shaft_len - SHAFT_BORE_DEPTH:.0f} mm: about {m_tube:.1f} + {m_plug:.1f} = {m_tube + m_plug:.1f} g")
+else:
+    print(f"Shaft: solid {SHAFT_D:.0f} mm rod, {shaft_len:.0f} mm, about {shaft.Volume * 2.7e-3:.1f} g aluminum")
 speaker = zcyl(Z_SPK_B, Z_SPK_STEP, SPK_D_R).fuse(zcyl(Z_SPK_STEP, Z_SPK_F, SPK_D_F)).fuse(zcyl(Z_SPK_F - HUB_BELOW_RIM, Z_SPK_F + STUD_H, STUD_D))
 # jack in its own frame (z along the grip, 0 = butt end face, + outward), then placed
 def lcyl(r, z0, z1):
@@ -484,8 +496,14 @@ if HEATSINK_ON:
     cap = cap.cut(Part.makeCylinder(WIRE_D / 2, R_HEAD - R_POCKET_R + 12.0,
                                     V(0, -R_POCKET_R + 1.0, z_wire), V(0, -1, 0)))   # wire notch
     print(f"Heat-sink cap: D {CAP_D:.1f} x {CAP_T:.0f} body, boss out {CAP_OUT:.0f}, about {cap.Volume * 2.7e-3:.0f} g aluminum")
+tip = None
+if TIP_ON:                                                       # printed add-on: plug in the tube, 8 mm domed body
+    tip = zcyl(SHAFT_OUT - TIP_PLUG_L, SHAFT_OUT, SHAFT_BORE_D - 0.1 if SHAFT_BORE_D > 0 else SHAFT_D - 0.1)
+    tip = tip.fuse(zcyl(SHAFT_OUT, SHAFT_OUT + TIP_LEN - SHAFT_D / 2, SHAFT_D))
+    tip = tip.fuse(Part.makeSphere(SHAFT_D / 2, V(0, 0, SHAFT_OUT + TIP_LEN - SHAFT_D / 2)))
+    print(f"Tip add-on: {SHAFT_D:.0f} mm, {TIP_LEN:.0f} mm past the tube end ({SHAFT_OUT + TIP_LEN:.0f} mm past the nose), plug {TIP_PLUG_L:.0f} mm")
 refs = [("Bushing_Front", bush_f), ("Bushing_Rear", bush_r), ("Shaft_8mm", shaft),
-        ("Speaker_30mm", speaker), ("Jack_35PRM3", jack)] + ([("Heatsink_Cap_Al", cap)] if HEATSINK_ON else [])
+        ("Speaker_30mm", speaker), ("Jack_35PRM3", jack)] + ([("Heatsink_Cap_Al", cap)] if HEATSINK_ON else []) + ([("Tip_Overlay_8mm", tip)] if TIP_ON else [])
 for n_, s_ in refs:
     add(n_, s_)
 
@@ -517,6 +535,6 @@ for rn, rs in refs:
             print(msg); App.Console.PrintWarning(msg + "\n")
 print("Screw room (M3, head recessed 3 mm, pilot blind): " +
       ", ".join(f"{2 * xo - 4.5:.1f}" for _, _, xo in SCREWS) + " mm  (nose, nose, ears, columns)")
-print(f"Shaft: {SHAFT_D:.0f} mm rod, length {SHAFT_OUT - Z_SHAFT_B:.1f} mm (rear {Z_SHAFT_B:.1f}), M5 tapped {SHAFT_TAP_DEPTH:.0f} deep")
+print(f"Shaft position: rear face at Z {Z_SHAFT_B:.1f} (seated on the hub), M5 tapped {SHAFT_TAP_DEPTH:.1f} deep in the plug")
 print(f"saved {doc.FileName}")
 print("done")

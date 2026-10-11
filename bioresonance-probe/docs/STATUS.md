@@ -152,3 +152,18 @@ Results at 1 W continuous, ambient 25 C: cap ON speaker about 59 C (34 C per wat
 Rough, from guesses: effective speaker conductivity, convection coefficient, insulated cavity, shaft
 and bushing conduction ignored, coil hot spot hotter than the can. Mesh is first order (second order
 gave bad elements); the script guards against freecadcmd running it twice (that was most of the delay).
+
+## Shaft: M5 stud confirmed, light rod (2026-10-11)
+Stud confirmed on the thread gauge: M5, 3 mm out (plus about 1 mm of hub below the rim = about 4 mm of
+thread). Priorities: (1) a light rod that screws onto the stud, (2) keep the bushings where they are,
+(3) the 8 mm tuning-fork piece is added by printing.
+Choice: an 8 x 6 mm carbon fibre tube (42 mm) with a turned aluminum plug (6 mm, 8 mm long, tapped M5 x 4.5)
+glued into its rear end. Same 50 mm length and same bushing positions as before. About 1.9 g
+(1.5 + 0.4), against 4 g for the hollow aluminum rod it replaces. Resonance with 3 g of tip hardware:
+about 123 Hz (drive_calc.py). `SHAFT_BORE_DEPTH` is now 42 and `STUD_H` is 3.0 in the build script.
+Tip: modelled 2026-10-11 as a printed 8 mm domed add-on (10 mm long, 8 mm plug into the tube); the open
+tube end is no longer shown. Fork-clamp details are not designed yet. Round F-F aluminum M5 standoffs (8 mm OD, Lyntron AA5073-5080) were considered: not in
+stock, 11 week lead time, so dropped; hex M5 standoffs do not fit the 8 mm bushings.
+
+## Renders (2026-10-11)
+Presentation renders are in `docs/renders/`. Chosen colour: teal (`wand_assembled_teal.png`, shown from the smooth right-half side so no screw holes are visible). Also there: pearl white version, and the earlier orange hero, cutaway and exploded views. Rendered in Blender from STL exports of the probe model.
