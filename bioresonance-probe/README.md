@@ -1,20 +1,18 @@
 # Bioresonance probe
 
-Handheld probe with a custom nozzle, built on the same SAMD51 (SAMD51G19A) as the
-Universal Controller in the parent project.
+Handheld probe that holds a lightweight 6 V linear actuator (replacing the old
+30 mm surface speaker). It is driven below 400 Hz by the Universal Controller's
+SAMD51 audio output, through a 3.5 mm bulkhead jack at the rear. The probe itself
+is passive: no board or firmware.
 
 ## Relationship to the controller
 
-This is a separate product with its own board, enclosure and bring-up. It shares
-the controller's firmware base, not its hardware:
-
-- UF2 bootloader: `../firmware/bootloader`
-- Shared code: `../firmware/common`
-- Toolchain: PlatformIO (VS Code), same as the controller
+Separate product with its own enclosure, driven by the controller in the parent
+project (`../firmware/`).
 
 ## Layout
 
-- `kicad/` - schematic and PCB
+- `kicad/` - unused unless a board is added
 - `mechanical/` - enclosure and nozzle
-- `firmware/` - probe firmware
+- `firmware/` - unused (the controller drives the probe)
 - `docs/` - notes, datasheets, status
