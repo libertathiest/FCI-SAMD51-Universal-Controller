@@ -86,3 +86,6 @@
   `FCI-Handheld.FCStd`. Brochure renders and an assembly animation (Blender, from the saved model) are in `assets/`.
 - **Presentation**: 13-slide deck (source in `docs/presentation/`, live copy is a private claude.ai artifact; download
   .pptx/PDF from its page). Pictures and GIFs in `assets/`.
+
+## Bioresonance probe
+Separate product on the same SAMD51, in its own top-level folder `bioresonance-probe/` (kicad, mechanical, firmware, docs). Shares the controller's bootloader and `firmware/common`. Skeleton only so far.
