@@ -36,37 +36,39 @@ FIT = 0.3                     # clearance per side for the speaker pocket
 SPK_D_F, SPK_H_F = 30.0, 7.5   # front half (stud end): diameter, height (measured)
 SPK_D_R, SPK_H_R = 28.0, 7.5   # rear half: diameter, height (measured); body 15 mm without the stud
 STUD_D = 4.9                  # centre stud diameter (measured, M5)
-STUD_H = 3.0                  # stud tip above the speaker's front rim (measured, M5 confirmed)
-HUB_BELOW_RIM = 1.0           # hub the stud stands on, below the rim - MEASURE
+STUD_H = 2.65                 # stud tip above the speaker's front rim = 2.65 mm above the springs (measured) when the hub is level with the rim
+HUB_BELOW_RIM = 0.0           # spring/hub the stud stands on, below the rim - MEASURE; stud above the hub is STUD_H + this (2.65 measured)
 SOFT = 1.5                    # foam/silicone layer around the speaker
 SPK_BACK_PAD = 1.5            # foam behind the speaker
 BACK_T = 3.0                  # rear wall behind the pad (used when the heat-sink cap is off)
 # aluminum heat-sink cap behind the speaker (turned on the lathe); 0 removes it completely
 HEATSINK_ON = 1
-CAP_D = 31.2                  # cap diameter (pocket is the speaker's rear pocket)
+CAP_D = 30.0                  # cap diameter (a bought 30 mm round disc; pocket is the speaker's rear pocket)
 CAP_T = 10.0                  # cap body thickness (thermal mass)
 CAP_LIP_T = 2.0               # printed lip behind the cap that holds it in
-CAP_WIN_D = 22.0              # window through the lip; the cap's finned boss comes out here
+CAP_WIN_D = 26.0              # window through the lip (plain disc: its rear face shows here; turned cap: boss diameter + 0.4)
 CAP_OUT = 3.0                 # boss sticks out past the lip
+CAP_BOSS = 0                  # 0 = plain bought 30 x 10 disc (chosen); 1 = turned cap with a finned boss (set CAP_D 31.2, CAP_WIN_D 22)
 SHOULDER_T = 3.0              # wall in front of the speaker rim (holds the speaker in)
 # shaft and bushings
 SHAFT_D = 8.0                 # turned 8 mm rod (the 8 mm tuning-fork overlay fits it)
 SHAFT_OUT = 12.0              # shaft sticks out beyond the nose (your spec)
-SHAFT_TAP_DEPTH = 4.5         # M5 tapped hole in the rear plug (stud is 3 mm out + 1 mm hub = 4 mm of thread)
+SHAFT_TAP_DEPTH = 3.5         # M5 tapped hole in the rear plug (stud is 2.65 mm above the springs, so 0.85 mm spare)
 SHAFT_BORE_D = 6.0            # shaft = 8 x 6 mm tube (carbon fibre) with a solid plug in the rear end (0 = solid rod)
-SHAFT_BORE_DEPTH = 42.0       # tube length from the tip; the rest (50 - 42 = 8 mm) is the aluminum plug, tapped M5
+PLUG_PROUD = 0.5              # the plug stands this far out of the tube's rear end, so only the 6 mm plug touches the hub
+PLUG_IN = 7.5                 # plug length glued inside the tube (total plug 8 mm)
 TIP_ON = 1                    # printed tip add-on for a tuning fork (0 = bare tube end)
 TIP_LEN = 10.0                # add-on length beyond the tube end (8 mm diameter, domed)
 TIP_PLUG_L = 8.0              # plug length that glues into the tube
-SHAFT_GAP = 6.0               # rear bushing flange to the shaft's rear face (stroke room)
+SHAFT_GAP = 4.5               # rear bushing flange to the shaft's rear face: 3 mm measured travel + 1.5 mm
 BUSH_ID, BUSH_OD, BUSH_L = 8.0, 12.0, 8.0    # flanged bushing 8 x 12 x 8 (Uxcell sintered bronze); length includes the flange
 FLANGE_D, FLANGE_T = 16.0, 2.0
 BUSH_FIT = 0.1                # pocket diameter = OD + this
 BUSH_SPACE = 24.0             # centre-to-centre between the two bushings
-R_FRONT = 11.5                # chamber radius in front of the speaker rim (clears the spring)
+R_FRONT = 12.0                # chamber radius in front of the speaker rim: clears the springs, leaves the 3 mm rim ring as the seat (measure the rim's inside diameter)
 # outer shape
 R_NOSE = 13.0                 # nose radius around the bushings
-HEAD_FILLET = 5.0             # rear edge round
+HEAD_FILLET = 3.0             # rear edge round
 NOSE_FILLET = 1.5
 # grip
 GRIP_Z = -42.0                # grip start (centre) along the shaft axis
@@ -89,6 +91,7 @@ NOSE_SCREW_Y = 9.5            # nose screws above and below the shaft bore
 EAR_ON = 1                    # two screw ears on top of the head (0 = none)
 EAR_D = 7.0
 WIRE_D = 6.0                  # wire hole from the speaker chamber to the grip
+COLOR_MODE = 2                # colours when run in FreeCAD: 0 = leave as they are, 1 = standard scheme, 2 = random (new colours every run)
 WIRE_Z = -0.75                # wire hole centre: from the speaker's back face (negative = behind it)
 
 PARAMS = [
@@ -102,10 +105,12 @@ PARAMS = [
     ("HEATSINK_ON", "aluminum heat-sink cap (1 = on, 0 = removed)"), ("CAP_D", "cap diameter"),
     ("CAP_T", "cap thickness (thermal mass)"), ("CAP_LIP_T", "printed lip behind the cap"),
     ("CAP_WIN_D", "window through the lip (boss diameter + 0.4)"), ("CAP_OUT", "boss sticks out past the lip"),
+    ("CAP_BOSS", "1 turned cap with finned boss, 0 plain bought disc"),
     ("SHOULDER_T", "wall in front of the speaker rim"),
     ("SHAFT_D", "shaft diameter"), ("SHAFT_OUT", "shaft sticks out beyond the nose"),
     ("SHAFT_TAP_DEPTH", "M5 tapped hole depth in the shaft rear end"),
-    ("SHAFT_BORE_D", "hollow shaft bore from the tip (0 = solid)"), ("SHAFT_BORE_DEPTH", "hollow bore depth from the tip"),
+    ("SHAFT_BORE_D", "tube bore (0 = solid rod)"), ("PLUG_PROUD", "plug stands out of the tube rear end"),
+    ("PLUG_IN", "plug length inside the tube"),
     ("SHAFT_GAP", "rear bushing flange to shaft rear face (stroke room)"),
     ("TIP_ON", "printed 8 mm tuning-fork tip add-on (0/1)"), ("TIP_LEN", "tip add-on length past the tube end"),
     ("TIP_PLUG_L", "tip add-on plug length inside the tube"),
@@ -133,6 +138,7 @@ PARAMS = [
     ("EAR_ON", "screw ears on top of the head (0/1)"), ("EAR_D", "ear diameter"),
     ("WIRE_D", "wire hole speaker chamber to grip"),
     ("WIRE_Z", "wire hole position from the speaker back face (- = behind)"),
+    ("COLOR_MODE", "colours: 0 keep, 1 standard, 2 random every run (FreeCAD window only)"),
 ]
 
 # ---------------------------------------------------------------- document
@@ -158,13 +164,13 @@ for r in range(2, 400):
             sheet.clear(f"{col}{r}")
     else:
         rows[name] = r
-OBSOLETE = ("SHAFT_IN", "NUT_L", "NUT_AF", "NUT_GAP", "NUT_CLEAR", "SPK_D", "SPK_H")      # rows from the M8-nut version
+OBSOLETE = ("SHAFT_BORE_DEPTH", "SHAFT_IN", "NUT_L", "NUT_AF", "NUT_GAP", "NUT_CLEAR", "SPK_D", "SPK_H")      # rows from the M8-nut version
 for name in OBSOLETE:
     if name in rows:
         r = rows.pop(name)
         for col in "ABC":
             sheet.clear(f"{col}{r}")
-CHANGED = {"STUD_H": ((2.5, 6.0), 3.0), "SHAFT_TAP_DEPTH": ((4.0,), 4.5), "SHAFT_BORE_DEPTH": ((34.0,), 42.0), "BUSH_L": ((10.0,), 8.0), "FLANGE_T": ((1.5,), 2.0), "R_FRONT": ((9.5,), 11.5), "GRIP_Z": ((-60.0,), -42.0),
+CHANGED = {"R_FRONT": ((9.5, 11.5), 12.0), "HEAD_FILLET": ((5.0,), 3.0), "CAP_D": ((31.2,), 30.0), "CAP_WIN_D": ((22.0,), 26.0), "STUD_H": ((2.5, 3.0, 6.0), 2.65), "HUB_BELOW_RIM": ((1.0,), 0.0), "SHAFT_TAP_DEPTH": ((4.0, 4.5), 3.5), "SHAFT_GAP": ((6.0,), 4.5), "BUSH_L": ((10.0,), 8.0), "FLANGE_T": ((1.5,), 2.0), "GRIP_Z": ((-60.0,), -42.0),
            "GRIP_TILT": ((12.0,), 6.0), "GRIP_BEND": ((14.0,), 10.0)}   # earlier defaults -> new
 for name, (olds, new) in CHANGED.items():          # only rows still holding an old default
     if name in rows:
@@ -350,6 +356,28 @@ base_right = shell.common(Part.makeBox(big, big, big, V(0, -big / 2, -big / 2)))
 
 
 SCREWS = []
+MIN_WALL = 1.2                         # least wall left outside a blind pilot hole
+skin = outer.Shells[0]                 # the body's outer surface
+PILOT_END = {}
+
+
+def pilot_end(y, z, x_out, check_skin):
+    """Where a blind pilot in the right half stops: 1.5 mm short of the outside, or further in if the wall curves
+    away at the edge of the hole (checked against the real outer surface)."""
+    key = (round(y, 3), round(z, 3))
+    if key in PILOT_END:
+        return PILOT_END[key]
+    end = x_out - 1.5
+    if check_skin:
+        while end > 1.0:
+            d = min(skin.distToShape(Part.Vertex(V(end, y + 1.35 * math.cos(math.radians(a)), z + 1.35 * math.sin(math.radians(a)))))[0]
+                    for a in (0, 90, 180, 270))
+            if d >= MIN_WALL:
+                break
+            end -= 0.25
+    PILOT_END[key] = end
+    return end
+
 
 
 def build_half(base, sg):
@@ -357,14 +385,15 @@ def build_half(base, sg):
     half = base
     cuts = []
 
-    def hole(y, z, x_out):
+    def hole(y, z, x_out, check_skin=True):
+        end = pilot_end(y, z, x_out, check_skin)
         if sg < 0:                    # clearance + counterbore from the outside
-            SCREWS.append((y, z, x_out))
+            SCREWS.append((y, z, x_out, end, check_skin))
             c = Part.makeCylinder(CLEAR_D / 2, x_out + 2.5, V(-(x_out + 2.0), y, z), V(1, 0, 0))
             cb = Part.makeCylinder(HEAD_D / 2, 5.0, V(-(x_out + 2.0), y, z), V(1, 0, 0))
             cuts.append(c.fuse(cb))
         else:                         # blind pilot
-            cuts.append(Part.makeCylinder(PILOT_D / 2, max(x_out - 1.5, 1.0) + 0.5, V(-0.5, y, z), V(1, 0, 0)))
+            cuts.append(Part.makeCylinder(PILOT_D / 2, max(end, 1.0) + 0.5, V(-0.5, y, z), V(1, 0, 0)))
 
     def stub(radius, y, z, length):
         x0 = -length if sg < 0 else 0.0
@@ -379,7 +408,7 @@ def build_half(base, sg):
         for z in (Z_BACK + 10.0, Z_C0 - 4.0):
             yc = R_HEAD + 1.5
             half = half.fuse(stub(EAR_D / 2, yc, z, 7.0))
-            hole(yc, z, 7.0)
+            hole(yc, z, 7.0, False)
     # screw columns inside the grip: side wall to the split plane, two heights,
     # in front of and behind the centre line
     for sfrac in (0.30, 0.78):
@@ -443,15 +472,14 @@ def tube(z0, z1, od, idia):
 bush_f = tube(Z_FB0, 0.0, BUSH_OD, BUSH_ID).fuse(tube(-FLANGE_T, 0.0, FLANGE_D, BUSH_ID))
 bush_r = tube(Z_RB0, Z_RB1, BUSH_OD, BUSH_ID).fuse(tube(Z_RB0 - FLANGE_T, Z_RB0, FLANGE_D, BUSH_ID))
 shaft = zcyl(Z_SHAFT_B, SHAFT_OUT, SHAFT_D).cut(zcyl(Z_SHAFT_B - 1.0, Z_SHAFT_B + SHAFT_TAP_DEPTH, STUD_D))
-if SHAFT_BORE_D > 0 and SHAFT_BORE_DEPTH > 0:                  # hollow, drilled from the tip
-    shaft = shaft.cut(zcyl(SHAFT_OUT - SHAFT_BORE_DEPTH, SHAFT_OUT + 1.0, SHAFT_BORE_D))
-shaft_len = SHAFT_OUT - Z_SHAFT_B
-if SHAFT_BORE_D > 0 and SHAFT_BORE_DEPTH > 0:
-    m_tube = math.pi * ((SHAFT_D / 2) ** 2 - (SHAFT_BORE_D / 2) ** 2) * SHAFT_BORE_DEPTH * 1.6e-3      # carbon fibre
-    m_plug = (math.pi * (SHAFT_BORE_D / 2) ** 2 * (shaft_len - SHAFT_BORE_DEPTH)
-              - math.pi * (STUD_D / 2) ** 2 * SHAFT_TAP_DEPTH) * 2.7e-3                               # aluminum, tapped
-    print(f"Shaft: {shaft_len:.0f} mm, {SHAFT_D:.0f} x {SHAFT_BORE_D:.0f} carbon tube {SHAFT_BORE_DEPTH:.0f} mm + "
-          f"aluminum plug {shaft_len - SHAFT_BORE_DEPTH:.0f} mm: about {m_tube:.1f} + {m_plug:.1f} = {m_tube + m_plug:.1f} g")
+shaft_len = SHAFT_OUT - Z_SHAFT_B                       # plug face to the tube's front end
+if SHAFT_BORE_D > 0:
+    tube_len = shaft_len - PLUG_PROUD
+    m_tube = math.pi * ((SHAFT_D / 2) ** 2 - (SHAFT_BORE_D / 2) ** 2) * tube_len * 1.6e-3                 # carbon fibre
+    m_plug = (math.pi * ((SHAFT_BORE_D - 0.05) / 2) ** 2 * (PLUG_PROUD + PLUG_IN)
+              - math.pi * 2.1 ** 2 * (SHAFT_TAP_DEPTH + 1.5)) * 2.7e-3                                    # aluminum, drilled 4.2
+    print(f"Shaft: {shaft_len:.1f} mm overall: carbon tube {SHAFT_D:.0f} x {SHAFT_BORE_D:.0f} x {tube_len:.1f} mm + aluminum plug "
+          f"{PLUG_PROUD + PLUG_IN:.1f} mm ({PLUG_PROUD:.1f} proud): about {m_tube:.1f} + {m_plug:.1f} = {m_tube + m_plug:.1f} g")
 else:
     print(f"Shaft: solid {SHAFT_D:.0f} mm rod, {shaft_len:.0f} mm, about {shaft.Volume * 2.7e-3:.1f} g aluminum")
 speaker = zcyl(Z_SPK_B, Z_SPK_STEP, SPK_D_R).fuse(zcyl(Z_SPK_STEP, Z_SPK_F, SPK_D_F)).fuse(zcyl(Z_SPK_F - HUB_BELOW_RIM, Z_SPK_F + STUD_H, STUD_D))
@@ -489,23 +517,59 @@ mm.A14, mm.A24, mm.A34 = Cb.x, Cb.y, Cb.z
 jack = jk.copy()
 jack.Placement = P(mm)
 if HEATSINK_ON:
-    cap = zcyl(Z_CAP_B, Z_CAP_F, CAP_D).fuse(zcyl(Z_BACK - CAP_OUT, Z_CAP_B, CAP_WIN_D - 0.4))
-    for r_ in (3.5, 7.0):                                      # turned fins: ring grooves in the back
-        cap = cap.cut(zcyl(Z_BACK - CAP_OUT - 1.0, Z_BACK - CAP_OUT + 6.0, 2 * r_ + 1.5).cut(
-            zcyl(Z_BACK - CAP_OUT - 2.0, Z_BACK - CAP_OUT + 7.0, 2 * r_ - 1.5)))
+    cap = zcyl(Z_CAP_B, Z_CAP_F, CAP_D)
+    if CAP_BOSS:
+        cap = cap.fuse(zcyl(Z_BACK - CAP_OUT, Z_CAP_B, CAP_WIN_D - 0.4))
+        for r_ in (3.5, 7.0):                                      # turned fins: ring grooves in the back
+            cap = cap.cut(zcyl(Z_BACK - CAP_OUT - 1.0, Z_BACK - CAP_OUT + 6.0, 2 * r_ + 1.5).cut(
+                zcyl(Z_BACK - CAP_OUT - 2.0, Z_BACK - CAP_OUT + 7.0, 2 * r_ - 1.5)))
     cap = cap.cut(Part.makeCylinder(WIRE_D / 2, R_HEAD - R_POCKET_R + 12.0,
                                     V(0, -R_POCKET_R + 1.0, z_wire), V(0, -1, 0)))   # wire notch
-    print(f"Heat-sink cap: D {CAP_D:.1f} x {CAP_T:.0f} body, boss out {CAP_OUT:.0f}, about {cap.Volume * 2.7e-3:.0f} g aluminum")
+    print(f"Heat-sink cap ({'turned, finned boss' if CAP_BOSS else 'plain bought disc'}): D {CAP_D:.1f} x {CAP_T:.0f} body, boss out {CAP_OUT if CAP_BOSS else 0:.0f}, about {cap.Volume * 2.7e-3:.0f} g aluminum")
+# shaft as two parts you can build: carbon tube + turned aluminum plug (M5 tap drill 4.2, two glue grooves)
+if SHAFT_BORE_D > 0:
+    z_tube0 = Z_SHAFT_B + PLUG_PROUD                             # the tube's rear end
+    shaft_tube = zcyl(z_tube0, SHAFT_OUT, SHAFT_D).cut(zcyl(z_tube0 - 1.0, SHAFT_OUT + 1.0, SHAFT_BORE_D))
+    PLUG_D = SHAFT_BORE_D - 0.05                                 # slides into the tube with a 0.025 mm glue line
+    shaft_plug = zcyl(Z_SHAFT_B, z_tube0 + PLUG_IN, PLUG_D).cut(zcyl(Z_SHAFT_B - 1.0, Z_SHAFT_B + SHAFT_TAP_DEPTH, 4.2))
+    for zg in (z_tube0 + 2.0, z_tube0 + 5.0):                    # shallow ring grooves hold the epoxy
+        shaft_plug = shaft_plug.cut(zcyl(zg - 0.4, zg + 0.4, PLUG_D + 1.0).cut(zcyl(zg - 1.0, zg + 1.0, PLUG_D - 0.6)))
+    print(f"Plug: {PLUG_D:.2f} mm dia x {PLUG_PROUD + PLUG_IN:.1f} mm long ({PLUG_IN:.1f} in the tube, {PLUG_PROUD:.1f} proud), "
+          f"tap drill 4.2 then M5 x {SHAFT_TAP_DEPTH:.1f} deep, two 0.8 x 0.3 mm glue grooves")
+    shaft_parts = [("Shaft_Tube_CF", shaft_tube), ("Shaft_Plug_Al", shaft_plug)]
+else:
+    shaft_parts = [("Shaft_8mm", shaft)]
 tip = None
 if TIP_ON:                                                       # printed add-on: plug in the tube, 8 mm domed body
     tip = zcyl(SHAFT_OUT - TIP_PLUG_L, SHAFT_OUT, SHAFT_BORE_D - 0.1 if SHAFT_BORE_D > 0 else SHAFT_D - 0.1)
     tip = tip.fuse(zcyl(SHAFT_OUT, SHAFT_OUT + TIP_LEN - SHAFT_D / 2, SHAFT_D))
     tip = tip.fuse(Part.makeSphere(SHAFT_D / 2, V(0, 0, SHAFT_OUT + TIP_LEN - SHAFT_D / 2)))
     print(f"Tip add-on: {SHAFT_D:.0f} mm, {TIP_LEN:.0f} mm past the tube end ({SHAFT_OUT + TIP_LEN:.0f} mm past the nose), plug {TIP_PLUG_L:.0f} mm")
-refs = [("Bushing_Front", bush_f), ("Bushing_Rear", bush_r), ("Shaft_8mm", shaft),
+refs = [("Bushing_Front", bush_f), ("Bushing_Rear", bush_r)] + shaft_parts + [
         ("Speaker_30mm", speaker), ("Jack_35PRM3", jack)] + ([("Heatsink_Cap_Al", cap)] if HEATSINK_ON else []) + ([("Tip_Overlay_8mm", tip)] if TIP_ON else [])
 for n_, s_ in refs:
     add(n_, s_)
+
+# ---------------------------------------------------------------- colours (FreeCAD window only)
+STANDARD_COLORS = {"Probe_Half_L": (0.04, 0.42, 0.47), "Probe_Half_R": (0.04, 0.42, 0.47), "Shaft_Tube_CF": (0.05, 0.05, 0.06),
+                   "Shaft_Plug_Al": (0.8, 0.82, 0.85), "Shaft_8mm": (0.05, 0.05, 0.06), "Speaker_30mm": (0.15, 0.15, 0.18),
+                   "Bushing_Front": (0.75, 0.46, 0.2), "Bushing_Rear": (0.75, 0.46, 0.2), "Jack_35PRM3": (0.72, 0.72, 0.74),
+                   "Heatsink_Cap_Al": (0.8, 0.82, 0.85), "Tip_Overlay_8mm": (0.93, 0.93, 0.91)}
+if App.GuiUp and COLOR_MODE:
+    try:
+        import random
+        import colorsys
+        random.seed()                                   # a different set every run
+        for o in doc.Objects:
+            if o.TypeId != "Part::Feature":
+                continue
+            if COLOR_MODE == 2:
+                rgb = colorsys.hsv_to_rgb(random.random(), random.uniform(0.55, 0.9), random.uniform(0.65, 0.95))
+            else:
+                rgb = STANDARD_COLORS.get(o.Name, (0.7, 0.7, 0.7))
+            o.ViewObject.ShapeColor = tuple(rgb)
+    except Exception as ex:
+        App.Console.PrintWarning(f"colouring skipped: {ex}\n")
 
 doc.recompute()
 if doc.FileName:
@@ -534,7 +598,30 @@ for rn, rs in refs:
             msg = f"INTERFERENCE {rn} x {sn}: {v:.2f} mm^3"
             print(msg); App.Console.PrintWarning(msg + "\n")
 print("Screw room (M3, head recessed 3 mm, pilot blind): " +
-      ", ".join(f"{2 * xo - 4.5:.1f}" for _, _, xo in SCREWS) + " mm  (nose, nose, ears, columns)")
+      ", ".join(f"{end + xo - 3.0:.1f}" for _, _, xo, end, _c in SCREWS) + " mm  (nose, nose, ears, columns)")
 print(f"Shaft position: rear face at Z {Z_SHAFT_B:.1f} (seated on the hub), M5 tapped {SHAFT_TAP_DEPTH:.1f} deep in the plug")
+# loose parts against each other (touching is fine, overlapping is not)
+names_ = [n for n, _ in refs]
+for i_ in range(len(refs)):
+    for j_ in range(i_ + 1, len(refs)):
+        ni, si = refs[i_]; nj, sj = refs[j_]
+        if not si.BoundBox.intersect(sj.BoundBox):
+            continue
+        v = si.common(sj).Volume
+        if v > 0.5:
+            msg = f"INTERFERENCE {ni} x {nj}: {v:.2f} mm^3"
+            print(msg); App.Console.PrintWarning(msg + "\n")
+# the two halves must only touch
+vh = left.common(right).Volume
+print(f"Halves overlap: {vh:.3f} mm^3 {'(ok)' if vh < 0.5 else '(PROBLEM)'}")
+# right-half pilot holes must not break through the outside: distance from each blind pilot's end to the outer skin
+worst = 1e9
+for y_, z_, xo_, end_, chk_ in SCREWS:
+    if not chk_:
+        continue
+    for ang in range(0, 360, 90):
+        pt = V(end_, y_ + 1.35 * math.cos(math.radians(ang)), z_ + 1.35 * math.sin(math.radians(ang)))
+        worst = min(worst, skin.distToShape(Part.Vertex(pt))[0])
+print(f"Pilot holes: closest approach to the outside {worst:.2f} mm {'(ok)' if worst >= MIN_WALL - 0.01 else '(THIN: lengthen the wall or shorten the pilot)'}")
 print(f"saved {doc.FileName}")
 print("done")

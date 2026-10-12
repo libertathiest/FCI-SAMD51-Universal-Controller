@@ -84,6 +84,11 @@
   printing. Exports are STEP files only.
   2026-10-10: M12 moved 3 mm down (`MDC_Z_OFFSET` -3) to clear the TFT's back SD socket; user re-ran the script and saved
   `FCI-Handheld.FCStd`. Brochure renders and an assembly animation (Blender, from the saved model) are in `assets/`.
+  2026-10-11: printed display coupon with the real 2.4" TFT in it: fits quite well (even bezel, PCB held by the
+  corner clips). The SD socket probably clears the M12 now; if it still touches, just remove the socket. For later
+  production runs the plan is to turn the display 180 degrees (the SD socket then sits away from the M12). That
+  would need the display orientation in `build_handheld.py` flipped (header end, header pin pockets, pixel offset
+  sign): not done yet.
 - **Presentation**: 13-slide deck (source in `docs/presentation/`, live copy is a private claude.ai artifact; download
   .pptx/PDF from its page). Pictures and GIFs in `assets/`.
 

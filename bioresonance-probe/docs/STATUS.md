@@ -167,3 +167,32 @@ stock, 11 week lead time, so dropped; hex M5 standoffs do not fit the 8 mm bushi
 
 ## Renders (2026-10-11)
 Presentation renders are in `docs/renders/`. Chosen colour: teal (`wand_assembled_teal.png`, shown from the smooth right-half side so no screw holes are visible). Also there: pearl white version, and the earlier orange hero, cutaway and exploded views. Rendered in Blender from STL exports of the probe model.
+
+## Stud measurement (2026-10-11)
+Stud extends 2.65 mm from the speaker's springs (user, calipers). The model now has STUD_H 2.65 with the
+springs level with the rim (HUB_BELOW_RIM 0, a guess that fits the earlier 2.5-3 mm above the rim), and the
+plug is tapped M5 x 3.5 deep. That is only about three thread pitches of engagement, so thread-locker is
+needed. Open: measure the rim-to-spring depth and the flat hub diameter (see `shaft-build.md`).
+
+## Shaft corrected, hub and travel measured (2026-10-11)
+Correction: the earlier model put the plug as an extra 8 mm segment behind a 42 mm tube. In reality the tube runs the
+full length and the plug glues inside its rear end. Now: carbon tube 8 x 6 x 48 mm, plug 5.95 x 8 mm (7.5 inside,
+0.5 proud), overall 48.5 mm, about 2.1 g (1.7 + 0.4). Measured: the hub disc is 8 mm across (same as the tube) and
+travel is about 3 mm. `SHAFT_GAP` is now 4.5 (travel plus 1.5), so the head is 1.5 mm shorter. `SHAFT_BORE_DEPTH`
+is gone from the sheet. New rows: `PLUG_PROUD`, `PLUG_IN`. Build steps: `shaft-build.md`.
+
+## Heat sink: plain disc chosen (2026-10-11)
+No machine shop, so the cap is a bought 30 x 10 mm aluminum disc (from 30 mm bar, or a 30 mm blank), not the turned finned
+cap. FEM at 1 W continuous, 25 C room: no cap about 95 C (70 C per watt); plain disc about 68 C (43 C per watt); turned
+finned cap about 59 C (34 C per watt). The model default is now `CAP_BOSS` 0, `CAP_D` 30, `CAP_WIN_D` 26 (your sheet's
+old 31.2 / 22 values move to these when you re-run the macro). The disc sits behind the thermal pad and is held by the
+printed lip; its rear face shows through the 26 mm window, recessed 2 mm. A round pin-fin heatsink (Fischer ICK S R
+28.5 x 12.5) would run cooler but needs a different mount: not modelled.
+
+## Design check (2026-10-11)
+Automatic checks in `build_probe.py`: halves single solid and not overlapping; no part inside another or inside the shell
+(the 13 mm^3 shown for plug x speaker is the M5 stud in the 4.2 mm tap-drill hole, i.e. the thread); wire path clear;
+blind pilots keep at least 1.2 mm of wall (found 0.16 mm before: pilot depth now follows the curved wall). Defaults changed:
+`R_FRONT` 12 (the rim ring becomes the seat for the speaker; measure the rim's inside diameter), `HEAD_FILLET` 3
+(thicker lip behind the heat sink). Screw room is now 16.9 (nose), 9.5 (ears), 24.6-26.6 (grip columns), so the screws are
+M3 x 16 (nose), x 8 (ears) and x 20 (grip columns).
