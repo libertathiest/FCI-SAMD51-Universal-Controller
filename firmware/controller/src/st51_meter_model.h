@@ -1,5 +1,5 @@
 // A simulated ST51 / ST75 meter, for testing the controller's ST51 product without a meter.
-// Pure C++ (no Arduino calls): the same model runs in host tests on a PC and on the Grand Central bench.
+// Pure C++ (no Arduino calls): the same model runs in host tests on a PC.
 //
 // Formats come from recordings of real meters (D-menu 2026-09-08, T stream 2026-09-10, mode menu from the ST51 page):
 //   - letter menu prompt  "menu: >", every typed character echoed, lines end CR LF

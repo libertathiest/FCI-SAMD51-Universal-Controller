@@ -18,10 +18,6 @@
 #include <stdlib.h>
 #include <math.h>
 
-#ifdef FCI_FS10_SIM
-namespace fs10sim { extern uint8_t target; }          // bench: send Serial2 traffic to the simulated meter
-#endif
-
 namespace {
 
 using namespace st51;
@@ -464,9 +460,6 @@ void afterConnect() {
 
 // ---------------------------------------------------------------- App hooks
 void enter() {
-#ifdef FCI_FS10_SIM
-  fs10sim::target = 1;
-#endif
   Serial1.begin(9600, SERIAL_8N1);
   csvSent = false; histN = 0; lastGroups = 0;
   startConnect();

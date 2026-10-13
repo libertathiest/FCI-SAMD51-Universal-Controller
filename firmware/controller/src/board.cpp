@@ -2,7 +2,7 @@
 #include <Wire.h>
 #include <FlashStorage_SAMD.h>
 
-// Board-specific settings; the Grand Central dev map (common/gc_pins.h) overrides them.
+// Board-specific settings (a build flag may override them).
 #ifndef ENC_PIN_MODE
 #define ENC_PIN_MODE INPUT                 // FCI board has external pull-ups
 #endif
@@ -12,13 +12,6 @@
 
 #ifndef ENC_DEBOUNCE_US
 #define ENC_DEBOUNCE_US 0                  // 0 = decode in the interrupt (the FCI board's RC filters do the debounce)
-#endif
-
-#ifdef FCI_GC_DEV
-volatile uint32_t dbgIsr = 0, dbgLoops = 0, dbgSteps = 0;   // bench diagnostics, read over SWD
-#define DBG(x) (x)++
-#else
-#define DBG(x)
 #endif
 
 extern "C" char *sbrk(int incr);
@@ -103,25 +96,15 @@ static void senseUpdate() {
 
 bool vinCalValid() { return cfg.vinCalMagic == VIN_CAL_MAGIC; }
 
-#ifdef FCI_FAKE_SUPPLY_V
-float vin()        { return FCI_FAKE_SUPPLY_V; }          // bench: no 24 V divider connected
-float vinRaw()     { return FCI_FAKE_SUPPLY_V; }
-bool  supply24()   { return true; }
-#else
 float vinRaw()     { return vinF; }
 float vin()        { return vinCalValid() ? vinF * cfg.vinScale + cfg.vinOffset : vinF * VIN_DEFAULT_SCALE; }
 bool  supply24()   { return vin() > 18.0f; }
-#endif
 bool  usbPresent() {                               // VUSB x 0.6 = 3.0 V (about 3700 counts) when present
-#ifdef FCI_USB_PRESENT_FIXED
-  return FCI_USB_PRESENT_FIXED;                    // bench: the pin is not wired
-#else
   static bool present = false;                     // hysteresis: a noisy reading cannot flicker the screen
   int v = analogRead(PIN_USB_PRESENT);
   if (!present && v > 1800) present = true;
   else if (present && v < 1200) present = false;
   return present;
-#endif
 }
 float loopVolts()  { return loopV; }
 float loopVoltsNow() { return volts(PIN_LOOP_SENSE); }
@@ -155,7 +138,6 @@ static volatile bool encFirstValid = false; //   which channel moved first gives
 #endif
 
 static void encIsr() {
-  DBG(dbgIsr);
 #if ENC_DEBOUNCE_US
   encEdgeUs = micros();                    // only note the edge; serviceEncoder() decodes once it is quiet
   if (!encFirstValid) { encFirst = (digitalRead(PIN_ENC_A) << 1) | digitalRead(PIN_ENC_B); encFirstValid = true; }
@@ -181,7 +163,6 @@ static void encDebounce() {
       d = 2 * encLastDir;
     }
     noInterrupts(); encQuarter += d; interrupts();
-    DBG(dbgSteps);
     encAccepted = raw;
   }
   encFirstValid = false;                               // quiet again: next movement starts fresh
@@ -201,13 +182,6 @@ static void push(EventType t, int16_t d = 0, int16_t clicks = 0, int16_t rate = 
   uint8_t n = (qHead + 1) & 15;
   if (n != qTail) { queue[qHead] = { t, d, clicks, rate }; qHead = n; }
 }
-#ifdef FCI_GC_DEV
-void inject(EventType t, int16_t d) {                  // test key: a turn of 1 / 2 / 4 / 8 stands for slow / medium / fast / very fast
-  if (t != EV_TURN) { push(t, d); return; }
-  int16_t ad = d < 0 ? -d : d, c = d < 0 ? -1 : 1, rate = ad >= 8 ? 45 : ad >= 4 ? 25 : ad >= 2 ? 12 : 3;
-  push(t, d, c, rate);
-}
-#endif
 Event nextEvent() {
   if (qHead == qTail) return { EV_NONE, 0, 0, 0 };
   Event e = queue[qTail]; qTail = (qTail + 1) & 15; return e;
@@ -272,9 +246,6 @@ static uint8_t bcd(uint8_t v) { return (v & 0x0F) + 10 * (v >> 4); }
 static uint8_t tobcd(uint8_t v) { return ((v / 10) << 4) | (v % 10); }
 
 static void rtcRead() {
-#ifdef FCI_NO_RTC
-  rtc.valid = false; return;               // bench: no DS3231; the I2C driver hangs on the empty bus
-#endif
   Wire.beginTransmission(0x68); Wire.write(0x00);
   if (Wire.endTransmission() != 0 || Wire.requestFrom((uint8_t)0x68, (uint8_t)7) != 7) {
     rtc.valid = false; return;
@@ -293,9 +264,6 @@ Time now() { return rtc; }
 float rtcTempC() { return rtcTemp; }
 
 bool setTime(const Time &t) {
-#ifdef FCI_NO_RTC
-  (void)t; return false;
-#endif
   Wire.beginTransmission(0x68);
   Wire.write(0x00);
   Wire.write(tobcd(t.s)); Wire.write(tobcd(t.m)); Wire.write(tobcd(t.h));   // 24-hour
@@ -338,7 +306,6 @@ void begin() {
 }
 
 void service() {
-  DBG(dbgLoops);
   uint32_t t = millis();
   if (flashUntil && (int32_t)(t - flashUntil) >= 0) { flashUntil = 0; ledRaw(baseR, baseG, baseB); }
   if (secondHz && (int32_t)(t - secondAt) >= 0) { tone(PIN_BUZZER, secondHz, secondMs); secondHz = 0; }

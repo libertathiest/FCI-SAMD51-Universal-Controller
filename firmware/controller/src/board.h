@@ -2,9 +2,6 @@
 // LEDs, buzzer, supply/USB/loop sensing, encoder and buttons, RTC, settings.
 #pragma once
 #include <Arduino.h>
-#ifdef FCI_GC_DEV
-#include "../../common/gc_pins.h"   // Grand Central bench pin map
-#endif
 
 namespace board {
 
@@ -47,9 +44,6 @@ enum EventType : uint8_t {
 // delta = clicks x a boost (1, 2, 4, 8) from the speed, for editors that want a gentle acceleration.
 struct Event { EventType type; int16_t delta; int16_t clicks; int16_t rate; };
 Event nextEvent();         // pop one event; type EV_NONE if empty
-#ifdef FCI_GC_DEV
-void inject(EventType t, int16_t delta);   // bench: feed a knob / button event (test keys over USB)
-#endif
 int32_t encoderRaw();      // raw quarter-step count (service screen)
 bool knobDown();
 bool panelDown();

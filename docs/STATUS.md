@@ -18,8 +18,11 @@
   FS10 checks on hardware: SN item 032 vs #6; value survives FS10 power cycle after *EXIT (bank 0).
 - Later: run the clocks from the 16 MHz crystal; get our own USB VID/PID before shipping.
 
-## Grand Central test bench (until the boards arrive)
-- `firmware/test programs with GC/`: `display-encoder` (ILI9341 + EC11 knob, works) and `pin-finder`.
+## Grand Central test bench: RETIRED 2026-10-13 (the real board is the development board)
+- Removed: the `grandcentral*` PlatformIO environments, `common/gc_pins.h`, `fs10_sim.cpp`, `gc_serial2.cpp` and every `FCI_GC_DEV` / `FCI_FS10_SIM` / `FCI_FAKE_SUPPLY_V` /
+  `FCI_RAM_BALLAST` / `FCI_USB_PRESENT_FIXED` / `FCI_NO_RTC` block. The bench test programs are in `archive/test programs with GC/`. The notes below are history; the PC previews
+  and host tests do not need the Grand Central. The FS10 / ST51 simulators that remain live in `tools/host` and `st51_meter_model.*`.
+- `archive/test programs with GC/` (moved): `display-encoder` (ILI9341 + EC11 knob, works) and `pin-finder`.
   Pins and lessons in its README. **`tft.readcommand8()` stopped all drawing on the GC**; the
   bring-up display test uses it too, so suspect it first if that screen is blank on real hardware.
 - PlatformIO cheat sheet: `docs/platformio-cheatsheet.pdf`.
@@ -33,7 +36,7 @@
   The guided setup sets flow min (#107), flow max (#108), relay point as % of span (#112, written in flow units) and
   relay separation (#113, default 2 %), each step showing the value that will be programmed; one confirm screen, one
   write session (password, set, read back, restore on any mismatch, `*EXIT` saves). Tested against a **simulated FS10**
-  on the Grand Central (`controller/src/fs10_sim.cpp`: two jumpers D1-D19, D18-D0), including a refused-write run.
+  on the Grand Central (the former `fs10_sim.cpp`, removed with the bench), including a refused-write run.
   **Not yet tried on a real FS10**: its reply to a write, and whether it checks min < max itself, are unknown.
 - **FS10 manual facts** (06EN003394 Rev M, firmware 4.10; PDF on fluidcomponents.com, not copied here): #107/#108 are
   CUST_FLOW_MIN/MAX in SFPS and are the 4 mA / 20 mA points; relay limit #112 is a flow in FPS and relay hysteresis
@@ -63,7 +66,7 @@
 - **PC screenshot previews** (`controller/tools/host/`, see its README): the real UI and app code runs on the Mac against
   a fake display and simulated meter/FS10 and writes PNGs (`preview.sh` ST51, `preview_fs10.sh` FS10), so layouts can be
   checked without a board. Found and fixed clipped text this way.
-- Bench-only settings live in `firmware/common/gc_pins.h` (knob debounce, RAM hold-back, no RTC, USB fixed off).
+- (Bench-only settings in `gc_pins.h` are gone with the bench.)
 - `firmware/controller/experimental-i2c/`: a time-limited I2C layer, written and never tested against a working
   device, not built. Wire is still used. The bench bus had no pull-ups; the real board has R10/R11 (4.7 kOhm).
 

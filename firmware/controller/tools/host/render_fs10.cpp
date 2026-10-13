@@ -8,7 +8,7 @@
 uint32_t g_ms = 0;
 uint32_t millis() { return g_ms; }
 
-// ---- a small FS10 behind Serial1 (same commands as the bench simulator in src/fs10_sim.cpp)
+// ---- a small FS10 behind Serial1 (the commands the real FS10 answers)
 struct Fs10Serial : HardwareSerial {
   struct Item { int id; float v; };
   Item items[13] = { {107, 0.0f}, {108, 100.0f}, {112, 50.0f}, {113, 2.0f}, {114, 1}, {115, 1}, {116, 0}, {117, 0}, {119, 2}, {49, 1}, {32, 12345}, {227, 1.5f}, {238, 74.5f} };

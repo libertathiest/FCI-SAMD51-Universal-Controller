@@ -1,6 +1,6 @@
 // ST51 / ST75 meter session: a non-blocking state machine that talks to the meter over RS-232 (9600 8N1).
 // Plain C++ with an abstract serial Io, so the same code runs against the simulated meter in host tests,
-// against the bench simulator on the Grand Central, and on the real board.
+// against a simulated meter on a PC, and on the real board.
 //
 // Rules learned on real meters (see the ST51 browser page): commands are upper case ended with CR; a reply is
 // complete when it ends with a prompt (">" or "Enter Cmd:") or after 300 ms of silence; a second "T" while T
