@@ -279,6 +279,10 @@ bool setTime(const Time &t) {
 
 // ---------------------------------------------------------------- begin / service
 void begin() {
+  // The Arduino core selects the DAC reference "external, VREFA = PA03", right for Adafruit's boards (AREF is tied to 3.3 V there)
+  // but PA03 is our 24 V sense divider (about 2.2 V, and close to 0 V on USB power alone): no or a supply-dependent audio signal.
+  // Use the 3.3 V analog supply.  CTRLB may only be written while the DAC is disabled, and the core enables it on the first analogWrite().
+  DAC->CTRLB.reg = DAC_CTRLB_REFSEL_VDDANA;
   loadSettings();
   pinMode(PIN_LED_RED, OUTPUT); pinMode(PIN_LED_GRN, OUTPUT); pinMode(PIN_LED_BLUE, OUTPUT);
   ledRaw(false, false, false);

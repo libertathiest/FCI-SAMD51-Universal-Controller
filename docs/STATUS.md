@@ -174,6 +174,11 @@
 - **Not yet verified on hardware:** DC at J2 while idle and running (the design files do not show whether the path to the amp is AC-coupled), the real waveform and frequency on a scope, the pot direction,
   loudness at 20 %. The oscilloscope check was starting at the end of this session. Open ideas: sweep, square/triangle on the screen, frequency-response calibration.
 - PC preview: `tools/host/preview_gen.sh` renders the screens with a stand-in engine.
+- **DAC reference (found 2026-10-13 chasing "no signal"):** the Arduino core sets the SAMD51 DAC reference to the external VREFA pin (PA03, `wiring.c`: `DAC_CTRLB_REFSEL_VREFPU`), right on Adafruit boards where AREF is tied to 3.3 V.
+  On our board PA03 is **VIN_SENSE** (the 24 V divider, about 2.2 V at 24 V, near 0 V on USB power alone), so the audio had no or a supply-dependent amplitude. `board::begin()` now sets
+  `DAC->CTRLB = REFSEL_VDDANA` (3.3 V) before the DAC is first enabled (CTRLB is enable-protected); read back over SWD: CTRLB = 0x02. Applies to the Service audio test too. Not yet confirmed on the scope after the fix.
+- **USB auto-reset disabled** (`-Wl,--wrap=initiateReset` in `platformio.ini`, `src/no_autoreset.cpp`): the core rebooted the board into the bootloader when a PC opened the port at 1200 baud; the blank screen seen twice
+  (bootloader PC 0x574, no fault flags). Double-tap RESET still enters the bootloader. Direction: ship without a bootloader (see memory), a `fci_prod` build is not made yet.
 
 ## When the boards arrive
 1. Check for solder bridges; measure each rail's resistance to ground; power up with a
