@@ -161,6 +161,7 @@ extern SERCOM sercom4;
 extern SERCOM sercom5;
 extern Uart Serial1;   // RS-232
 extern Uart Serial2;   // RS-485 (drive PIN_RS485_DE / PIN_RS485_RE_N yourself)
+extern void (*sercom5_hook)();   // set by src/rs485_rx.cpp to take over the SERCOM5 interrupts (listen-only tester)
 #define SerialRS232 Serial1
 #define SerialRS485 Serial2
 #endif

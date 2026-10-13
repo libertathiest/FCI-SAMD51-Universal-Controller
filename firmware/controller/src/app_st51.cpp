@@ -13,6 +13,7 @@
 #include "app.h"
 #include "ui.h"
 #include "st51_session.h"
+#include "rtt_tee.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,8 +24,17 @@ namespace {
 using namespace st51;
 
 // ---------------------------------------------------------------- serial port for the session
-size_t portRead(void *, char *b, size_t max) { size_t n = 0; while (n < max && Serial1.available()) b[n++] = (char)Serial1.read(); return n; }
-void portWrite(void *, const char *b, size_t n) { Serial1.write((const uint8_t *)b, n); board::flash(false, false, true, 20); }
+// Both directions are copied to the RTT log (tools/fs10_log.sh): UC> what we send, ST> what the meter answers.
+size_t portRead(void *, char *b, size_t max) {
+  size_t n = 0;
+  while (n < max && Serial1.available()) { b[n] = (char)Serial1.read(); rtt_tee::byte(rtt_tee::FS, (uint8_t)b[n]); n++; }
+  return n;
+}
+void portWrite(void *, const char *b, size_t n) {
+  Serial1.write((const uint8_t *)b, n);
+  for (size_t i = 0; i < n; i++) rtt_tee::byte(rtt_tee::UC, (uint8_t)b[i]);
+  board::flash(false, false, true, 20);
+}
 uint32_t portNow(void *) { return millis(); }
 
 Session session(Io{ nullptr, portRead, portWrite, portNow });
@@ -461,17 +471,19 @@ void afterConnect() {
 // ---------------------------------------------------------------- App hooks
 void enter() {
   Serial1.begin(9600, SERIAL_8N1);
+  rtt_tee::begin(); rtt_tee::meterTag("ST>");      // so the J-Link logger can attach before any traffic
   csvSent = false; histN = 0; lastGroups = 0;
   startConnect();
 }
 
 void leave() {
-  if (session.op() == Session::OP_MONITOR) Serial1.write('\r');         // best effort: stop the T stream
+  if (session.op() == Session::OP_MONITOR) { Serial1.write('\r'); rtt_tee::byte(rtt_tee::UC, '\r'); }   // best effort: stop the T stream
   Serial1.end();
   board::led(false, false, false);
 }
 
 void run() {
+  rtt_tee::service();                       // closes RTT log lines that have gone quiet
   session.service();
   uint32_t now = millis();
   switch (screen) {

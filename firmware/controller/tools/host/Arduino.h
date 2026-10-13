@@ -38,6 +38,7 @@ inline void pinMode(uint8_t, uint8_t) {}
 inline void digitalWrite(uint8_t, uint8_t) {}
 inline long lroundf_(float v) { return (long)(v + (v < 0 ? -0.5f : 0.5f)); }
 uint32_t millis();
+uint32_t micros();
 inline void delay(uint32_t) {}
 
 class Print {

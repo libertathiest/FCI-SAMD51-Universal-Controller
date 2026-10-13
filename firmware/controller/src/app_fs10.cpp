@@ -876,7 +876,7 @@ void serviceConditions() {
 // ---------------------------------------------------------------- App hooks
 void enter() {
   Serial1.begin(FS10_BAUD, SERIAL_8N1);
-  rtt_tee::begin();                // so the J-Link logger can attach before any traffic
+  rtt_tee::begin(); rtt_tee::meterTag("FS>");   // so the J-Link logger can attach before any traffic
   clearReadings();
   trendN = 0;
   usbMode = board::usbPresent();

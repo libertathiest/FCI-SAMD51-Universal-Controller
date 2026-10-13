@@ -180,6 +180,17 @@
 - **USB auto-reset disabled** (`-Wl,--wrap=initiateReset` in `platformio.ini`, `src/no_autoreset.cpp`): the core rebooted the board into the bootloader when a PC opened the port at 1200 baud; the blank screen seen twice
   (bootloader PC 0x574, no fault flags). Double-tap RESET still enters the bootloader. Direction: ship without a bootloader (see memory), a `fci_prod` build is not made yet.
 
+## RS-485 tester (first version) and ST51 logging (2026-10-13)
+- **RS-485 tester** (`src/app_rs485.cpp`, `src/rs485_rx.*`): LISTEN ONLY (DE low, RE_N low), SERCOM5 with its own receive interrupt (the variant's SERCOM5 handlers have a `sercom5_hook`), so parity / framing /
+  overrun errors are counted per byte with a microsecond time stamp. Screen: BAUD and FORMAT boxes (turn changes, push switches), byte / frame / rate / error counters, last seven frames as hex (a frame = burst ended by
+  38.5 bit times of idle; error lines orange). Baud list includes the PROFIBUS rates (45450, 93750, 187500, 500000, 1500000); formats 8N1, 8E1, 8O1. Preview with a fake PROFIBUS-style bus: `tools/host/preview_rs485.sh`.
+  **Not yet tried on a real bus** (an unterminated pair will show garbage: needs termination and bias; the board has no galvanic isolation). Next: decoding (PROFIBUS SD1/SD2/SD3/SD4/SC, Modbus RTU), station list, timing statistics.
+- **RAM is now the tight resource:** 31 KB static + the 150 KB frame buffer leaves about **12 KB free** (measured over SWD: frame buffer at 0x2000788C, heap ends 0x2002D08C, top of RAM 0x20030000). Flash: 149 KB of 480 KB.
+  The static growth came from the 4 KB RTT buffer, the 6 KB RS-485 ring and the 2 KB sine table (easy to shrink if needed: ring 512, quarter-wave table, RTT 2 KB).
+- **ST51 traffic is in the RTT log too** (`tools/fs10_log.sh`): `UC>` what the controller sends the meter, `ST>` what it answers (tag set with `rtt_tee::meterTag`). Open the ST51 product, then run the script.
+- FCI HART EDD for the ST100 series (user's Downloads, NOT copied into the repo: FCI's own files, repo is public): HART, not PROFIBUS/Modbus; manufacturer 0x00A6, type 0xA67F; `shapes.txt` lists the ST100's variables
+  (flow in volume/mass/velocity, totalizers, temperature, pressure, plenum size, K factors, 8-point tables, 3 analog channels, fault bits). Useful if an ST100 product is ever built.
+
 ## When the boards arrive
 1. Check for solder bridges; measure each rail's resistance to ground; power up with a
    current-limited supply.

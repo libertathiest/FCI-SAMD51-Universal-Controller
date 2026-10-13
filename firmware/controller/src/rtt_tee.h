@@ -2,7 +2,7 @@
 // tools/fs10_log.sh.  One line per burst:  "<ms> <tag> <text>"  where tag is
 //   PC>  PC software -> FS10 (through the USB bridge)
 //   UC>  this controller -> FS10 (stand-alone monitor / programmer)
-//   FS>  FS10 -> PC or controller
+//   FS>  FS10 -> PC or controller   (ST>  ST51 meter -> controller, see meterTag())
 // CR/LF are shown as \r \n; other control bytes as \xNN.  A line ends at CR/LF, after 40 ms of
 // silence, when the direction changes, or when it is full.  Never blocks: RTT is set to skip
 // output when the buffer is full (no J-Link attached costs nothing).
@@ -24,6 +24,7 @@ struct Line { const char *tag; char text[MAX_TEXT]; uint8_t n; uint32_t t0, last
 inline Line lines[3] = {{"PC>", {}, 0, 0, 0}, {"UC>", {}, 0, 0, 0}, {"FS>", {}, 0, 0, 0}};
 enum { PC = 0, UC = 1, FS = 2 };
 inline bool started = false;
+inline void meterTag(const char *t) { lines[FS].tag = t; }   // the tag for what the meter sends back: "FS>" (FS10) or "ST>" (ST51)
 
 inline void flush(Line &l) {
   if (!l.n) return;

@@ -84,7 +84,10 @@ void SERCOM1_3_Handler() { Serial1.IrqHandler(); }
 
 // RS-485 on SERCOM5
 Uart Serial2(&sercom5, PIN_SERIAL2_RX, PIN_SERIAL2_TX, PAD_SERIAL2_RX, PAD_SERIAL2_TX);
-void SERCOM5_0_Handler() { Serial2.IrqHandler(); }
-void SERCOM5_1_Handler() { Serial2.IrqHandler(); }
-void SERCOM5_2_Handler() { Serial2.IrqHandler(); }
-void SERCOM5_3_Handler() { Serial2.IrqHandler(); }
+// The RS-485 tester (src/rs485_rx.*) takes the receive interrupt through this hook so it can count parity and framing errors,
+// which the stock Uart driver clears and throws away.  With the hook empty, Serial2 behaves as usual.
+void (*sercom5_hook)() = 0;
+void SERCOM5_0_Handler() { if (sercom5_hook) sercom5_hook(); else Serial2.IrqHandler(); }
+void SERCOM5_1_Handler() { if (sercom5_hook) sercom5_hook(); else Serial2.IrqHandler(); }
+void SERCOM5_2_Handler() { if (sercom5_hook) sercom5_hook(); else Serial2.IrqHandler(); }
+void SERCOM5_3_Handler() { if (sercom5_hook) sercom5_hook(); else Serial2.IrqHandler(); }
