@@ -197,8 +197,10 @@ void menuDraw(Menu &m, bool full) {
   }
 }
 
-bool menuTurn(Menu &m, int16_t delta) {
-  int16_t s = constrain((int16_t)m.selected + delta, 0, (int16_t)m.count - 1);   // delta = clicks: one row per click
+bool menuTurn(Menu &m, int16_t delta, bool wrap) {
+  int16_t n = m.count, s = (int16_t)m.selected + delta;   // delta = clicks: one row per click
+  if (wrap && n > 0) s = ((s % n) + n) % n;               // roll over the top and bottom
+  else            s = constrain(s, 0, n - 1);
   if (s == m.selected) return false;
   uint8_t old = m.selected;
   m.selected = s;

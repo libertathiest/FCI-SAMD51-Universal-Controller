@@ -101,12 +101,16 @@ static void senseUpdate() {
   loopV = loopV ? loopV + 0.3f * (lv - loopV) : lv;
 }
 
+bool vinCalValid() { return cfg.vinCalMagic == VIN_CAL_MAGIC; }
+
 #ifdef FCI_FAKE_SUPPLY_V
 float vin()        { return FCI_FAKE_SUPPLY_V; }          // bench: no 24 V divider connected
+float vinRaw()     { return FCI_FAKE_SUPPLY_V; }
 bool  supply24()   { return true; }
 #else
-float vin()        { return vinF; }
-bool  supply24()   { return vinF > 18.0f; }
+float vinRaw()     { return vinF; }
+float vin()        { return vinCalValid() ? vinF * cfg.vinScale + cfg.vinOffset : vinF; }
+bool  supply24()   { return vin() > 18.0f; }
 #endif
 bool  usbPresent() {                               // VUSB x 0.6 = 3.0 V (about 3700 counts) when present
 #ifdef FCI_USB_PRESENT_FIXED

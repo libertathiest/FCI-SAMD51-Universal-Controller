@@ -24,7 +24,9 @@ void beep2(uint16_t hz1, uint16_t hz2, uint16_t ms, uint16_t gapMs);  // two ton
 void bootChirp();          // blocking, used once at start-up
 
 // ---------------------------------------------------------------- sensing
-float vin();               // 24 V input, volts (filtered)
+float vin();               // 24 V input, volts (filtered, calibrated when a 24 V calibration is stored)
+float vinRaw();            // same, before calibration (ideal 11 : 1 divider)
+bool vinCalValid();        // a 24 V calibration is stored
 bool supply24();           // VIN high enough to run an FS10 (> 18 V)
 bool usbPresent();         // USB cable powered (VUSB divider on USB_PRESENT)
 float loopVolts();         // raw voltage on PB08 (loop current x 150 ohm, buffered)
@@ -62,7 +64,10 @@ struct Settings {
   uint8_t product;                 // index into the product list, 0xFF = none chosen
   bool calValid;
   float calVolts[3];               // PB08 volts measured at 4, 12 and 20 mA
+  uint32_t vinCalMagic;            // == VIN_CAL_MAGIC when vinScale / vinOffset are valid (new field: old flash reads as invalid)
+  float vinScale, vinOffset;       // 24 V input = raw x vinScale + vinOffset (2-point calibration)
 };
+constexpr uint32_t VIN_CAL_MAGIC = 0x24CA1B01;
 Settings &settings();
 void saveSettings();
 

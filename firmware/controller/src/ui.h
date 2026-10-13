@@ -80,7 +80,7 @@ struct Menu {
   uint16_t selColour;                  // selected-row colour; 0 = ACCENT
 };
 void menuDraw(Menu &m, bool full);
-bool menuTurn(Menu &m, int16_t delta);  // returns true if the selection moved
+bool menuTurn(Menu &m, int16_t delta, bool wrap = false);  // returns true if the selection moved; wrap = roll over at the ends
 
 // Full-width banner across the middle (faults such as "NO 24 V SUPPLY").
 void banner(const char *text, uint16_t colour);

@@ -21,6 +21,7 @@
 
 #include "app.h"
 #include "ui.h"
+#include "rtt_tee.h"
 #include <math.h>
 
 namespace {
@@ -34,17 +35,19 @@ constexpr uint8_t LINE_LEN = 64;
 // item numbers read during configuration
 constexpr int ITEM_SERIAL = 32, ITEM_MIN = 107, ITEM_MAX = 108, ITEM_LIMIT = 112;
 constexpr int ITEM_DR = 227, ITEM_FLOW_OUT = 232, ITEM_REFTEMP = 238;
-const char *const CONFIG_CMDS[] = { "*107", "*108", "*112", "*238", "*227", "*032" };
+constexpr int ITEM_SIM = 123;     // alarm simulation: 1 = normal, 0 = loop forced to 4 mA, 1e7 = forced to 20 mA (saved by *EXIT)
+const char *const CONFIG_CMDS[] = { "*123", "*107", "*108", "*112", "*238", "*227", "*032" };
+constexpr uint8_t N_CONFIG_CMDS = sizeof CONFIG_CMDS / sizeof CONFIG_CMDS[0];
 
 // ---------------------------------------------------------------- readings
 struct Readings {
-  float flowPct, flow, temp, dr, minFlow, maxFlow, limit;
+  float flowPct, flow, temp, dr, minFlow, maxFlow, limit, sim;
   char serial[16];
 };
 Readings rd;
 
 void clearReadings() {
-  rd.flowPct = rd.flow = rd.temp = rd.dr = rd.minFlow = rd.maxFlow = rd.limit = NAN;
+  rd.flowPct = rd.flow = rd.temp = rd.dr = rd.minFlow = rd.maxFlow = rd.limit = rd.sim = NAN;
   strcpy(rd.serial, "--");
 }
 
@@ -67,6 +70,9 @@ uint32_t lastConfigMs = 0, lastMeasMs = 0, lastActivityMs = 0, lastPcMs = 0;
 uint32_t relayUnknownSince = 0, lastDrawMs = 0;
 bool usbMode = false, supplyOk = false, cableFault = false, pcIdle = false;
 bool needStatic = true, dirty = true;
+float vinShown = -100.0f;                // 24 V reading as shown, in 0.1 V steps
+uint32_t lastVinMs = 0;
+constexpr uint16_t VIN_MS = 500;
 int8_t shownRelay = -2, lastValidRelay = -1;
 uint8_t bridgeBuf[256]; uint16_t bridgePending = 0;
 char line[LINE_LEN]; uint8_t lineLen = 0;
@@ -74,6 +80,11 @@ char line[LINE_LEN]; uint8_t lineLen = 0;
 // trend graph: flow % history
 constexpr int16_t GX = 8, GY = 84, GW = 180, GH = 28;
 uint8_t trend[GW]; uint8_t trendN = 0;
+// The 4-20 mA loop is sampled every 50 ms; the serial flow reading arrives only every MEAS_MS (500 ms).
+// While the loop is live (3-21.5 mA) the graph is drawn from it, one column per TREND_MS (18 s across);
+// without a loop signal it falls back to the serial readings.  The big % number stays the serial value.
+constexpr uint32_t TREND_MS = 100;
+bool trendFromLoop = false; uint32_t lastTrendMs = 0;
 
 // ---------------------------------------------------------------- relay contacts
 int8_t relayState() {
@@ -112,10 +123,11 @@ bool parseItem(const char *s) {
     case ITEM_MIN:     rd.minFlow = v; break;
     case ITEM_MAX:     rd.maxFlow = v; break;
     case ITEM_LIMIT:   rd.limit = v; break;
+    case ITEM_SIM:     rd.sim = v; break;
     case ITEM_DR:      rd.dr = v; break;
     case ITEM_FLOW_OUT:            // flow used for the analog output, in the #107/#108 units
       rd.flow = v; rd.flowPct = spanPct(v);
-      if (!isnan(rd.flowPct)) addTrend(rd.flowPct);
+      if (!isnan(rd.flowPct) && !trendFromLoop) addTrend(rd.flowPct);
       break;
     case ITEM_REFTEMP: rd.temp = v; break;
     default: return false;
@@ -134,12 +146,33 @@ void addTrend(float pct) {
   else { memmove(trend, trend + 1, GW - 1); trend[GW - 1] = y; }
 }
 
+// Live 24 V number: sampled every VIN_MS, shown to 0.1 V; the screen is redrawn only when the shown value
+// changes, and it moves a step only when the reading is more than 0.07 V away (no flicker on a boundary).
+void sampleVin() {
+  uint32_t t = millis();
+  if (t - lastVinMs < VIN_MS) return;
+  lastVinMs = t;
+  float raw = board::vin() * 10.0f;
+  if (fabsf(raw - vinShown * 10.0f) > 0.7f) { vinShown = roundf(raw) / 10.0f; dirty = true; }
+}
+
+void sampleLoopTrend() {
+  float ma = board::loopmA();
+  trendFromLoop = ma >= 3.0f && ma <= 21.5f;
+  uint32_t t = millis();
+  if (trendFromLoop && t - lastTrendMs >= TREND_MS) {
+    lastTrendMs = t;
+    addTrend(constrain((ma - 4.0f) * 100.0f / 16.0f, 0.0f, 100.0f));
+    dirty = true;
+  }
+}
+
 void parseLine(const char *s) {
   if (*s == '*') return;                      // our own command echoed back, not a reply
   bool changed = parseItem(s);
   float v;
   if (parseKey(s, "FLOW %", &v) || parseKey(s, "FLOW", &v)) {
-    rd.flowPct = constrain(v, 0.0f, 100.0f); addTrend(rd.flowPct); changed = true;
+    rd.flowPct = constrain(v, 0.0f, 100.0f); if (!trendFromLoop) addTrend(rd.flowPct); changed = true;
   }
   if (parseKey(s, "TEMP", &v)) { rd.temp = v; changed = true; }
   const char *sn = strstr(s, "SERIAL");
@@ -152,6 +185,7 @@ void parseLine(const char *s) {
 
 // Observe a copy of each FS10 byte; the forwarded stream is never altered.
 void watchByte(char c) {
+  rtt_tee::byte(rtt_tee::FS, (uint8_t)c);
   if (c == '\r' || c == '\n') {
     if (lineLen) { line[lineLen] = 0; parseLine(line); lineLen = 0; }
   } else if (lineLen < LINE_LEN - 1) {
@@ -165,6 +199,7 @@ bool quiet() { return millis() - lastActivityMs >= QUIET_MS; }
 
 void send(const char *cmd) {          // stand-alone mode only: never in USB mode
   Serial1.print(cmd); Serial1.write('\r');
+  rtt_tee::bytes(rtt_tee::UC, cmd); rtt_tee::byte(rtt_tee::UC, '\r');
   lastActivityMs = millis();
   board::flash(false, false, true, 30);
 }
@@ -179,7 +214,7 @@ void serviceStandalone() {
   if (!configComplete() && configPasses < CONFIG_PASSES &&
       (configIndex == 0 || t - lastConfigMs >= CONFIG_MS) && quiet()) {
     send(CONFIG_CMDS[configIndex]);
-    if (++configIndex >= 6) { configIndex = 0; configPasses++; }
+    if (++configIndex >= N_CONFIG_CMDS) { configIndex = 0; configPasses++; }
     lastConfigMs = lastMeasMs = t;
     return;
   }
@@ -190,7 +225,8 @@ void serviceBridge() {
   // PC -> FS10: only as much as the UART can take right now.
   uint8_t n = 0;
   while (n < 64 && Serial.available() && Serial1.availableForWrite() > 0) {
-    Serial1.write((uint8_t)Serial.read()); n++;
+    uint8_t b = (uint8_t)Serial.read();
+    Serial1.write(b); rtt_tee::byte(rtt_tee::PC, b); n++;
   }
   if (n) { lastActivityMs = lastPcMs = millis(); board::flash(false, false, true, 30); }
 
@@ -201,15 +237,14 @@ void serviceBridge() {
     watchByte((char)b);
     lastActivityMs = millis();
   }
+  // Send straight to the CDC endpoint.  Serial.write() drops everything unless the host has set
+  // DTR, and the FS10 PC software never does (reads showed lineState 0 while it was connecting).
   if (bridgePending) {
-    int room = Serial.availableForWrite();
-    if (room > 0) {
-      size_t w = Serial.write(bridgeBuf, min((int)bridgePending, room));
-      if (w > 0) {
-        bridgePending -= w;
-        memmove(bridgeBuf, bridgeBuf + w, bridgePending);
-        board::flash(false, true, false, 30);
-      }
+    uint32_t w = USBDevice.send(CDC_ENDPOINT_IN, bridgeBuf, min((uint16_t)64, bridgePending));
+    if (w != (uint32_t)-1 && w > 0) {
+      bridgePending -= w;
+      memmove(bridgeBuf, bridgeBuf + w, bridgePending);
+      board::flash(false, true, false, 30);
     }
   }
 }
@@ -223,18 +258,22 @@ void openMenu();
 //   *PASSWD 19113  ->  *NNN=value  ->  *NNN (read back, compare)  ->  *EXIT
 // *EXIT saves the active set to bank 0. If the read-back does not match, *RCL 0
 // restores the last saved set before *EXIT, so nothing half-written is kept.
-struct Param { int item; const char *name; const char *unit; float lo, hi, step; uint8_t dec; };
+// opts (optional): "|"-separated words for a choice item, in value order (value 0, 1, ...); shown and cycled instead of the number.
+struct Param { int item; const char *name; const char *unit; float lo, hi, step; uint8_t dec; const char *opts; };
 const Param PARAMS[] = {
   { 112, "Switch point", "SFPS", 0, 1000,  0.1f, 1 },
   { 113, "Hysteresis",   "% of span",              0, 50,    0.1f, 1 },
-  { 114, "Hyst. side",   "1 = above, 0 = below",   0, 1,     1,    0 },
-  { 115, "Relay polar.", "1 = active high, 0 = low", 0, 1,   1,    0 },
+  { 114, "Hyst. side",   "relay hysteresis sits above or below the switch point", 0, 1, 1, 0, "BELOW|ABOVE" },
+  { 115, "Relay polar.", "relay output active when the flow is high or low", 0, 1, 1, 0, "ACT LOW|ACT HIGH" },
   { 116, "On delay",     "seconds",                0, 65000, 1,    0 },
   { 117, "Off delay",    "seconds",                0, 65000, 1,    0 },
   { 119, "Filter",       "seconds (time constant)", 0, 255,  1,    0 },
   { 107, "Flow min",     "SFPS, flow at 4 mA",       0, 1000,  0.1f, 1 },
   { 108, "Flow max",     "SFPS, flow at 20 mA",      0, 1000,  0.1f, 1 },
-  { 49,  "Temp units",   "0 = F, 1 = C",           0, 1,     1,    0 },
+  { 49,  "Temp units",   "temperature shown in Fahrenheit or Celsius", 0, 1, 1, 0, "F|C" },
+  // #123 is the PC software's alarm simulation: 1 = normal, 0 = loop forced to 4 mA, 10000000 = forced to 20 mA.
+  // It is saved with *EXIT, so a unit can be left stuck: the editor cycles three states (1, 0, 1e7) instead of counting.
+  { 123, "Simulation",   "turn: NORMAL / SIM LOW (4 mA) / SIM HIGH (20 mA)", 0, 1e7f, 1, 0 },
 };
 constexpr uint8_t N_PARAMS = sizeof PARAMS / sizeof PARAMS[0];
 constexpr uint16_t STEP_MS = 300, READBACK_MS = 1500;
@@ -271,7 +310,27 @@ int paramIndex(int item) {
   return -1;
 }
 
+// The simulation item (#123) is shown as words: it is a flow multiplier, 1 = normal.
+const char *simText(float v, char *b, size_t n) {
+  if (isnan(v)) snprintf(b, n, "--");
+  else if (v == 1.0f) snprintf(b, n, "NORMAL");
+  else if (v == 0.0f) snprintf(b, n, "SIM LOW");
+  else if (v >= 1e6f) snprintf(b, n, "SIM HIGH");
+  else snprintf(b, n, "x%g", v);
+  return b;
+}
+// Word number idx (0-based) out of an "A|B|C" list; "?" if there is none.
+void optWord(const char *opts, int idx, char *b, size_t n) {
+  const char *w = opts;
+  for (int i = 0; i < idx && w; i++) { w = strchr(w, '|'); if (w) w++; }
+  if (!w || idx < 0) { snprintf(b, n, "?"); return; }
+  size_t len = strcspn(w, "|");
+  snprintf(b, n, "%.*s", (int)len, w);
+}
+int optCount(const char *opts) { int c = 1; for (const char *q = opts; *q; q++) if (*q == '|') c++; return c; }
 void fmtParam(char *b, size_t n, const Param &p, float v) {
+  if (p.item == ITEM_SIM) { simText(v, b, n); return; }
+  if (p.opts) { if (isnan(v)) snprintf(b, n, "--"); else optWord(p.opts, (int)lroundf(v), b, n); return; }
   if (isnan(v)) snprintf(b, n, "--");
   else snprintf(b, n, "%.*f", p.dec, v);
 }
@@ -474,6 +533,29 @@ const char *stepTitle(Mode m) {
   return m == G_MIN ? "4 mA flow (min)" : m == G_MAX ? "20 mA flow (max)" : m == G_RELAY ? "Relay point" : "Relay separation";
 }
 
+// Small picture of the 4-20 mA output against flow, with the relay point and the gap, to the right of the value.
+// Screen only: it never changes what is written to the FS10.
+void drawCurve() {
+  constexpr int16_t X0 = 170, Y0 = 48, W = 142, H = 64;
+  constexpr int16_t PX = X0 + 6, PW = W - 12, PY = Y0 + 12, PH = H - 24;   // plot area
+  auto px = [&](float pct) { return (int16_t)(PX + constrain(pct, 0.0f, 100.0f) * PW / 100.0f + 0.5f); };
+  ui::tft.fillRect(X0, Y0, W, H, ui::BG);
+  ui::tft.drawRect(X0, Y0, W, H, ui::DIM);
+  float side = pvOf(ITEM_HYST_SIDE);
+  bool above = isnan(side) || side >= 0.5f;
+  float lo = above ? gPct : gPct - gSep, hi = above ? gPct + gSep : gPct;
+  int16_t xl = px(lo), xh = px(hi), xs = px(gPct);
+  if (xh <= xl) xh = xl + 1;
+  ui::tft.fillRect(xl, PY, xh - xl + 1, PH, 0x03BF);                      // the gap, blue
+  ui::tft.drawLine(PX, PY + PH, PX + PW, PY, ui::ACCENT);                 // 4 mA at 0 %, 20 mA at 100 %
+  ui::tft.drawFastVLine(xs, PY - 4, PH + 8, ui::WARN);                    // relay point
+  ui::label(X0 + 4, Y0 + 2, "20 mA", 1, ui::DIM);
+  ui::label(X0 + 4, Y0 + H - 11, "4 mA", 1, ui::DIM);
+  char b[12]; snprintf(b, sizeof b, "%.1f mA", 4.0f + 16.0f * gPct / 100.0f);
+  ui::label(X0 + W - 52, Y0 + H - 11, b, 1, ui::WARN);
+  ui::label(X0 + W - 20, Y0 + 2, "HI", 1, ui::OK);
+}
+
 void drawStepValue() {
   char b[24], v[16];
   if (mode == G_MIN)        snprintf(v, sizeof v, "%.1f", gMin);
@@ -481,7 +563,9 @@ void drawStepValue() {
   else if (mode == G_RELAY) snprintf(v, sizeof v, "%.1f %%", gPct);
   else                      snprintf(v, sizeof v, "%.1f %%", gSep);
   snprintf(b, sizeof b, "%s", v);
-  ui::put(ui::FNT_HUGE, 12, 54, 296, 54, b, ui::FG, ui::AL_LEFT, ui::BG);
+  bool curve = mode == G_RELAY || mode == G_SEP;
+  ui::put(ui::FNT_HUGE, 12, 54, curve ? 152 : 296, 54, b, ui::FG, ui::AL_LEFT, ui::BG);
+  if (curve) drawCurve();
 }
 
 void drawStep() {
@@ -612,7 +696,7 @@ void programmerInput(board::Event e) {
   const Param &p = PARAMS[pmenu.selected];
   switch (mode) {
     case M_MENU:
-      if (e.type == board::EV_TURN) { if (ui::menuTurn(fmenu, e.clicks)) board::beep(2400, 3); }
+      if (e.type == board::EV_TURN) { if (ui::menuTurn(fmenu, e.clicks, true)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) {
         board::beep(1500, 30);
         if (fmenu.selected == 0) toMonitor();
@@ -631,7 +715,17 @@ void programmerInput(board::Event e) {
       } else if (e.type == board::EV_PANEL) openMenu();
       break;
     case P_EDIT:
-      if (e.type == board::EV_TURN) {
+      if (e.type == board::EV_TURN && p.item == ITEM_SIM) {
+        static const float SIM_STATES[3] = { 1.0f, 0.0f, 10000000.0f };      // NORMAL, SIM LOW, SIM HIGH
+        int i = editValue == 1.0f ? 0 : editValue == 0.0f ? 1 : editValue >= 1e6f ? 2 : 0;
+        i = ((i + (e.clicks > 0 ? 1 : -1)) % 3 + 3) % 3;
+        editValue = SIM_STATES[i];
+        drawEditValue();
+      } else if (e.type == board::EV_TURN && p.opts) {
+        int cnt = optCount(p.opts), i = constrain((int)lroundf(editValue), 0, cnt - 1);
+        editValue = (float)(((i + (e.clicks > 0 ? 1 : -1)) % cnt + cnt) % cnt);
+        drawEditValue();
+      } else if (e.type == board::EV_TURN) {
         editValue = constrain(editValue + e.delta * p.step, p.lo, p.hi);
         if (p.dec) editValue = roundf(editValue / p.step) * p.step;
         drawEditValue();
@@ -712,7 +806,7 @@ void drawValues() {
   fmt(b, sizeof b, switchPointPct(), "%.0f", " %"); ui::field(fSwPt, b);
   fmt(b, sizeof b, rd.minFlow, "%.1f");            ui::field(fMin, b);
   fmt(b, sizeof b, rd.maxFlow, "%.1f");            ui::field(fMax, b);
-  snprintf(b, sizeof b, "%.1f V", board::vin());
+  snprintf(b, sizeof b, "%.1f V", vinShown);
   ui::field(fVin, b, supplyOk ? ui::FG : ui::BAD);
 
   int8_t r = relayState();
@@ -726,6 +820,11 @@ void drawValues() {
 
   if (!supplyOk)          ui::status("No 24 V: switch on the 24 V supply", ui::BAD);
   else if (cableFault)    ui::status(usbMode ? "FS10 cable? (USB bridge still forwarding)" : "Check the FS10 cable (M12)", ui::WARN);
+  else if (!isnan(rd.sim) && rd.sim != 1.0f) {            // the FS10 keeps this across power cycles
+    char t[16], m[56]; simText(rd.sim, t, sizeof t);
+    snprintf(m, sizeof m, "FS10 simulation is ON (%s): see Advanced", t);
+    ui::status(m, ui::BAD);
+  }
   else if (usbMode && pcIdle) ui::status("USB bridge: PC idle", ui::DIM);
   else                    ui::status(usbMode ? "USB bridge: PC software in control" : "Turn or push the knob: FS10 menu");
 }
@@ -773,6 +872,7 @@ void serviceConditions() {
 // ---------------------------------------------------------------- App hooks
 void enter() {
   Serial1.begin(FS10_BAUD, SERIAL_8N1);
+  rtt_tee::begin();                // so the J-Link logger can attach before any traffic
   clearReadings();
   trendN = 0;
   usbMode = board::usbPresent();
@@ -789,6 +889,7 @@ void leave() {
 }
 
 void run() {
+  rtt_tee::service();
   serviceConditions();
   if (mode != MONITOR) {
     // the programmer needs 24 V, the cable, and no PC on USB
@@ -798,6 +899,8 @@ void run() {
     if (mode == P_LIST && listDirty && quiet()) { buildRows(); ui::menuDraw(pmenu, false); listDirty = false; }
     if (mode != MONITOR) return;
   }
+  sampleLoopTrend();
+  sampleVin();
   if (supplyOk) {                 // like the FS10 unit: no 24 V, no traffic
     if (usbMode) serviceBridge(); else serviceStandalone();
   }
@@ -812,7 +915,7 @@ void run() {
 void input(board::Event e) {
   if (mode != MONITOR) { programmerInput(e); return; }
   // Monitor: turn or push the knob for the FS10 menu (panel = back to products, handled in main.cpp).
-  if (e.type == board::EV_TURN || e.type == board::EV_PRESS || e.type == board::EV_LONG) {
+  if (e.type == board::EV_TURN || e.type == board::EV_PRESS || e.type == board::EV_LONG || (e.type == board::EV_PANEL && usbMode)) {
     if (usbMode) { board::beep(300, 120); ui::status("USB bridge: unplug USB to use the FS10 menu", ui::WARN); }
     else { board::beep(1500, 30); openMenu(); }
   }
@@ -820,4 +923,6 @@ void input(board::Event e) {
 
 }  // namespace
 
-const App appFs10 = { "FS10 monitor", enter, leave, run, input, []() { return mode == MONITOR; } };
+// In USB bridge mode the panel button must not leave the app (it would drop the PC's session): atTop is false
+// there, so the button reaches input() and gets the same notice as the knob.  Knob + panel held still leaves.
+const App appFs10 = { "FS10 monitor", enter, leave, run, input, []() { return mode == MONITOR && !usbMode; } };

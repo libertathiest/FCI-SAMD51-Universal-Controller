@@ -79,6 +79,60 @@
   `JLinkExe` (native) meanwhile. SEGGER tools (RTT viewer/logger, Ozone, SystemView, J-Scope) are in /usr/local/bin.
 - Pin map checked against the netlist: `docs/pinout/mcu-pin-map.md`.
 
+## Handoff (2026-10-12 evening)
+- **Controller firmware is on the board** (native build, `fci_native`; bootloader upgrades by UF2 work: double-tap RESET or RAM flag, drop the .uf2 on FCIBOOT).
+  All screens walked with `firmware/controller/tools/jlink_dbg.py` (knob/buttons injected over SWD, screenshots from RAM). Not tried on a real FS10 yet.
+- **Next: plug in the real FS10.** J10 (M12 side): 1 = 24 V (white), 2 = COM (brown), 3 = 4-20 mA (green), 4 = RELAY_NC (yellow). J9: 8 = R1IN (red), 7 = T1OUT (blue),
+  5 = COM (grey), 6 = RELAY_NO (pink). Relay inputs use the MCU pull-ups; the Rev A fix (1 k series + 4.7-10 k pull-up) is still on the list.
+  Check the FS10 relay common goes to COM, never 24 V. USB present = bridge mode; unplug USB for the stand-alone FS10 menu.
+- **Known monitor issue:** the "24V IN" number on the FS10 monitor only redraws when something else marks the screen dirty, so it can look stale. Plan: replace it with an ON/OFF
+  status (24 V present, FS10 answering / loop 3.6-21 mA) and keep the number on Service > Inputs. Not done.
+- **Flow graph** now draws from the 4-20 mA loop (100 ms per column) when the loop is live, else from serial; relay/gap steps show a small mA-vs-flow diagram. In `src/app_fs10.cpp`, uncommitted.
+- **Enclosure for Ed (resin):** board pillars are printed on the back floor, 6 mm, M3 x 6 down through the board, pilot = `PILOT_D` 2.7. `build_handheld.py` now rounds ears separately, builds the logo from flat outlines
+  and `export_handheld.py` writes STEP with pcurves and re-checks each part (0 failing faces; front STEP is 15 MB, zips to ~2.6 MB). Print sheet: `docs/Resin printing - full case.pdf`.
+  Run `export_handheld.py` in FreeCAD and send front/back/plunger STEP. Display is wired (soldered), not plugged in.
+- **Not committed:** app_fs10.cpp, build/export scripts, FCI-Handheld.FCStd, the resin PDF. GitHub pushes wait until the finished product is in hand.
+
+## FS10 bridge fix (2026-10-13)
+- Stand-alone FS10 monitor/write worked on the real FS10 (TX/RX good). The PC software saw the COM port but not the FS10:
+  the Arduino core's `Serial.write()` drops everything unless the host sets DTR (lineState read 0 over SWD, `_usbLineInfo`
+  at 0x2000033c on that build) and the FS10 software never does. `serviceBridge()` now sends FS10 bytes with
+  `USBDevice.send(CDC_ENDPOINT_IN, ...)`. **PC FS10 software now connects through the board.**
+- Native build recipe (no Rosetta): copy `platformio.ini` to a scratch file with `../common` made absolute, add
+  `[env:fci_native] extends = env:fci_uc`, `platform_packages = toolchain-gccarmnoneeabi@file:///Users/jesse/.platformio/packages/toolchain-gccarmnoneeabi`,
+  run `~/.platformio/penv/bin/pio run -c <file> -e fci_native`; flash with J-Link `loadbin firmware.bin 0x4000`.
+- **RTT tee** (`src/rtt_tee.h`, `src/rtt/`, `tools/fs10_log.sh [seconds]`): logs `PC>` (PC software), `UC>` (this controller) and `FS>` (FS10)
+  lines with ms timestamps through the J-Link; works in bridge, stand-alone and programmer modes. The script needs `</dev/null`
+  when run in the background (nc quits on stdin EOF); the J-Link is busy while it runs. Log: /tmp/fci_fs10_log.txt.
+- **What the PC software does (captured 2026-10-13, fw 4.02):** polls *236, *235, *238 every 0.5 s, ~100 ms between commands.
+  **"Capture" is done in the PC software, not the FS10:** it reads #232 (live flow, SFPS) and writes that number to #107/#108/#112, e.g.
+  `*232` -> `232>2.186893E+00`, then `*108=2.186893`. So min/max/relay are in the same unit as the live flow (SFPS); typing a value is the same write.
+  Write sequence: `*PASSWD <pw>` (echoed), `*NNN=value`, `*EXIT` (echoed, no reply line). The FS10 answers a write with `NNN=>value`
+  (stored value, rounded to float precision, e.g. `107=>2.187885E+00`); no error text was seen. #118 reads 000.
+  Reads in its programming page: 105, 106, 107, 108, 112-119, 232. This unit: #113 = 2.7, #114 = 1, #115 = 1, #116 = 3, #117 = 2, #119 = 18.
+  **Two passwords seen:** a second, higher-level password (not recorded here) for the #107/#108/#112 writes in the first two sessions, `19113` (ours) for #112 writes later. Not yet known whether
+  19113 is accepted for #107/#108 (our setup uses it for all). Second capture: with **19113** the FS10 accepted #112 (`112=>1.242900E+01`),
+  **#113 = 20** (`113=>2.000000E+01`, so #113 is written in percent) and #114 = 1 / 0 (reply `114=>001` / `114=>000`); #107/#108 were again
+  written only with that second password (min 2.18857 then max 2.299 / 24.945, both stored). **Persistence verified (11:40):** after removing the FS10's 24 V
+  (the board reboots with it) the stand-alone monitor read back 107 = 2.18857, 108 = 24.94508, 112 = 12.429 (= the PC's 45 % of span: 2.18857 + 0.45 x 22.757).
+  The PC software's UI gives the relay point as % of span, same as our guided setup. Stand-alone reads (107, 108, 112, 238, 227, 032 then *meas
+  every 0.5 s) work on the real unit. **Our guided setup is verified on the real FS10 (2026-10-13, stand-alone):** `*PASSWD 19113`, then
+  107 = 6.9, 108 = 69.9, 112 = 50.37 (69 % of span), 113 = 7; every write answered `NNN=>value`, `*EXIT`, read-backs matched. **19113 is
+  enough for min and max**; the PC software's second password is not needed. Also done this day: bridge sends past DTR, RTT tee, live 24 V number
+  (0.5 s, 0.1 V steps), FS10 function menu wraps around. **24 V calibration page built, NOT flashed yet** (Service > "24 V calibration", after the 4-20 mA one): two points, set the supply (e.g. ~20 V and ~28 V), turn the knob
+  until "Meter" shows the meter reading (0.01 V per click), push; stores scale + offset in flash (`vinScale/vinOffset`, `vinCalMagic`); hold = clear;
+  `board::vin()` is calibrated, `vinRaw()` is not. Needed because board 24.8 vs meter 24.5. Old next test: run our guided setup stand-alone on the real unit and compare the read-back.
+
+## FS10 alarm simulation = item #123 (captured 2026-10-13)
+- The PC software's "alarm simulation" writes `*PASSWD 19113`, `*123=<value>`, `*EXIT` (each sent twice; accepted with 19113): **10000000 = high (loop to ~20 mA),
+  0 = low (loop to ~4 mA), 1 = normal** (reply `123=>1.000000E+00`). Reads like a multiplier on the flow, normal = 1 (inference). Intermediate values untested.
+  Plan: use it so the board can drive the FS10 loop to known points for the 4-20 mA calibration (reference = a current meter in series, value typed
+  with the knob, points not fixed at 4/12/20). Always write 1 afterwards. Not built yet.
+  **Decision 2026-10-13: not doing the meter-based loop calibration; the uncalibrated 150 ohm reading is good enough.** At the two alarm points the board read
+  4.07 and 20.26 mA (about +1.2 % gain, same size as the 24 V error: probably the ADC reference, VDDANA about 3.26 V vs the assumed 3.300 V; J-Link VTref read 3.24-3.27 V).
+  The existing 3-point 4-20 mA page stays for anyone who wants to calibrate.
+- Not flashed yet (built): 24 V calibration page; panel button in USB bridge mode shows the knob's notice instead of leaving the app.
+
 ## When the boards arrive
 1. Check for solder bridges; measure each rail's resistance to ground; power up with a
    current-limited supply.
