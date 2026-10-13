@@ -70,6 +70,7 @@ struct Settings {
   float vinScale, vinOffset;       // 24 V input = raw x vinScale + vinOffset (2-point calibration)
 };
 constexpr uint32_t VIN_CAL_MAGIC = 0x24CA1B01;
+constexpr float VIN_DEFAULT_SCALE = 0.988f;   // an uncalibrated board: measured on the first board (ADC reference about 1.2 % low), 24 V divider 11:1
 Settings &settings();
 void saveSettings();
 

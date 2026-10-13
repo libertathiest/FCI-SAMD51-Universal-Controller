@@ -109,7 +109,7 @@ float vinRaw()     { return FCI_FAKE_SUPPLY_V; }
 bool  supply24()   { return true; }
 #else
 float vinRaw()     { return vinF; }
-float vin()        { return vinCalValid() ? vinF * cfg.vinScale + cfg.vinOffset : vinF; }
+float vin()        { return vinCalValid() ? vinF * cfg.vinScale + cfg.vinOffset : vinF * VIN_DEFAULT_SCALE; }
 bool  supply24()   { return vin() > 18.0f; }
 #endif
 bool  usbPresent() {                               // VUSB x 0.6 = 3.0 V (about 3700 counts) when present

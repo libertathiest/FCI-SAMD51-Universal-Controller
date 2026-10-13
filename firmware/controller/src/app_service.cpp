@@ -271,7 +271,7 @@ void vcalStored() {
   char b[64];
   board::Settings &s = board::settings();
   if (board::vinCalValid()) snprintf(b, sizeof b, "Stored: x %.4f  %+.3f V", s.vinScale, s.vinOffset);
-  else strcpy(b, "Stored: none (ideal 11:1 divider in use)");
+  else snprintf(b, sizeof b, "Stored: none (default x %.3f in use)", board::VIN_DEFAULT_SCALE);
   ui::field(F[4], b, ui::DIM);
 }
 void vcalEnter() {
@@ -280,7 +280,7 @@ void vcalEnter() {
   F[1].size = 2; F[2].size = 2;
   vDone = false; vTouched = false; vMeter = roundf(board::vin() * 100.0f) / 100.0f;
   vcalPrompt(); vcalStored();
-  ui::field(F[5], "Hold the knob: clear (back to ideal)", ui::DIM);
+  ui::field(F[5], "Hold the knob: clear (back to default)", ui::DIM);
   ui::status("Supply: J10 pin 1 (24 V), pin 2 (COM)");
 }
 void vcalLoop() {
