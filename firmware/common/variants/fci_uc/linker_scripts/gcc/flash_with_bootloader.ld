@@ -25,7 +25,7 @@
  */
 MEMORY
 {
-  FLASH (rx) : ORIGIN = 0x00000000+0x4000, LENGTH = 0x80000-0x4000 /* First 16KB used by bootloader */
+  FLASH (rx) : ORIGIN = 0x00000000+0x4000, LENGTH = 0x7C000-0x4000 /* First 16KB used by bootloader; last 16KB (0x7C000) is the settings store, see settings_store.h */
   RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 0x30000
 }
 

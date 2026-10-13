@@ -1,6 +1,6 @@
 #include "board.h"
 #include <Wire.h>
-#include <FlashStorage_SAMD.h>
+#include "settings_store.h"
 
 // Board-specific settings (a build flag may override them).
 #ifndef ENC_PIN_MODE
@@ -20,23 +20,23 @@ namespace board {
 
 uint32_t freeRam() { char here; return (uint32_t)(&here - sbrk(0)); }
 
-// ---------------------------------------------------------------- settings (flash)
+// ---------------------------------------------------------------- settings (last 16 KB of flash, see settings_store.h)
+// To add a setting: append a field to board::Settings (board.h) and give it a safe default below.  A record saved by an
+// older firmware has no such field: it keeps this default.  Never reorder or resize existing fields.
 constexpr uint32_t SETTINGS_MAGIC = 0xFC1C0001;
-FlashStorage(settingsStore, Settings);
 static Settings cfg;
 
 Settings &settings() { return cfg; }
 
-void saveSettings() { settingsStore.write(cfg); }
+void saveSettings() { settings_store::save(&cfg, sizeof cfg); }
 
 static void loadSettings() {
-  settingsStore.read(cfg);
-  if (cfg.magic != SETTINGS_MAGIC) {
-    cfg = {};
-    cfg.magic = SETTINGS_MAGIC;
-    cfg.product = 0xFF;
-    cfg.calValid = false;
-  }
+  cfg = {};                                    // defaults for every field, including ones an older record lacks
+  cfg.magic = SETTINGS_MAGIC;
+  cfg.product = 0xFF;
+  cfg.calValid = false;
+  Settings stored = cfg;
+  if (settings_store::load(&stored, sizeof stored) && stored.magic == SETTINGS_MAGIC) cfg = stored;
 }
 
 // ---------------------------------------------------------------- LED

@@ -30,7 +30,7 @@
   "upload": {
     "disable_flushing": true,
     "maximum_ram_size": 196608,
-    "maximum_size": 507904,
+    "maximum_size": 491520,
     "native_usb": true,
     "offset_address": "0x4000",
     "protocol": "sam-ba",

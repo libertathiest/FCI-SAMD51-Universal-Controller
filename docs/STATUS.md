@@ -150,6 +150,18 @@
   with the filter (#119) at 18: the multiplier acts after the filter, so this measures the output stage only. The filter's effect on a real flow change is not measured
   (needs a real flow step with the monitor open: loop at 20 ms against `*meas` every 0.5 s). The controller does not poll flow while the Advanced menu is open.
 
+## Settings store (2026-10-13): user settings live OUTSIDE the firmware image
+- The old FlashStorage library kept the settings inside the program image, so every flash erased the calibration and the last product. Now `src/settings_store.*` keeps them in the
+  **last 16 KB of flash (0x7C000-0x7FFFF)**: two 8 KB blocks, a record per 512-byte page (magic "FCIS", sequence, version, length, CRC32, payload up to 496 bytes). The newest valid record
+  wins, a half-written record fails its CRC and the previous one is used, and a full block rotates to the other one (wear levelling). Tested on the board: 40 saves, two rotations.
+- The linker script (`common/variants/fci_uc/linker_scripts/gcc/flash_with_bootloader.ld`) and `fci_uc.json` (`maximum_size` 491520) stop the program at 0x7C000, so neither a
+  J-Link flash nor a UF2 update touches the store. The `khoih-prog/FlashStorage_SAMD` dependency is gone.
+- **To add a setting:** append a field to `board::Settings` (`board.h`) and give it a default in `loadSettings()` (`board.cpp`). A record written by an older firmware is shorter, so the new
+  field keeps its default. Never reorder or resize existing fields. Up to 496 bytes in total.
+- **Gotcha found on the bench:** the SAMD51 flash cache keeps serving the old contents of an erased or rewritten page unless it is invalidated, and the invalidate only works with the cache
+  disabled (`invalidateCache()` in `settings_store.cpp`). Without that fix new records were invisible.
+- Clear all settings with the J-Link: `erase 0x7C000 0x7FFFF`. A reflash with `loadbin ... 0x4000` leaves them alone. Existing boards lost their old calibration once, at this change.
+
 ## When the boards arrive
 1. Check for solder bridges; measure each rail's resistance to ground; power up with a
    current-limited supply.
