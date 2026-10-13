@@ -1,0 +1,59 @@
+// PC preview of the Generator screens: the real ui.cpp + fb.h + app_generator.cpp, with a stand-in for the waveform engine.
+#include "app.h"
+#include "ui.h"
+#include "gen_engine.h"
+#include <string>
+#include <stdio.h>
+#include <string.h>
+
+uint32_t g_ms = 0;
+uint32_t millis() { return g_ms; }
+
+namespace gen {                                   // stand-in engine: remembers what the screen asked for
+static bool on = false; static float hz = 0;
+void begin() {} void shutdown() { on = false; } void setWave(Wave) {} void setFreq(float f) { hz = f; }
+void start() { on = true; } void stop() { on = false; } bool running() { return on; }
+const char *waveName(Wave) { return "SINE"; }
+}
+namespace board {                                  // settings kept in RAM
+static Settings s;
+Settings &settings() { return s; }
+void saveSettings() {}
+}
+
+static const App &app = appGenerator;
+static void step(uint32_t ms) { for (uint32_t i = 0; i < ms; i++) { g_ms++; app.loop(); if (i % 5 == 0) ui::flush(); } }
+static void turn(int clicks) {
+  board::Event f = { board::EV_FINE, (int16_t)clicks, (int16_t)clicks, 3 }; app.input(f);
+  board::Event e = { board::EV_TURN, (int16_t)clicks, (int16_t)clicks, 3 }; app.input(e); step(30);
+}
+static void press() { board::Event e = { board::EV_PRESS, 0, 0, 0 }; app.input(e); step(30); }
+
+static void snap(const char *name) {
+  FILE *f = fopen(name, "wb"); if (!f) return;
+  const int W = 320, H = 240; uint8_t hdr[54] = { 'B', 'M' };
+  uint32_t size = 54 + W * H * 3; memcpy(hdr + 2, &size, 4); hdr[10] = 54; hdr[14] = 40; int32_t w = W, h = H; memcpy(hdr + 18, &w, 4); memcpy(hdr + 22, &h, 4); hdr[26] = 1; hdr[28] = 24;
+  fwrite(hdr, 1, 54, f);
+  const uint16_t *px = ui::tft.pixels();
+  for (int y = H - 1; y >= 0; y--) for (int x = 0; x < W; x++) {
+    uint16_t c = __builtin_bswap16(px[y * W + x]);
+    uint8_t r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31, o[3] = { (uint8_t)(b << 3 | b >> 2), (uint8_t)(g << 2 | g >> 4), (uint8_t)(r << 3 | r >> 2) };
+    fwrite(o, 1, 3, f);
+  }
+  fclose(f);
+}
+
+int main(int argc, char **argv) {
+  std::string dir = argc > 1 ? argv[1] : ".";
+  auto S = [&](const char *n) { snap((dir + "/" + n + ".bmp").c_str()); };
+  ui::begin(); ui::flushAll();
+  app.enter(); step(200); S("gen_1_fork");
+  turn(1); turn(1); step(100); S("gen_2_fork_chosen");
+  press(); step(100); S("gen_3_on");
+  turn(-1); step(100); S("gen_4_on_other_fork");
+  press(); step(100); S("gen_5_volume");
+  for (int i = 0; i < 30; i++) turn(1);
+  step(100); S("gen_6_volume_up");
+  press(); step(100); S("gen_7_stopped");
+  return 0;
+}

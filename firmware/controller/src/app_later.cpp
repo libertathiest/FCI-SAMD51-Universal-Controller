@@ -14,13 +14,6 @@ void page(const char *title, const char *const *lines, uint8_t n) {
 void none() {}
 void noInput(board::Event) {}
 
-void generator() {
-  static const char *const L[] = {
-    "Function generator: sine, square, triangle, sweep.",
-    "12-bit DAC -> OPA2340 buffer -> TPL0401 level -> J2.",
-  };
-  page("Generator", L, 2);
-}
 void rs485() {
   static const char *const L[] = {
     "RS-485 bus tester with timestamps (THVD2450).",
@@ -31,5 +24,4 @@ void rs485() {
 
 }  // namespace
 
-const App appGenerator = { "Generator",     generator, none, none, noInput, nullptr };
 const App appRs485     = { "RS-485 tester", rs485,     none, none, noInput, nullptr };

@@ -162,6 +162,19 @@
   disabled (`invalidateCache()` in `settings_store.cpp`). Without that fix new records were invisible.
 - Clear all settings with the J-Link: `erase 0x7C000 0x7FFFF`. A reflash with `loadbin ... 0x4000` leaves them alone. Existing boards lost their old calibration once, at this change.
 
+## Generator (2026-10-13)
+- `src/app_generator.cpp`: one tuning-fork tone on the audio output J2, sine. The knob push steps through three stages: **Fork** (turn: choose, push: output ON), **On** (turn: change fork live,
+  push: volume), **Volume** (turn: volume in %, push: output OFF and back to Fork). Panel button: back to the products (the output ramps out first). Screen: the frequency large, the fork's
+  name under it in the light font, a caption, nine dots and a volume bar. **Every start begins at 20 % volume** (`START_PCT`, TPL0401 level 25 of 127); the volume is not saved, the last fork is.
+- Forks (`src/gen_titles.h`): the nine Solfeggio frequencies from the user's picture (174, 285, 396, 417, 528, 639, 741, 852, 963 Hz). **The names under the frequency are placeholders**
+  (the traditional syllables UT, RE, MI, FA, SOL, LA for 396..852; 174, 285 and 963 blank); the user is checking Kris's emails. Keep the order stable once units ship (the saved choice is the row number).
+- Engine (`src/gen_engine.*`): 32-bit phase accumulator in a 48 kHz TC2 interrupt writing the DAC (PA02) directly; sine (1024-entry table, interpolated), square, triangle, 0.1..5000 Hz, 50 ms
+  amplitude ramp on start and stop, DAC idles at mid-scale (2048, +/-1900 counts). The screen offers only sine for now. `tone()` (the beeper) uses TC0, so TC2 is free.
+- Settings added through the new store: `genWave`, `genTitle`, `genLevel`, `genFreq` (older records keep the defaults).
+- **Not yet verified on hardware:** DC at J2 while idle and running (the design files do not show whether the path to the amp is AC-coupled), the real waveform and frequency on a scope, the pot direction,
+  loudness at 20 %. The oscilloscope check was starting at the end of this session. Open ideas: sweep, square/triangle on the screen, frequency-response calibration.
+- PC preview: `tools/host/preview_gen.sh` renders the screens with a stand-in engine.
+
 ## When the boards arrive
 1. Check for solder bridges; measure each rail's resistance to ground; power up with a
    current-limited supply.

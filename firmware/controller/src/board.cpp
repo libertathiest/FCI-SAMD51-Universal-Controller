@@ -35,6 +35,7 @@ static void loadSettings() {
   cfg.magic = SETTINGS_MAGIC;
   cfg.product = 0xFF;
   cfg.calValid = false;
+  cfg.genWave = 0; cfg.genTitle = 0; cfg.genLevel = 16; cfg.genFreq = 128.0f;     // generator defaults (quiet start)
   Settings stored = cfg;
   if (settings_store::load(&stored, sizeof stored) && stored.magic == SETTINGS_MAGIC) cfg = stored;
 }

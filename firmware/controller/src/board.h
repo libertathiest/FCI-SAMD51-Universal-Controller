@@ -62,6 +62,9 @@ struct Settings {
   float calVolts[3];               // PB08 volts measured at 4, 12 and 20 mA
   uint32_t vinCalMagic;            // == VIN_CAL_MAGIC when vinScale / vinOffset are valid (new field: old flash reads as invalid)
   float vinScale, vinOffset;       // 24 V input = raw x vinScale + vinOffset (2-point calibration)
+  // ---- added later (older records lack them and keep the defaults set in loadSettings())
+  uint8_t genWave, genTitle, genLevel, genPad;   // generator: waveform, title row, TPL0401 level 0..127
+  float genFreq;                   // generator: frequency, Hz
 };
 constexpr uint32_t VIN_CAL_MAGIC = 0x24CA1B01;
 constexpr float VIN_DEFAULT_SCALE = 0.988f;   // an uncalibrated board: measured on the first board (ADC reference about 1.2 % low), 24 V divider 11:1
