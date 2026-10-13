@@ -257,18 +257,15 @@ void calInput(board::Event e) {
   }
 }
 
-// ================================================================ 5b. 24 V calibration (2 points)
-// Set the supply to two different voltages (e.g. about 20 V and 28 V), measure each with a good meter
-// at J10 pin 1 / pin 2, turn the knob until "Meter" shows the same number (0.01 V per click) and push.
-// The firmware stores scale and offset: 24 V input = raw x scale + offset (board::vin()).
-uint8_t vStep = 0; bool vTouched = false;
-float vMeter = 24.0f, vRaw[2], vAct[2];
+// ================================================================ 5b. 24 V calibration (1 point, scale)
+// Set the supply to a voltage in the working range (about 20 to 28 V), measure it with a voltmeter at J10 pin 1 (24 V)
+// and pin 2 (COM), turn the knob until "Your meter" shows what the VOLTMETER reads (not the board), push once.
+// The firmware stores scale = meter / board: 24 V input = raw x scale (board::vin()).  The error on this board is
+// proportional (the ADC reference), so one point is enough; the stored offset stays 0.
+bool vDone = false, vTouched = false;
+float vMeter = 24.0f;
 void vcalPrompt() {
-  char b[56];
-  if (vStep < 2) {
-    snprintf(b, sizeof b, "Point %u of 2: set the supply, enter the meter, push", vStep + 1);
-    ui::field(F[0], b, ui::WARN);
-  }
+  ui::field(F[0], vDone ? "Saved. Push again to redo" : "Turn to what your VOLTMETER reads, push", vDone ? ui::OK : ui::WARN);
 }
 void vcalStored() {
   char b[64];
@@ -278,52 +275,50 @@ void vcalStored() {
   ui::field(F[4], b, ui::DIM);
 }
 void vcalEnter() {
-  ui::header("24 V calibration", "2-POINT", ui::WARN);
+  ui::header("24 V calibration", "1-POINT", ui::WARN);
   fieldsAt(6, 8, 36, 24, 1, 50);
   F[1].size = 2; F[2].size = 2;
-  vStep = 0; vTouched = false; vMeter = roundf(board::vinRaw() * 100.0f) / 100.0f;
+  vDone = false; vTouched = false; vMeter = roundf(board::vin() * 100.0f) / 100.0f;
   vcalPrompt(); vcalStored();
-  ui::field(F[5], "Hold: clear the calibration (back to ideal)", ui::DIM);
-  ui::status("Supply at J10 pin 1 (24 V) and pin 2 (COM). Panel: back");
+  ui::field(F[5], "Hold the knob: clear (back to ideal)", ui::DIM);
+  ui::status("Supply: J10 pin 1 (24 V), pin 2 (COM)");
 }
 void vcalLoop() {
   if (!every(200)) return;
-  if (!vTouched) vMeter = roundf(board::vinRaw() * 100.0f) / 100.0f;   // follows the board until the knob is turned
+  if (!vTouched) vMeter = roundf(board::vin() * 100.0f) / 100.0f;   // follows the board until the knob is turned
   char b[40];
-  snprintf(b, sizeof b, "Board  %.2f V", board::vinRaw()); ui::field(F[1], b);
+  snprintf(b, sizeof b, "Board  %.2f V", board::vin()); ui::field(F[1], b);   // corrected value, as the monitor shows it
   snprintf(b, sizeof b, "Meter  %.2f V", vMeter);          ui::field(F[2], b, vTouched ? ui::OK : ui::DIM);
 }
 void vcalInput(board::Event e) {
   board::Settings &s = board::settings();
   if (e.type == board::EV_TURN) {
-    vTouched = true;
+    vTouched = true; vDone = false;
     vMeter = constrain(vMeter + 0.01f * e.clicks, 5.0f, 60.0f);
     return;
   }
   if (e.type == board::EV_LONG) {
     s.vinCalMagic = 0; board::saveSettings();
     vcalStored(); ui::status("24 V calibration cleared", ui::WARN); board::beep(600, 150);
-    vStep = 0; vTouched = false; vcalPrompt(); return;
+    vDone = false; vTouched = false; vcalPrompt(); return;
   }
-  if (e.type != board::EV_PRESS || vStep >= 2) return;
-  vRaw[vStep] = board::vinRaw(); vAct[vStep] = vMeter;
-  board::beep(1800, 50);
-  char b[64]; snprintf(b, sizeof b, "Captured: board %.3f V = meter %.2f V", vRaw[vStep], vAct[vStep]);
-  ui::field(F[3], b, ui::OK);
-  vTouched = false;
-  if (++vStep < 2) { vcalPrompt(); return; }
-  float dR = vRaw[1] - vRaw[0], dA = vAct[1] - vAct[0];
-  float scale = dR != 0 ? dA / dR : 0, off = vAct[0] - scale * vRaw[0];
-  bool ok = fabsf(dR) >= 3.0f && fabsf(dA) >= 3.0f && scale > 0.8f && scale < 1.2f;   // far apart, and near the ideal divider
-  if (ok) {
-    s.vinScale = scale; s.vinOffset = off; s.vinCalMagic = board::VIN_CAL_MAGIC; board::saveSettings();
-    ui::field(F[0], "Calibration saved", ui::OK);
-    vcalStored();
+  if (e.type != board::EV_PRESS) return;
+  if (vDone) { vDone = false; vTouched = false; vcalPrompt(); return; }          // saved: a push starts over
+  if (!vTouched) {                // an untouched "Meter" just follows the board, which would record "the board is right"
+    board::beep(300, 150); ui::status("Turn the knob to your voltmeter reading first", ui::WARN);
+    return;
+  }
+  float raw = board::vinRaw(), scale = raw > 1.0f ? vMeter / raw : 0;
+  char b[64];
+  if (scale > 0.9f && scale < 1.1f) {
+    s.vinScale = scale; s.vinOffset = 0; s.vinCalMagic = board::VIN_CAL_MAGIC; board::saveSettings();
+    snprintf(b, sizeof b, "Saved: %.2f V -> %.2f V", raw, vMeter);
+    ui::field(F[3], b, ui::OK);
+    vDone = true; vcalPrompt(); vcalStored();
     board::beep2(1200, 1800, 80, 40);
   } else {
-    ui::field(F[0], "Points too close or odd: NOT saved. Push to retry", ui::BAD);
+    ui::field(F[3], "More than 10 % off: NOT saved", ui::BAD);
     board::beep(300, 300);
-    vStep = 0;
   }
 }
 

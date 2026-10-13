@@ -119,9 +119,10 @@
   every 0.5 s) work on the real unit. **Our guided setup is verified on the real FS10 (2026-10-13, stand-alone):** `*PASSWD 19113`, then
   107 = 6.9, 108 = 69.9, 112 = 50.37 (69 % of span), 113 = 7; every write answered `NNN=>value`, `*EXIT`, read-backs matched. **19113 is
   enough for min and max**; the PC software's second password is not needed. Also done this day: bridge sends past DTR, RTT tee, live 24 V number
-  (0.5 s, 0.1 V steps), FS10 function menu wraps around. **24 V calibration page built, NOT flashed yet** (Service > "24 V calibration", after the 4-20 mA one): two points, set the supply (e.g. ~20 V and ~28 V), turn the knob
-  until "Meter" shows the meter reading (0.01 V per click), push; stores scale + offset in flash (`vinScale/vinOffset`, `vinCalMagic`); hold = clear;
-  `board::vin()` is calibrated, `vinRaw()` is not. Needed because board 24.8 vs meter 24.5. Old next test: run our guided setup stand-alone on the real unit and compare the read-back.
+  (0.5 s, 0.1 V steps), FS10 function menu wraps around. **24 V calibration (Service > "24 V calibration", flashed and verified 2026-10-13):** one point. Turn "Meter" to what a voltmeter reads at J10 pin 1/2, push once;
+  the firmware stores scale = meter / board (offset 0) in flash and `board::vin()` is corrected (`vinRaw()` is not). Hold = clear. The error on this board is
+  proportional (about 1.2 % high, the ADC reference), stored **x 0.9880**; accurate everywhere against the meter afterwards (15, 19, 24 V). An earlier 2-point
+  version was dropped: entering two numbers at one voltage stored a wrong offset. Idea: make 0.988 the default for uncalibrated boards. Old next test: run our guided setup stand-alone on the real unit and compare the read-back.
 
 ## FS10 alarm simulation = item #123 (captured 2026-10-13)
 - The PC software's "alarm simulation" writes `*PASSWD 19113`, `*123=<value>`, `*EXIT` (each sent twice; accepted with 19113): **10000000 = high (loop to ~20 mA),
