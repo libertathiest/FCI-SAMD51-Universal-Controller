@@ -23,4 +23,5 @@ extern const App appGenerator;
 extern const App appRs485;
 extern const App appService;
 
-#define FW_VERSION "0.1.0 " __DATE__
+#define FW_NUMBER  "0.1.0"
+#define FW_VERSION FW_NUMBER " " __DATE__

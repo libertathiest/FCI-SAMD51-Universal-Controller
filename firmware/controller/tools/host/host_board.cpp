@@ -11,5 +11,6 @@ bool usbPresent() { return false; }
 bool supply24() { return true; }
 float vin() { return 24.1f; }
 float loopmA() { return 12.34f; }
+float loopVoltsNow() { return 1.85f; }
 Time now() { Time t = { 10, 42, 7, 11, 10, 2026, true }; return t; }
 }

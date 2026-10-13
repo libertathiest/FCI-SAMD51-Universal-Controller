@@ -95,14 +95,64 @@ int wrap(Font f, int16_t x, int16_t y, int16_t w, int16_t lineH, int maxLines, c
   return lines;
 }
 
+#ifndef FB_HOST
+// The library's begin() sends this list and then DISPLAY ON followed by a 150 ms wait, so the controller's power-up
+// memory (random pixels) was visible until our first frame arrived.  Same list, but the display is switched on
+// only after the first background-coloured frame is in its memory (see begin()).
+static const uint8_t PROGMEM panelInit[] = {
+  0xEF, 3, 0x03, 0x80, 0x02,
+  0xCF, 3, 0x00, 0xC1, 0x30,
+  0xED, 4, 0x64, 0x03, 0x12, 0x81,
+  0xE8, 3, 0x85, 0x00, 0x78,
+  0xCB, 5, 0x39, 0x2C, 0x00, 0x34, 0x02,
+  0xF7, 1, 0x20,
+  0xEA, 2, 0x00, 0x00,
+  ILI9341_PWCTR1  , 1, 0x23,
+  ILI9341_PWCTR2  , 1, 0x10,
+  ILI9341_VMCTR1  , 2, 0x3e, 0x28,
+  ILI9341_VMCTR2  , 1, 0x86,
+  ILI9341_MADCTL  , 1, 0x48,
+  ILI9341_VSCRSADD, 1, 0x00,
+  ILI9341_PIXFMT  , 1, 0x55,
+  ILI9341_FRMCTR1 , 2, 0x00, 0x18,
+  ILI9341_DFUNCTR , 3, 0x08, 0x82, 0x27,
+  0xF2, 1, 0x00,
+  ILI9341_GAMMASET , 1, 0x01,
+  ILI9341_GMCTRP1 , 15, 0x0F, 0x31, 0x2B, 0x0C, 0x0E, 0x08,
+    0x4E, 0xF1, 0x37, 0x07, 0x10, 0x03, 0x0E, 0x09, 0x00,
+  ILI9341_GMCTRN1 , 15, 0x00, 0x0E, 0x14, 0x03, 0x11, 0x07,
+    0x31, 0xC1, 0x48, 0x08, 0x0F, 0x0C, 0x31, 0x36, 0x0F,
+  ILI9341_SLPOUT  , 0x80,                // exit sleep, 150 ms
+  0x00                                   // end (no DISPON here)
+};
+static void panelBegin() {
+  panel.initSPI(24000000);           // hardware reset and SPI
+  const uint8_t *a = panelInit;
+  uint8_t cmd;
+  while ((cmd = pgm_read_byte(a++)) > 0) {
+    uint8_t x = pgm_read_byte(a++), n = x & 0x7F;
+    panel.sendCommand(cmd, a, n);
+    a += n;
+    if (x & 0x80) delay(150);
+  }
+}
+#endif
+
 void begin() {
+#ifdef FB_HOST
   panel.begin(24000000);
+#else
+  panelBegin();                    // display stays off until the first frame is in
+#endif
   panel.setRotation(1);            // landscape
   if (!tft.init()) board::led(true, false, false);   // no RAM for the frame buffer: red LED, blank screen
   tft.dmaBegin();                  // transmit-only DMA; without it the buffer still works, 2.4x slower
   tft.setTextWrap(false);
   clear();
   flushAll();
+#ifndef FB_HOST
+  panel.sendCommand(ILI9341_DISPON); // now the panel shows the background colour, not its power-up noise
+#endif
 }
 
 void flush() { tft.push(FLUSH_BANDS); }

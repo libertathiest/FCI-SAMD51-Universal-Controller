@@ -124,6 +124,7 @@ bool  usbPresent() {                               // VUSB x 0.6 = 3.0 V (about 
 #endif
 }
 float loopVolts()  { return loopV; }
+float loopVoltsNow() { return volts(PIN_LOOP_SENSE); }
 
 // 3-point calibration: piecewise linear through (V4, 4 mA), (V12, 12 mA), (V20, 20 mA).
 // Without a calibration: the nominal 150 ohm sense resistor.
@@ -193,9 +194,9 @@ static Event queue[16];
 static uint8_t qHead = 0, qTail = 0;
 static void push(EventType t, int16_t d = 0, int16_t clicks = 0, int16_t rate = 0) {
   // merge consecutive turns so a fast spin never overflows the queue
-  if (t == EV_TURN && qHead != qTail) {
+  if ((t == EV_TURN || t == EV_FINE) && qHead != qTail) {
     Event &last = queue[(qHead + 15) & 15];
-    if (last.type == EV_TURN && (last.delta > 0) == (d > 0)) { last.delta += d; last.clicks += clicks; last.rate = rate; return; }
+    if (last.type == t && (last.delta > 0) == (d > 0)) { last.delta += d; last.clicks += clicks; last.rate = rate; return; }
   }
   uint8_t n = (qHead + 1) & 15;
   if (n != qTail) { queue[qHead] = { t, d, clicks, rate }; qHead = n; }
@@ -215,13 +216,21 @@ Event nextEvent() {
 // Detents: 4 quarter-steps each. Acceleration from the time between detents.
 #include "knob_accel.h"
 static KnobAccel knobAccel(ENC_QUARTERS_PER_DETENT);      // detents and a smoothed turning speed (tested on a PC)
+#ifndef ENC_QUARTERS_PER_CLICK
+#define ENC_QUARTERS_PER_CLICK 2                           // EC11: 2 quadrature steps per physical click
+#endif
+static KnobAccel fineAccel(ENC_QUARTERS_PER_CLICK);        // one count per physical click, for number editors
 
 static void serviceEncoder() {
 #if ENC_DEBOUNCE_US
   encDebounce();
 #endif
   KnobTurn t;
-  if (knobAccel.update(encoderRaw(), millis(), t)) push(EV_TURN, t.clicks * t.accel, t.clicks, t.rate);
+  int32_t raw = encoderRaw();
+  uint32_t now = millis();
+  if (knobAccel.update(raw, now, t)) push(EV_TURN, t.clicks * t.accel, t.clicks, t.rate);
+  KnobTurn f;
+  if (fineAccel.update(raw, now, f)) push(EV_FINE, f.clicks * f.accel, f.clicks, f.rate);   // numbers: every click counts
 }
 
 struct Button { uint8_t pin; bool down; uint32_t since; bool consumed; };

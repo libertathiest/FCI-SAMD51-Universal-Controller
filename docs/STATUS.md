@@ -134,6 +134,19 @@
   The existing 3-point 4-20 mA page stays for anyone who wants to calibrate.
 - Not flashed yet (built): 24 V calibration page; panel button in USB bridge mode shows the knob's notice instead of leaving the app.
 
+## Later on 2026-10-13
+- **Display start-up:** `ui::begin()` sends the ILI9341 init list itself (copy of the library's, `panelInit` in `ui.cpp`) and switches the display ON only after the first
+  background-coloured frame is in its memory; the library's own begin() showed the controller's power-up noise for 150 ms+. PC preview keeps the library path (`FB_HOST`).
+- **Splash** (`main.cpp`): flow traces, title band, "Firmware 0.1.0" (`FW_NUMBER` in `app.h`) and build date; six tumbling insertion flow meters drawn from polygons
+  for about 2.4 s with the two chirps played from inside the loop.
+- **Knob:** menus move one row per two physical clicks (decoder counts 4 quarter-steps per detent; this EC11 gives 2 per click). Number editors listen to a second event,
+  `EV_FINE`, one per physical click (`ENC_QUARTERS_PER_CLICK` 2), with the speed boost kept: FS10 guided and Advanced numeric rows, ST51 number spinner, 24 V "Meter".
+  Word rows (simulation, F/C, ...) stay on `EV_TURN`. The PC preview harness sends both events.
+- **RTT log** also carries `LP>` loop-sense samples every 20 ms (volts, divide by 0.150 for mA, uncalibrated) while the FS10 app is open.
+- **Step response (simulation #123 as the step source):** the 4-20 mA output goes from 4.07 to 20.26 mA and back within 40-60 ms of the write being sent (the command itself takes ~15 ms at 9600),
+  with the filter (#119) at 18: the multiplier acts after the filter, so this measures the output stage only. The filter's effect on a real flow change is not measured
+  (needs a real flow step with the monitor open: loop at 20 ms against `*meas` every 0.5 s). The controller does not poll flow while the Advanced menu is open.
+
 ## When the boards arrive
 1. Check for solder bridges; measure each rail's resistance to ground; power up with a
    current-limited supply.

@@ -8,6 +8,7 @@
 
 #include <Arduino.h>
 #include "app.h"
+#include <math.h>
 #include "board.h"
 #include "ui.h"
 
@@ -44,10 +45,80 @@ static void stop() {
 
 static void splash() {
   ui::clear();
+  // two flow traces across the top, the way a transmitter draws them
+  for (int x = 0; x < ui::W - 1; x++) {
+    int y1 = 30 + (int)(13.0f * sinf(x * 0.055f)), y2 = 30 + (int)(13.0f * sinf(x * 0.055f + 1.6f));
+    ui::tft.drawPixel(x, y2, ui::DIM);
+    ui::tft.drawPixel(x, y1, ui::OK);
+    ui::tft.drawPixel(x, y1 + 1, ui::OK);
+  }
   ui::tft.fillRect(0, 62, ui::W, 84, ui::ACCENT);
   ui::put(ui::FNT_BIG, 0, 70, ui::W, 38, "FCI Universal", ui::FG, ui::AL_CENTER);
   ui::put(ui::FNT_BOLD, 0, 108, ui::W, 30, "Controller  SAMD51", ui::FG, ui::AL_CENTER);
+  ui::put(ui::FNT_BIG, 0, 150, ui::W, 34, "Firmware " FW_NUMBER, ui::FG, ui::AL_CENTER);
+  ui::put(ui::FNT_TEXT, 0, 184, ui::W, 20, "built " __DATE__, ui::DIM, ui::AL_CENTER);
   ui::status("Knob + panel button held 1 s: choose product");
+}
+
+// ---- tumbling flow meters: an insertion meter (housing with a window on a long probe) thrown across the splash.
+// Drawn from rotated polygons, no image data.
+struct Fly { float x0, y0, vx, vy, a0, w, size; uint16_t colour; float t0; };
+static const Fly FLY[] = {
+  {  -30, 205,  175, -335,  0.0,  7.0, 40, 0x04FF, 0.00f },
+  {  350, 212, -150, -300,  1.0, -6.0, 34, 0xFD20, 0.20f },
+  {  -20, 222,  120, -365,  2.0,  5.0, 46, 0x07FF, 0.45f },
+  {  340, 195, -115, -285,  3.0, -8.0, 30, 0xFFE0, 0.70f },
+  {  -30, 232,  150, -345,  4.0,  6.5, 38, 0xF81F, 0.95f },
+  {  330, 218, -135, -315,  5.0, -5.5, 36, 0x07E0, 1.20f },
+};
+constexpr float GRAV = 520.0f;                       // px / s^2
+
+static void meterRect(float cx, float cy, float s, float ca, float sa,
+                      float x0, float y0, float x1, float y1, uint16_t colour) {
+  float lx[4] = { x0, x1, x1, x0 }, ly[4] = { y0, y0, y1, y1 }, px[4], py[4];
+  for (int i = 0; i < 4; i++) {                      // local -> rotated -> screen
+    px[i] = cx + (lx[i] * ca - ly[i] * sa) * s;
+    py[i] = cy + (lx[i] * sa + ly[i] * ca) * s;
+  }
+  ui::tft.fillTriangle(px[0], py[0], px[1], py[1], px[2], py[2], colour);
+  ui::tft.fillTriangle(px[0], py[0], px[2], py[2], px[3], py[3], colour);
+}
+
+static void drawMeter(float cx, float cy, float s, float ang, uint16_t colour) {
+  float ca = cosf(ang), sa = sinf(ang);
+  meterRect(cx, cy, s, ca, sa, -0.09f, -0.25f,  0.09f, 1.00f, 0xC618);   // probe
+  meterRect(cx, cy, s, ca, sa, -0.22f, -0.32f,  0.22f, -0.20f, 0x7BEF);  // flange
+  meterRect(cx, cy, s, ca, sa, -0.36f, -0.97f,  0.36f, -0.32f, colour);  // housing
+  meterRect(cx, cy, s, ca, sa, -0.22f, -0.84f,  0.22f, -0.52f, 0x0000);  // window frame
+  meterRect(cx, cy, s, ca, sa, -0.18f, -0.80f,  0.18f, -0.56f, 0x07E0);  // green display
+  meterRect(cx, cy, s, ca, sa, -0.07f, -1.08f,  0.07f, -0.97f, 0x7BEF);  // cable gland
+}
+
+static void splashFrame(float t) {
+  splash();
+  for (const Fly &f : FLY) {
+    float u = t - f.t0;
+    if (u < 0) continue;
+    float x = f.x0 + f.vx * u, y = f.y0 + f.vy * u + 0.5f * GRAV * u * u;
+    if (x < -70 || x > ui::W + 70 || y > ui::H + 70) continue;
+    drawMeter(x, y, f.size, f.a0 + f.w * u, f.colour);
+  }
+}
+
+// About 2.4 s: the two start-up chirps play from inside the loop so the animation never stalls.
+static void splashAnimate() {
+  uint32_t t0 = millis();
+  bool c1 = false, c2 = false;
+  for (;;) {
+    uint32_t ms = millis() - t0;
+    if (ms >= 2400) break;
+    if (!c1) { board::beep(480, 160); c1 = true; }
+    if (!c2 && ms >= 240) { board::beep(480, 160); c2 = true; }
+    splashFrame(ms / 1000.0f);
+    ui::flushAll();
+  }
+  splash();                                   // end on the clean title screen
+  ui::flushAll();
 }
 
 namespace fs10sim { void begin(); void service(); }
@@ -63,10 +134,7 @@ void setup() {
   fs10sim::begin();
 #endif
   for (uint8_t i = 0; i < N_PRODUCTS; i++) names[i] = PRODUCTS[i]->name;
-  splash();
-  ui::flushAll();
-  board::bootChirp();
-  delay(1200);
+  splashAnimate();
 
   uint8_t p = board::settings().product;
   if (p < N_PRODUCTS && p != SERVICE_INDEX) { menu.selected = p; start(p); }

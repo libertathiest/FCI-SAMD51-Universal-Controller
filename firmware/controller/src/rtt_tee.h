@@ -8,7 +8,12 @@
 // output when the buffer is full (no J-Link attached costs nothing).
 #pragma once
 #include <Arduino.h>
+#ifdef FB_HOST                                    // PC preview: no J-Link, the log goes nowhere
+inline void SEGGER_RTT_Init() {}
+inline unsigned SEGGER_RTT_Write(unsigned, const void *, unsigned n) { return n; }
+#else
 #include "rtt/SEGGER_RTT.h"
+#endif
 
 namespace rtt_tee {
 
@@ -55,6 +60,14 @@ inline void byte(uint8_t dir, uint8_t b) {
 }
 
 inline void bytes(uint8_t dir, const char *s) { while (*s) byte(dir, (uint8_t)*s++); }
+
+// Loop sense voltage sample for step-response timing: "<ms> LP> <volts>".  Divide by 0.150 for mA (uncalibrated).
+inline void loopSample(float volts) {
+  begin();
+  char out[32];
+  int k = snprintf(out, sizeof out, "%10lu LP> %.4f\n", (unsigned long)millis(), volts);
+  SEGGER_RTT_Write(0, out, k);
+}
 
 // Call from the main loop: closes lines that have gone quiet.
 inline void service() {

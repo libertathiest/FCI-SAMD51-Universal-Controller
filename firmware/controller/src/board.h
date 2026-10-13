@@ -31,6 +31,7 @@ bool supply24();           // VIN high enough to run an FS10 (> 18 V)
 bool usbPresent();         // USB cable powered (VUSB divider on USB_PRESENT)
 float loopVolts();         // raw voltage on PB08 (loop current x 150 ohm, buffered)
 float loopmA();            // calibrated 4-20 mA loop current (filtered)
+float loopVoltsNow();      // fresh, unfiltered sense voltage (for the RTT response log)
 
 // ---------------------------------------------------------------- input events
 enum EventType : uint8_t {
@@ -40,6 +41,7 @@ enum EventType : uint8_t {
   EV_LONG,       // knob held 0.7 s
   EV_PANEL,      // panel button pushed and released
   EV_SELECT,     // knob AND panel button held together 1 s: back to product select
+  EV_FINE,       // one per physical click (half a detent): for number editors only; clicks/delta/rate as EV_TURN
 };
 // EV_TURN: clicks = exact signed detents (menus move one row per click); rate = smoothed detents per second;
 // delta = clicks x a boost (1, 2, 4, 8) from the speed, for editors that want a gentle acceleration.

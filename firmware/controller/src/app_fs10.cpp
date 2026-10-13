@@ -240,7 +240,11 @@ void serviceBridge() {
   // Send straight to the CDC endpoint.  Serial.write() drops everything unless the host has set
   // DTR, and the FS10 PC software never does (reads showed lineState 0 while it was connecting).
   if (bridgePending) {
+#ifdef FB_HOST
+    uint32_t w = Serial.write(bridgeBuf, min((uint16_t)64, bridgePending));   // PC preview: no USB hardware
+#else
     uint32_t w = USBDevice.send(CDC_ENDPOINT_IN, bridgeBuf, min((uint16_t)64, bridgePending));
+#endif
     if (w != (uint32_t)-1 && w > 0) {
       bridgePending -= w;
       memmove(bridgeBuf, bridgeBuf + w, bridgePending);
@@ -670,7 +674,7 @@ void guidedInput(board::Event e) {
       if (e.type == board::EV_PANEL) openMenu();
       break;
     case G_MIN: case G_MAX: case G_RELAY: case G_SEP:
-      if (e.type == board::EV_TURN) stepTurn(e.delta, e.clicks, e.rate);
+      if (e.type == board::EV_FINE) stepTurn(e.delta, e.clicks, e.rate);
       else if (e.type == board::EV_PRESS) {
         board::beep(1500, 30);
         if (mode == G_MAX && gMax <= gMin) { board::beep(300, 200); ui::status("Max must be above min", ui::BAD); return; }
@@ -725,7 +729,7 @@ void programmerInput(board::Event e) {
         int cnt = optCount(p.opts), i = constrain((int)lroundf(editValue), 0, cnt - 1);
         editValue = (float)(((i + (e.clicks > 0 ? 1 : -1)) % cnt + cnt) % cnt);
         drawEditValue();
-      } else if (e.type == board::EV_TURN) {
+      } else if (e.type == board::EV_FINE && p.item != ITEM_SIM && !p.opts) {   // word rows (simulation, F/C ...) use EV_TURN above
         editValue = constrain(editValue + e.delta * p.step, p.lo, p.hi);
         if (p.dec) editValue = roundf(editValue / p.step) * p.step;
         drawEditValue();
@@ -890,6 +894,8 @@ void leave() {
 
 void run() {
   rtt_tee::service();
+  static uint32_t lastLp = 0;                       // 4-20 mA loop sample every 20 ms into the RTT log (response timing)
+  if (millis() - lastLp >= 20) { lastLp = millis(); rtt_tee::loopSample(board::loopVoltsNow()); }
   serviceConditions();
   if (mode != MONITOR) {
     // the programmer needs 24 V, the cable, and no PC on USB

@@ -292,7 +292,7 @@ void vcalLoop() {
 }
 void vcalInput(board::Event e) {
   board::Settings &s = board::settings();
-  if (e.type == board::EV_TURN) {
+  if (e.type == board::EV_FINE) {
     vTouched = true; vDone = false;
     vMeter = constrain(vMeter + 0.01f * e.clicks, 5.0f, 60.0f);
     return;

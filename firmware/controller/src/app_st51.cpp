@@ -534,8 +534,8 @@ void dialogInput(board::Event e) {
       break;
     case DV_EDIT:
       if (spinMode) {
-        if (e.type == board::EV_TURN) {
-          // exact clicks, fixed 0.1 per detent (no speed-up: values like pipe size stay under 60)
+        if (e.type == board::EV_FINE) {
+          // exact clicks, fixed 0.1 per physical click (no speed-up: values like pipe size stay under 60)
           float v = spinV + e.clicks * 0.1f;
           v = roundf(v * 10.0f) / 10.0f;                                                   // always on the 0.1 grid
           if (v > SPIN_MAX) v = SPIN_MAX;

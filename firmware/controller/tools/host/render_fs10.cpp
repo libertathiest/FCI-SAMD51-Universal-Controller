@@ -46,7 +46,7 @@ HardwareSerial &Serial = usb;
 
 static const App &app = appFs10;
 static void step(uint32_t ms) { for (uint32_t i = 0; i < ms; i++) { g_ms++; fs10.tick(); app.loop(); if (i % 5 == 0) ui::flush(); } }
-static void turn(int clicks, int rate = 3) { board::Event e = { board::EV_TURN, (int16_t)clicks, (int16_t)clicks, (int16_t)rate }; app.input(e); step(30); }
+static void turn(int clicks, int rate = 3) { board::Event f = { board::EV_FINE, (int16_t)clicks, (int16_t)clicks, (int16_t)rate }; app.input(f); board::Event e = { board::EV_TURN, (int16_t)clicks, (int16_t)clicks, (int16_t)rate }; app.input(e); step(30); }
 static void press() { board::Event e = { board::EV_PRESS, 0, 0, 0 }; app.input(e); step(30); }
 static void panel() { board::Event e = { board::EV_PANEL, 0, 0, 0 }; app.input(e); step(30); }
 static void select(int idx) { turn(-10); if (idx) turn(idx); }

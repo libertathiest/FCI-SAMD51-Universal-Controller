@@ -33,9 +33,10 @@ static void frame(int hold = 1) { if (frameDir.empty()) return; for (int i = 0; 
 static void turn(int clicks, int rate = 3) {
   if (!frameDir.empty() && clicks != 0) {            // one click at a time so the spin can be seen
     int n = clicks < 0 ? -clicks : clicks, every = n > 12 ? n / 12 : 1;
-    for (int i = 0; i < n; i++) { board::Event e = { board::EV_TURN, (int16_t)(clicks < 0 ? -1 : 1), (int16_t)(clicks < 0 ? -1 : 1), (int16_t)rate }; app.input(e); step(30); if (i % every == 0 || i == n - 1) frame(); }
+    for (int i = 0; i < n; i++) { board::Event f = { board::EV_FINE, (int16_t)(clicks < 0 ? -1 : 1), (int16_t)(clicks < 0 ? -1 : 1), (int16_t)rate }; app.input(f); board::Event e = { board::EV_TURN, (int16_t)(clicks < 0 ? -1 : 1), (int16_t)(clicks < 0 ? -1 : 1), (int16_t)rate }; app.input(e); step(30); if (i % every == 0 || i == n - 1) frame(); }
     return;
   }
+  board::Event f = { board::EV_FINE, (int16_t)(clicks * 1), (int16_t)clicks, (int16_t)rate }; app.input(f);
   board::Event e = { board::EV_TURN, (int16_t)(clicks * 1), (int16_t)clicks, (int16_t)rate }; app.input(e); step(30);
 }
 static void press() { board::Event e = { board::EV_PRESS, 0, 0, 0 }; app.input(e); step(30); }
