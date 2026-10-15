@@ -72,11 +72,11 @@
 
 ## Bring-up log (first real board, 2026-10-12)
 - J-Link on J3 connects (Cortex-M4 found, VTref 3.27 V). Bootloader burned and verified; FCIBOOT enumerates once the
-  board's USB goes to the Mac. RGB LED not fitted yet.
+  board's USB goes to the Mac. RGB LED not fitted; the firmware now drives a WS2812B on LED1's red pad (see docs/status-led-rework.md, untested).
 - `firmware/bringup` flashed (J-Link `loadbin ... 0x4000`) and running. Passing: I2C (0x2E, 0x68), DS3231 RTC (clock
   was stopped, no coin cell?), 16 MHz crystal, RS-485 self-echo, buzzer (heard), TFT (second display works; the first
   showed ID 0x0 and nothing). Readings with nothing connected: VIN 0.08 V, VUSB 5.21 V, loop 0.05 mA.
-- Not yet run: audio out (o), RS-232 loop (2), knob/buttons/relays (k), LEDs (no LED fitted).
+- Not yet run: audio out (o), RS-232 loop (2), knob/buttons/relays (k), LEDs (WS2812B code written, module not wired yet).
 - **This Mac has no Rosetta**: PlatformIO's x86 gcc/size and bossac do not run (`Bad CPU type`); the old build in
   `.pio` was uploaded as is. To rebuild: install Rosetta or a native arm-none-eabi toolchain. Flash with
   `JLinkExe` (native) meanwhile. SEGGER tools (RTT viewer/logger, Ozone, SystemView, J-Scope) are in /usr/local/bin.
