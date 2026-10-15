@@ -1,4 +1,19 @@
-# Project status (updated 2026-10-10)
+# Project status (updated 2026-10-15)
+
+## 2026-10-14/15 session
+- **No GitHub push.** Everything is committed locally only (latest `6eb1d36`); the notes live here. Pushes wait until the product is in hand.
+- **ST51 menu: parked until after the FS10 demo.** J5 (4-pin "to RJ12"): 1 GND, 2 VUSB (leave empty), 3 R1IN, 4 T1OUT. Board TX confirmed good on a scope.
+  Meter TX idles at about -9 V (yellow on the user's cut, reversed 6-wire curly cord; wire by voltage, not colour). The ST51 menu has never run against a real meter.
+  Next: open the ST51 product, run `tools/fs10_log.sh`, look for `UC>` (sent) and `ST>` (answer); swap J5.3/J5.4 if only `UC>` shows.
+- **Display turned 180 degrees** (`ui.cpp` `setRotation(3)`): the case uses the display flipped. Verified on the board.
+- **Status LED = one WS2812B** on LED1's red pad (PB10), module run from 3.3 V (VCC J4.2, GND J4.1, DIN LED1 pad 1). Code is in `board.cpp`; the case already has the LED window and a label over it will diffuse the light.
+  Wiring and fallbacks: `docs/status-led-rework.md`. Not yet tried with the module. Remove any plain LED from the red pad before flashing this build.
+- **Native compiler:** Rosetta installed, and PlatformIO now builds with a native arm64 GCC 12.2 (copy in `~/.platformio/native-toolchains/`, selected by the gitignored `firmware/controller/platformio_local.ini`; `platformio.ini` loads it if present). Clean build about 3 s.
+  The firmware on the first board was built before this; the new GCC 12.2 build is flashed only on the second board.
+- **Second board (new, 2026-10-15):** J-Link connected once powered (VTref 3.31 V, Cortex-M4, DID 0x60060507, flash blank); bootloader burned, app flashed at 0x4000, code runs. No display fitted, so it shows nothing.
+  Plain LED between the red pad and 5 V lights when PB10 is pulled low over SWD, so the pin and pad are right.
+- **Case:** printed board pillars, ears rounded separately, STEP export re-checks (`d3f4e07`); resin print sheet in `docs/`. Two duplicate STEP export folders `mechanical/enclosure/SAMD51-univesalcontroler` and `... 2` are committed (about 15 MB each for the front shell).
+  Note: no 180-degree display flip was found in `build_handheld.py`; check whether the sheet or script already turns the display.
 
 ## Boards
 - 5 assembled rev A boards ordered from JLC, arriving about **2026-10-20**.
@@ -77,9 +92,8 @@
   was stopped, no coin cell?), 16 MHz crystal, RS-485 self-echo, buzzer (heard), TFT (second display works; the first
   showed ID 0x0 and nothing). Readings with nothing connected: VIN 0.08 V, VUSB 5.21 V, loop 0.05 mA.
 - Not yet run: audio out (o), RS-232 loop (2), knob/buttons/relays (k), LEDs (WS2812B code written, module not wired yet).
-- **This Mac has no Rosetta**: PlatformIO's x86 gcc/size and bossac do not run (`Bad CPU type`); the old build in
-  `.pio` was uploaded as is. To rebuild: install Rosetta or a native arm-none-eabi toolchain. Flash with
-  `JLinkExe` (native) meanwhile. SEGGER tools (RTT viewer/logger, Ozone, SystemView, J-Scope) are in /usr/local/bin.
+- (Fixed 2026-10-15: Rosetta installed and a native arm64 compiler is used; see the 2026-10-14/15 section.) Flash with
+  `JLinkExe` (native). SEGGER tools (RTT viewer/logger, Ozone, SystemView, J-Scope) are in /usr/local/bin.
 - Pin map checked against the netlist: `docs/pinout/mcu-pin-map.md`.
 
 ## Handoff (2026-10-12 evening)
