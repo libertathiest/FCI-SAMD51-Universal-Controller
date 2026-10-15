@@ -25430,6 +25430,7 @@
 		)
 		(property "Value" "COM"
 			(at 267.97 170.18 0)
+			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -30912,7 +30913,7 @@
 			(do_not_autoplace yes)
 			(effects
 				(font
-					(size 1.27 1.27)
+					(size 0.762 0.762)
 				)
 			)
 		)
@@ -38717,7 +38718,7 @@
 		(dnp no)
 		(uuid "81c4b7c4-48c6-4d84-9d9b-e17efad0bb97")
 		(property "Reference" "C20"
-			(at 287.02 173.99 90)
+			(at 284.48 170.18 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -38727,7 +38728,7 @@
 			)
 		)
 		(property "Value" "100nF"
-			(at 281.305 170.18 90)
+			(at 282.575 173.99 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -44148,7 +44149,8 @@
 			)
 		)
 		(property "Value" "COM"
-			(at 285.75 173.99 0)
+			(at 288.29 176.53 0)
+			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects

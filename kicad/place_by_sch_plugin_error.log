@@ -1,0 +1,16 @@
+Traceback (most recent call last):
+  File "/Users/jesse/Documents/KiCad/10.0/3rdparty//plugins/com_github_sagarHackeD_PlaceBySchKiCad/__init__.py", line 10, in <module>
+    from .place_by_sch import PlaceBySch
+  File "/Users/jesse/Documents/KiCad/10.0/3rdparty//plugins/com_github_sagarHackeD_PlaceBySchKiCad/place_by_sch.py", line 8, in <module>
+    from .place_by_sch_plugin import PlaceBySchPlugin
+  File "/Users/jesse/Documents/KiCad/10.0/3rdparty//plugins/com_github_sagarHackeD_PlaceBySchKiCad/place_by_sch_plugin.py", line 11, in <module>
+    from .get_symbol_data import get_symbols_positions
+  File "<frozen importlib._bootstrap>", line 1007, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 986, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 680, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 846, in exec_module
+  File "<frozen importlib._bootstrap_external>", line 982, in get_code
+  File "<frozen importlib._bootstrap_external>", line 1040, in get_data
+TimeoutError: [Errno 60] Operation timed out
+
+
