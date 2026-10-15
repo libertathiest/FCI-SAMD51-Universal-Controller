@@ -196,3 +196,9 @@ blind pilots keep at least 1.2 mm of wall (found 0.16 mm before: pilot depth now
 `R_FRONT` 12 (the rim ring becomes the seat for the speaker; measure the rim's inside diameter), `HEAD_FILLET` 3
 (thicker lip behind the heat sink). Screw room is now 16.9 (nose), 9.5 (ears), 24.6-26.6 (grip columns), so the screws are
 M3 x 16 (nose), x 8 (ears) and x 20 (grip columns).
+
+## Documents and script (2026-10-11)
+`docs/BOM.md` (parts, sources, tools) and `docs/build-instructions.md` (print, shaft, heat sink, wiring, assembly, test) are
+the build package; `docs/shaft-build.md` has the shaft details. `mechanical/build_probe.py` header and report now describe
+the final design and end with a BUILD LIST (print parts, bushings, tube, plug, heat sink, screws, jack/wire) taken from the
+current sheet, so the numbers in the BOM can be re-checked after any parameter change.

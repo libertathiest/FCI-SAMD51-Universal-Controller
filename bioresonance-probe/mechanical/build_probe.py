@@ -1,11 +1,19 @@
 # Bioresonance probe - body (clamshell, bent grip)
 #
-# A 30 mm vibration speaker (spiral-spring suspension, M5 centre stud) drives an
-# 8 mm shaft (turned, rear end tapped M5) that screws straight onto the stud.  The shaft
-# rides in two nylon bushings that take the side force; the speaker only pushes along
-# the axis.  The body is two mirror
-# halves (split on the X = 0 plane) held by M3 self-tappers.  A bent, oval grip hangs
-# under the head, with the 3.5 mm jack (Switchcraft 35PRM3) in the butt.
+# A 30 mm vibration speaker (spiral-spring suspension, M5 centre stud, 3 mm travel) drives
+# a light shaft: an 8 x 6 mm carbon tube with a small aluminum plug (tapped M5) glued into
+# its rear end, which screws onto the stud.  A printed 8 mm tip add-on at the front holds a
+# tuning fork.  The shaft rides in two 8 x 12 x 8 mm bronze bushings that take the side
+# force, so the speaker only pushes along the axis.  Behind the speaker a thermal pad and
+# a plain 30 x 10 mm aluminum disc soak up heat (HEATSINK_ON 0 removes them).
+# The body is two mirror halves (split on the X = 0 plane) held by M3 self-tappers, with a
+# bent oval pistol grip, a wire hole, and the 3.5 mm jack (Switchcraft 35PRM3) in the butt.
+#
+# Parts you print: Probe_Half_L, Probe_Half_R, Tip_Overlay_8mm.  Everything else in the
+# document is a reference part for fit checks.  At the end the script prints checks
+# (single solids, interference, wire path, wall behind the blind screw holes) and a build
+# list.  Bill of materials and build steps: ../docs/BOM.md and ../docs/build-instructions.md.
+# In the FreeCAD window the objects get new colours each run (COLOR_MODE).
 #
 # Adjusting: open BioResonance-Probe.FCStd, edit the "Parameters" spreadsheet
 # (column B), then run this macro again.  To restore a default, clear its cell.
@@ -623,5 +631,28 @@ for y_, z_, xo_, end_, chk_ in SCREWS:
         pt = V(end_, y_ + 1.35 * math.cos(math.radians(ang)), z_ + 1.35 * math.sin(math.radians(ang)))
         worst = min(worst, skin.distToShape(Part.Vertex(pt))[0])
 print(f"Pilot holes: closest approach to the outside {worst:.2f} mm {'(ok)' if worst >= MIN_WALL - 0.01 else '(THIN: lengthen the wall or shorten the pilot)'}")
+# ---------------------------------------------------------------- build list (from the current sheet)
+def std_screw(room):
+    return max([L_ for L_ in (6, 8, 10, 12, 16, 20, 25, 30, 35, 40) if L_ <= room - 0.2], default=0)
+
+
+kinds = ["nose"] * 2 + (["ear"] * 2 if EAR_ON else []) + ["grip column"] * 4
+print("BUILD LIST")
+print(f"  print:    Probe_Half_L, Probe_Half_R, Tip_Overlay_8mm ({SHAFT_D:.0f} mm tip, {TIP_LEN:.0f} mm past the tube)" if TIP_ON
+      else "  print:    Probe_Half_L, Probe_Half_R")
+print(f"  bushings: 2 x {BUSH_ID:.0f} x {BUSH_OD:.0f} x {BUSH_L:.0f} mm flanged ({FLANGE_D:.0f} x {FLANGE_T:.0f} mm flange)")
+if SHAFT_BORE_D > 0:
+    print(f"  tube:     {SHAFT_D:.0f} x {SHAFT_BORE_D:.0f} x {SHAFT_OUT - Z_SHAFT_B - PLUG_PROUD:.1f} mm carbon fibre")
+    print(f"  plug:     {SHAFT_BORE_D - 0.05:.2f} mm rod, {PLUG_PROUD + PLUG_IN:.1f} mm long ({PLUG_PROUD:.1f} proud), drill 4.2, tap M5 x {SHAFT_TAP_DEPTH:.1f}")
+if HEATSINK_ON:
+    print(f"  heat sink: {CAP_D:.0f} x {CAP_T:.0f} mm aluminum disc + {SPK_BACK_PAD:.1f} mm thermal pad ({'finned boss' if CAP_BOSS else 'plain'})")
+rooms = {}
+for kind, (_y, _z, xo, end, _c) in zip(kinds, SCREWS):                # one length per kind: the shortest room
+    rooms.setdefault(kind, []).append(end + xo - 3.0)
+counts = {}
+for kind, rl in rooms.items():
+    counts[(kind, std_screw(min(rl)))] = len(rl)
+print("  screws:   " + ", ".join(f"{n} x M3 x {L_} ({kind})" for (kind, L_), n in counts.items()))
+print(f"  jack:     Switchcraft 35PRM3; wire 2 x {abs(centre(GRIP_L).y - (-R_POCKET_R)) + 40:.0f} mm")
 print(f"saved {doc.FileName}")
 print("done")
