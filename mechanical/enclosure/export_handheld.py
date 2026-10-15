@@ -35,6 +35,11 @@ if openings is None or len(openings.Group) < 3:
     App.Console.PrintError("WARNING: connector openings missing - run build_handheld.py first\n")
 
 written = []
+# Write pcurves and a tight precision: with the defaults the STEP file re-reads with hundreds of faces
+# failing a geometry check (invalid curve on surface), though the model itself is fine.
+Part.setStaticValue("write.surfacecurve.mode", "1")
+Part.setStaticValue("write.precision.mode", "1")
+Part.setStaticValue("write.precision.val", "1e-6")
 step = os.path.join(out, "FCI-Handheld.step")
 Import.export(parts, step)
 written.append(step)
@@ -110,6 +115,20 @@ if front is not None and disp is not None:
     write_step(coupon, os.path.join(out, "FCI-Handheld-Display_coupon.step"))
     App.Console.PrintMessage(f"FCI export: display coupon {coupon.BoundBox.XLength:.0f} x "
                              f"{coupon.BoundBox.YLength:.0f} x {coupon.BoundBox.ZLength:.0f} mm\n")
+
+# read the printed parts back and run the geometry check on them
+for nm in ("Front_Shell", "Back_Shell", "Button_Plunger"):
+    f = os.path.join(out, f"FCI-Handheld-{nm}.step")
+    r = Part.Shape(); r.read(f)
+    bad = 0
+    for fc in r.Faces:
+        try:
+            fc.check(True)
+        except Exception:
+            bad += 1
+    msg = (f"FCI export check: {nm}: {len(r.Solids)} solid(s), closed {all(x.isClosed() for x in r.Shells)}, "
+           f"{bad} face(s) failing the geometry check\n")
+    (App.Console.PrintMessage if bad == 0 and len(r.Solids) == 1 else App.Console.PrintWarning)(msg)
 
 for f in written:
     App.Console.PrintMessage(f"FCI export: {os.path.basename(f)}  ({os.path.getsize(f) / 1e6:.1f} MB)\n")

@@ -67,12 +67,12 @@ CONN_REACH = 52.65                    # USB/DC/rocker fronts, 2.65 past the boar
 BOARD_END_GAP = 0.2                   # board's connector edge to the inside of the bottom wall:
                                       # the connectors then pass through the wall, flush outside
 
-STANDOFF_H = 6.0                      # plastic standoff length: PCB bottom 6 mm above the floor
-STANDOFF_HOLE_D = 0.0                 # 0 = stick-on HC-6 supports, floor stays solid
-# stick-on PCB supports (HC-6 style): square locating pocket under each base
-SO_BASE_W = 12.7                      # support base (square), 1/2" typical - measure yours
-SO_POCKET_DEPTH = 0.6                 # pocket depth (0 = no pockets)
-SO_POCKET_FIT = 0.3                   # clearance per side
+STANDOFF_H = 6.0                      # printed pillar height: PCB bottom 6 mm above the back floor
+# No stick-on holders yet, so the board sits on four printed pillars on the back floor (under the
+# board; the knob, LED and display side face the user).  M3 self-tappers go down through the
+# board holes into the pillars.  The pillars are independent of the case screws (head bosses, ears).
+PCB_PILLAR_D = 7.0                    # pillar diameter on the back floor
+PCB_SCREW_L = 6.0                     # M3 screw length under the head (sets the pilot depth)
 FACE_INNER_Z = 22.0                   # PCB bottom to front-face underside
 SPLIT_Z = 8.0                         # front / back half parting line
 
@@ -221,11 +221,9 @@ PARAMS = [
     ("STAMP_EMBOSS", "build stamp raised height (negative = engraved)"),
     ("CORNER_R", "outside corner radius"), ("EDGE_GAP", "board edge to wall (sides)"),
     ("BOARD_END_GAP", "board connector edge to bottom wall (connectors go through the wall)"),
-    ("STANDOFF_H", "PCB bottom above the floor: floor to the shoulder the board rests on"),
-    ("STANDOFF_HOLE_D", "floor hole for the standoffs (0 = stick-on, no hole)"),
-    ("SO_BASE_W", "stick-on support base size (square)"),
-    ("SO_POCKET_DEPTH", "locating pocket depth under each support base (0 = none)"),
-    ("SO_POCKET_FIT", "locating pocket clearance per side"),
+    ("STANDOFF_H", "printed pillar height: PCB bottom above the back floor"),
+    ("PCB_PILLAR_D", "printed board pillar diameter (back floor, under the board)"),
+    ("PCB_SCREW_L", "board M3 screw length under the head, from the top (sets the pilot depth)"),
     ("FACE_INNER_Z", "PCB bottom to underside of the front face"),
     ("SPLIT_Z", "front/back parting line above PCB bottom"),
     ("DISP_W", "display module width"), ("DISP_H", "display module height"),
@@ -325,16 +323,18 @@ for r in range(2, 400):
             sheet.clear(f"{col}{r}")
     else:
         rows[name] = r
-OBSOLETE = ("AUX_NUT_AF", "AUX_BODY_W", "AUX_BODY_H", "AUX_DEPTH_IN",
+OBSOLETE = ("PCB_SKIP_HOLE",
+            "STANDOFF_HOLE_D", "SO_BASE_W", "SO_POCKET_DEPTH", "SO_POCKET_FIT",
+            "AUX_NUT_AF", "AUX_BODY_W", "AUX_BODY_H", "AUX_DEPTH_IN",
             "KEY_X", "KEY_Z_OFFSET", "KEY_CUT_W", "KEY_CUT_H", "KEY_PANEL_T", "KEY_DEPTH")
 for name in OBSOLETE:                 # rows from an older version of this script
     if name in rows:
         r = rows.pop(name)
         for col in "ABC":
             sheet.clear(f"{col}{r}")
-CHANGED = {"PILOT_D": ((2.5,), 2.7), "BOSS_INSET": ((3.5,), 3.0),   # earlier defaults -> new
+CHANGED = {"PCB_SCREW_L": ((8.0,), 6.0), "PILOT_D": ((2.5,), 2.7), "BOSS_INSET": ((3.5,), 3.0),   # earlier defaults -> new
            # the user's measurements and decisions from 2026-10-06/07, still holding old defaults
-           "DISP_GLASS_T": ((2.7,), 3.37), "DISP_AA_OFFSET_X": ((4.85,), 4.40), "STANDOFF_HOLE_D": ((3.2,), 0.0),
+           "DISP_GLASS_T": ((2.7,), 3.37), "DISP_AA_OFFSET_X": ((4.85,), 4.40),
            "AMP_L": ((46.0,), 47.0), "AMP_W": ((35.0,), 35.5), "AMP_Y": ((70.0,), 72.0),
            "MDC_Z_OFFSET": ((0.0,), -3.0), "OPEN_CLR_DC": ((0.75,), 0.3), "OPEN_CLR_SWITCH": ((0.5,), 0.3)}
 for name, (olds, new) in CHANGED.items():   # only rows still holding an old default
@@ -367,7 +367,7 @@ ear_x = max(BOARD_HW + EDGE_GAP + 3.5, BOARD_HW + 0.5 + EAR_D / 2)
 EAR_BOSSES = [(sx * ear_x, EAR_Y) for sx in (-1, 1)]
 ENCODER = (-BUTTON[0], BUTTON[1])
 ANTIROT_OFFSET = (ANTIROT_DX, ANTIROT_DY)
-Z_IN_BOT = -STANDOFF_H + max(0.0, SO_POCKET_DEPTH)   # supports sit in the pockets
+Z_IN_BOT = -STANDOFF_H
 Z_OUT_BOT = Z_IN_BOT - FLOOR
 Z_IN_TOP = FACE_INNER_Z
 Z_OUT_TOP = Z_IN_TOP + FACE
@@ -551,15 +551,13 @@ def rounded_ear(x, y):
     return c
 
 
-try:
-    outer = rounded_outer(with_ears=True)
-    if not outer.isValid():           # rounding into the ear/wall corner can go bad
-        raise ValueError("invalid geometry at the ear/wall corner")
-except Exception:                     # fall back: round the outline and each ear separately
-    outer = rounded_outer(with_ears=False)
-    for x, y in EAR_BOSSES:
-        outer = outer.fuse(rounded_ear(x, y))
-    outer = outer.removeSplitter()
+# The outline is rounded first and each ear is rounded on its own, then fused.  Rounding the outline
+# and the ears together makes toroid blends at the ear/wall corner whose curves fail a geometry check
+# (BOPAlgo_InvalidCurveOnSurface) even though the solid looks fine.
+outer = rounded_outer(with_ears=False)
+for x, y in EAR_BOSSES:
+    outer = outer.fuse(rounded_ear(x, y))
+outer = outer.removeSplitter()
 shell = outer.cut(prism(inner_face, Z_IN_BOT, Z_IN_TOP))
 for x, y in EAR_BOSSES:                # inner half of each ear is the screw boss
     shell = shell.fuse(cyl(x, y, Z_IN_BOT, Z_IN_TOP, EAR_D))   # floor below is already solid
@@ -591,22 +589,33 @@ for x, y in HEAD_BOSSES + EAR_BOSSES:
     back = back.cut(cyl(x, y, Z_OUT_BOT - 1, Z_OUT_BOT + 3.0, HEAD_D))
     front = front.cut(cyl(x, y, SPLIT_Z - 1, Z_IN_TOP - 1.0, PILOT_D))
 
-# plastic standoff holes in the back floor
-so_half = SO_BASE_W / 2 + SO_POCKET_FIT
-cavity_floor = prism(inner_face.makeOffset2D(-0.2, join=0), Z_IN_BOT - 5, Z_IN_BOT + 5)   # stay off the walls
+# board pillars: printed on the back floor under the four board holes, 6 mm (STANDOFF_H) tall, with
+# a pilot hole for an M3 self-tapper driven down through the board from its top side.  The hole is
+# PILOT_D, the same as the case screws.
+PCB_TOP_Z = max((x for x in board_shape.Solids if abs(x.BoundBox.ZMin) < 0.05),
+                key=lambda x: x.BoundBox.XLength * x.BoundBox.YLength).BoundBox.ZMax   # main board's top
+pilot_depth = min(PCB_SCREW_L - PCB_TOP_Z + 1.0, STANDOFF_H + FLOOR - 0.8)   # 1 mm spare below the tip
+cavity = prism(inner_face, Z_IN_BOT - 1, 0.0)
+pillar_ref = Part.Shape()                              # the pillars as their own reference object
 for i, (x, y) in enumerate(HOLES):
-    if SO_POCKET_DEPTH > 0:           # locating pocket, kept inside the walls
-        pk = box(x - so_half, y - so_half, Z_IN_BOT - SO_POCKET_DEPTH, x + so_half, y + so_half, Z_IN_BOT + 0.01)
-        inside = pk.common(cavity_floor)
-        if pk.Volume - inside.Volume > 0.01:
-            pb_, ib_ = pk.BoundBox, inside.BoundBox
-            over = max(ib_.XMin - pb_.XMin, pb_.XMax - ib_.XMax, ib_.YMin - pb_.YMin, pb_.YMax - ib_.YMax)
-            msg = (f"WARNING: support base at mounting hole H{i + 1} reaches the wall "
-                   f"(by {over:.1f} mm) - check SO_BASE_W\n")
-            print(msg, end=""); App.Console.PrintWarning(msg)
-        back = back.cut(inside)
-    if STANDOFF_HOLE_D > 0:           # 0 = stick-on supports, floor stays solid
-        back = back.cut(cyl(x, y, Z_OUT_BOT - 1, Z_IN_BOT + 1, STANDOFF_HOLE_D))
+    below = board_shape.common(cyl(x, y, Z_IN_BOT, -0.02, PCB_PILLAR_D + 6.0))    # pins under the board
+    d_pl = PCB_PILLAR_D
+    if below.Volume > 0.001:
+        gap = Part.makeLine(V(x, y, Z_IN_BOT), V(x, y, 0)).distToShape(below)[0]
+        d_pl = max(5.4, min(PCB_PILLAR_D, 2 * (gap - 0.1)))
+        if d_pl < PCB_PILLAR_D:
+            App.Console.PrintMessage(f"board pillar at H{i + 1} narrowed to {d_pl:.1f} mm to clear a pin\n")
+    pl = cyl(x, y, Z_IN_BOT - 0.5, 0.0, d_pl)
+    if pl.cut(cavity).Volume > 0.01:
+        msg = f"WARNING: board pillar at H{i + 1} runs into the wall - check PCB_PILLAR_D\n"
+        print(msg, end=""); App.Console.PrintWarning(msg)
+    back = back.fuse(pl.common(cavity))
+    back = back.cut(cyl(x, y, -pilot_depth, 0.5, PILOT_D))
+    one_ref = cyl(x, y, Z_IN_BOT, 0.0, d_pl).cut(cyl(x, y, -pilot_depth, 0.5, PILOT_D))
+    pillar_ref = one_ref if pillar_ref.isNull() else pillar_ref.fuse(one_ref)
+if PCB_SCREW_L - PCB_TOP_Z < 3.0:
+    msg = f"WARNING: PCB_SCREW_L {PCB_SCREW_L} leaves under 3 mm of thread in the pillar\n"
+    print(msg, end=""); App.Console.PrintWarning(msg)
 
 # locating lip on the front half
 LIP_T, LIP_H = 1.2, 3.0
@@ -715,8 +724,27 @@ LOGO_FILE = os.path.join(HERE, "FCI_logo_emboss.brep")
 if LOGO_ON and abs(LOGO_EMBOSS) > 0.01 and os.path.exists(LOGO_FILE):
     art = Part.Shape(); art.read(LOGO_FILE)            # wall plane x=0, raised 0.262 toward +x
     sc = LOGO_LEN / art.BoundBox.YLength
-    m = App.Matrix(); m.scale(abs(LOGO_EMBOSS) / art.BoundBox.XLength, sc, sc)
-    logo = art.transformGeometry(m)
+    base = [f for f in art.Faces if f.Surface.__class__.__name__ == "Plane" and f.BoundBox.XLength < 1e-6]
+    if base:                          # scale the flat outlines uniformly and extrude them to the emboss height:
+        m = App.Matrix(); m.scale(sc, sc, sc)         # exact surfaces, nothing re-fitted (a non-uniform scale
+        LOGO_GEOM = "poly"            # how the outline curves are kept: "poly" = fine straight segments,
+        faces2 = [f.transformed(m) for f in base]        # "nurbs" = B-spline solids, "exact" = extruded curves
+        if LOGO_GEOM == "poly":       # (poly: every face planar, which a STEP file keeps exactly after the fuse)
+            def _poly(f):
+                ws = [Part.makePolygon(w.discretize(Deflection=0.05)) for w in f.Wires]
+                outer = max(ws, key=lambda w: Part.Face(w).Area)
+                fc = Part.Face(outer)
+                for w in ws:
+                    if not w.isSame(outer):
+                        fc = fc.cut(Part.Face(w))
+                return fc
+            faces2 = [_poly(f) for f in faces2]
+        logo = Part.makeCompound([f.extrude(V(abs(LOGO_EMBOSS), 0, 0)) for f in faces2])
+        if LOGO_GEOM == "nurbs":
+            logo = logo.toNurbs()
+    else:                             # turns every face into B-splines that fail a geometry check)
+        m = App.Matrix(); m.scale(abs(LOGO_EMBOSS) / art.BoundBox.XLength, sc, sc)
+        logo = art.transformGeometry(m)
     side = 1 if LOGO_SIDE >= 0 else -1
     if side < 0:
         logo.rotate(V(0, 0, 0), V(0, 0, 1), 180)          # left side: faces -x, still reads correctly
@@ -971,13 +999,10 @@ def make_amp():
 
 amp_parts = make_amp()
 amp = Part.makeCompound([p for p, _ in amp_parts.values()])     # envelope used by the checks
-# stick-on supports (approximate): base in its pocket, post up to the board
-# (the snap tip through the board's hole is left out - it would always "touch" the PCB)
+# board screws (reference): M3 pan head on the board's top, shaft down into the pillar
 sup = Part.Shape()
 for x, y in HOLES:
-    z_base = Z_IN_BOT - max(0.0, SO_POCKET_DEPTH)
-    one = box(x - SO_BASE_W / 2, y - SO_BASE_W / 2, z_base, x + SO_BASE_W / 2, y + SO_BASE_W / 2, z_base + 1.5)
-    one = one.fuse(cyl(x, y, z_base + 1.5, 0.0, 4.5))
+    one = cyl(x, y, PCB_TOP_Z, PCB_TOP_Z + 2.4, 5.6).fuse(cyl(x, y, PCB_TOP_Z - PCB_SCREW_L, PCB_TOP_Z, 2.6))
     sup = one if sup.isNull() else sup.fuse(one)
 bat = box(BAT_X - BAT_L / 2, BAT_Y - BAT_W / 2, z_tape, BAT_X + BAT_L / 2, BAT_Y + BAT_W / 2, z_tape + BAT_H)
 
@@ -1093,7 +1118,11 @@ amp_grp = doc.getObject("Amplifier_TPA3118") or doc.addObject("App::DocumentObje
 for nm, (shp, col) in amp_parts.items():
     amp_grp.addObject(add(f"Amp_{nm}", shp, col, fixed=True))
 o_bat = add("Battery_BT1_reference", bat, (0.85, 0.75, 0.2))
-o_sup = add("Board_Supports_reference", sup, (0.95, 0.95, 0.95))
+o_sup = add("Board_Screws_reference", sup, (0.95, 0.95, 0.95))
+old = doc.getObject("Board_Supports_reference")                # the old HC-6 supports: replaced by the pillars
+if old is not None and old.TypeId == "Part::Feature":
+    doc.removeObject(old.Name)
+o_pil = add("Board_Pillars_reference", pillar_ref, (0.85, 0.85, 0.3))
 
 doc.recompute()
 if doc.FileName:
@@ -1124,7 +1153,7 @@ print(f"interference check: {checked} part pairs near the shell")
 # loose parts against the case itself
 for pn, ps in (("Encoder", enc), ("Knob", knob), ("Display", disp), ("Plunger", plunger), ("PC window", pc_sheet),
                ("M12 connector", mdc), ("Audio jack", aux), ("RJ12 jack", rj),
-               ("Amplifier", amp), ("Battery", bat), ("Board supports", sup)):
+               ("Amplifier", amp), ("Battery", bat), ("Board screws", sup)):
     for sn, ss in (("Front_Shell", front), ("Back_Shell", back)):
         v = ps.common(ss).Volume
         if v > 0.01:
@@ -1138,7 +1167,7 @@ for an, a_, bn, b_ in (("M12 connector", mdc, "Audio jack", aux), ("M12 connecto
                        ("Battery", bat, "Display", disp), ("Amplifier", amp, "M12 connector", mdc),
                        ("Amplifier", amp, "Audio jack", aux), ("Amplifier", amp, "RJ12 jack", rj),
                        ("Battery", bat, "RJ12 jack", rj), ("Battery", bat, "M12 connector", mdc),
-                       ("Board supports", sup, "Amplifier", amp), ("Board supports", sup, "Battery", bat)):
+                       ("Board screws", sup, "Amplifier", amp), ("Board screws", sup, "Battery", bat)):
     v = a_.common(b_).Volume
     if v > 0.01:
         msg = f"INTERFERENCE {an} x {bn}: {v:.2f} mm^3"
