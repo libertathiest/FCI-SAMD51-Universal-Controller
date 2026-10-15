@@ -16,7 +16,7 @@
   Note: no 180-degree display flip was found in `build_handheld.py`; check whether the sheet or script already turns the display.
 - **Case check (2026-10-15, read-only on the STEP exports in `mechanical/enclosure`, FreeCAD 1.1 `freecadcmd`):** front shell, back shell, plunger, board model, fit-check envelope and display coupon are each valid closed solids with 0 bad faces
   (front shell 3238 faces, 1 solid). Interference (common volume) between front, back, board, fit-check and plunger is 0 mm3 everywhere. Smallest gaps: board envelope to front shell 0.20 mm, plunger to front shell 0.20 mm,
-  plunger to board 0.31 mm. The board envelope touches the back shell (0.00 mm, no overlap) at (x 31.9, y 50.0, z 0.0): the end opposite the connectors, at the board's bottom plane; confirm that contact is intended (a locating rim) and not a collision.
+  plunger to board 0.31 mm. The board envelope touches the back shell (0.00 mm, no overlap) at (x 31.9, y 50.0, z 0.0): the end opposite the connectors, at the board's bottom plane; user confirmed 2026-10-15 that this contact is intended (a locating rim), not a collision.
   The two `SAMD51-univesalcontroler` export folders match the main exports byte for byte. Not covered: the TFT is not in the exported board model, so the SD socket vs M12 clearance is still unchecked (print the coupon with the real display; it fit well on 2026-10-11).
 
 ## Boards
