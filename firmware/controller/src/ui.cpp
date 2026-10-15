@@ -144,7 +144,7 @@ void begin() {
 #else
   panelBegin();                    // display stays off until the first frame is in
 #endif
-  panel.setRotation(1);            // landscape
+  panel.setRotation(3);            // landscape, turned 180 degrees from rotation 1
   if (!tft.init()) board::led(true, false, false);   // no RAM for the frame buffer: red LED, blank screen
   tft.dmaBegin();                  // transmit-only DMA; without it the buffer still works, 2.4x slower
   tft.setTextWrap(false);

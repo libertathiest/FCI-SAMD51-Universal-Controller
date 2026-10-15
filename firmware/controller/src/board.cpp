@@ -44,10 +44,37 @@ static void loadSettings() {
 static uint32_t flashUntil = 0;
 static bool baseR, baseG, baseB;
 
-static void ledRaw(bool r, bool g, bool b) {      // common anode: LOW = on
-  digitalWrite(PIN_LED_RED,  r ? LOW : HIGH);
-  digitalWrite(PIN_LED_GRN,  g ? LOW : HIGH);
-  digitalWrite(PIN_LED_BLUE, b ? LOW : HIGH);
+// The status LED is one WS2812B on the red LED pad (PB10, data through the 1 k series resistor), powered from 3.3 V.
+// One pixel, GRB order, bit-banged against the DWT cycle counter (F_CPU 120 MHz: 150 cycles per bit, 48 / 96 high for 0 / 1).
+// Interrupts are off for the 30 us it takes, so send only when the colour changes (it is cached below).
+static const uint8_t LED_LEVEL = 40;                        // out of 255: bright enough to see, easy on the eyes
+static bool dwtOn = false;
+static uint32_t lastSendUs = 0, lastColour = 0xFFFFFFFF;
+
+static void ws2812(uint8_t r, uint8_t g, uint8_t b) {
+  if (!dwtOn) { CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk; DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk; dwtOn = true; }
+  while (micros() - lastSendUs < 80) {}                     // the last colour must have latched (50 us low)
+  const uint32_t pin = 1UL << 10;                           // PB10
+  const uint32_t v = ((uint32_t)g << 16) | ((uint32_t)r << 8) | b;
+  noInterrupts();
+  uint32_t t = DWT->CYCCNT;
+  for (int i = 23; i >= 0; i--) {
+    const uint32_t high = (v >> i) & 1 ? 96 : 48;
+    PORT->Group[1].OUTSET.reg = pin;
+    while (DWT->CYCCNT - t < high) {}
+    PORT->Group[1].OUTCLR.reg = pin;
+    t += 150;
+    while ((int32_t)(DWT->CYCCNT - t) < 0) {}               // wait for the bit period to end
+  }
+  interrupts();
+  lastSendUs = micros();
+}
+
+static void ledRaw(bool r, bool g, bool b) {
+  const uint32_t c = (r ? 4u : 0) | (g ? 2u : 0) | (b ? 1u : 0);
+  if (c == lastColour) return;
+  lastColour = c;
+  ws2812(r ? LED_LEVEL : 0, g ? LED_LEVEL : 0, b ? LED_LEVEL : 0);
 }
 
 void led(bool r, bool g, bool b) {
@@ -284,7 +311,8 @@ void begin() {
   // Use the 3.3 V analog supply.  CTRLB may only be written while the DAC is disabled, and the core enables it on the first analogWrite().
   DAC->CTRLB.reg = DAC_CTRLB_REFSEL_VDDANA;
   loadSettings();
-  pinMode(PIN_LED_RED, OUTPUT); pinMode(PIN_LED_GRN, OUTPUT); pinMode(PIN_LED_BLUE, OUTPUT);
+  pinMode(PIN_LED_RED, OUTPUT); digitalWrite(PIN_LED_RED, LOW);   // WS2812B data line idles low
+  pinMode(PIN_LED_GRN, INPUT); pinMode(PIN_LED_BLUE, INPUT);      // the old RGB LED pads are not driven any more
   ledRaw(false, false, false);
   pinMode(PIN_BUZZER, OUTPUT); digitalWrite(PIN_BUZZER, LOW);
   pinMode(PIN_ENC_A, ENC_PIN_MODE); pinMode(PIN_ENC_B, ENC_PIN_MODE);   // FCI: board pull-ups R21/R19
