@@ -181,9 +181,19 @@ void header(const char *title, const char *mode, uint16_t modeColour, uint16_t b
 }
 
 void status(const char *s, uint16_t colour) {
-  char buf[54];
-  snprintf(buf, sizeof buf, "%-52.52s", s);
-  text(4, STATUS_Y + 4, buf, 1, colour, BG);
+  // same Sans Bold 9 pt as the info line, in its own colour; cut to what fits the width
+  tft.fillRect(0, STATUS_Y, W, INFO_Y - 1 - STATUS_Y, BG);     // the GFX font does not paint its background
+  tft.setFont(&FreeSansBold9pt7b);
+  char buf[64];
+  snprintf(buf, sizeof buf, "%s", s);
+  int16_t bx, by; uint16_t bw, bh;
+  tft.getTextBounds(buf, 0, 0, &bx, &by, &bw, &bh);
+  for (size_t n = strlen(buf); bw > W - 8 && n > 0; n--) {
+    buf[n - 1] = 0;
+    tft.getTextBounds(buf, 0, 0, &bx, &by, &bw, &bh);
+  }
+  tft.setFont(nullptr);
+  ftext(&FreeSansBold9pt7b, 4, STATUS_Y, W, INFO_Y - 1 - STATUS_Y, buf, colour, false);
 }
 
 void info() {
@@ -191,10 +201,20 @@ void info() {
   board::Time t = board::now();
   if (t.valid) snprintf(tm, sizeof tm, "%04u-%02u-%02u %02u:%02u:%02u", t.year, t.mon, t.day, t.h, t.m, t.s);
   else strcpy(tm, "clock not set");
-  snprintf(buf, sizeof buf, "FW %s", FW_VERSION);
-  text(4, INFO_Y + 4, buf, 1, DIM, BG);
-  int16_t x = W - 4 - (int16_t)strlen(tm) * 6;
-  text(x, INFO_Y + 4, tm, 1, DIM, BG);
+  // left: firmware build stamp, same date format as the clock on the right (both fit on one line)
+  static const char MONTHS[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+  char mon[4] = {0}; int day = 0, year = 0;
+  sscanf(__DATE__, "%3s %d %d", mon, &day, &year);
+  const int month = (strstr(MONTHS, mon) - MONTHS) / 3 + 1;
+  snprintf(buf, sizeof buf, "%04d-%02d-%02d %.5s", year, month, day, __TIME__);
+  // Sans Bold 9 pt, white: the old 6x8 grey text was too small to read at arm's length
+  tft.fillRect(0, INFO_Y, W, H - INFO_Y, BG);                  // clear last second's time (the GFX font does not paint its background)
+  tft.setFont(&FreeSansBold9pt7b);
+  int16_t bx, by; uint16_t bw, bh;
+  tft.getTextBounds(tm, 0, 0, &bx, &by, &bw, &bh);
+  tft.setFont(nullptr);
+  ftext(&FreeSansBold9pt7b, 4, INFO_Y, W, H - INFO_Y, buf, FG, false);
+  ftext(&FreeSansBold9pt7b, W - 4 - (int16_t)bw, INFO_Y, bw, H - INFO_Y, tm, FG, false);
 }
 
 void label(int16_t x, int16_t y, const char *s, uint8_t size, uint16_t colour) {

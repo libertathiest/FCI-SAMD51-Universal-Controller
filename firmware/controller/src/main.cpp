@@ -57,7 +57,6 @@ static void splash() {
   ui::put(ui::FNT_BOLD, 0, 108, ui::W, 30, "Controller  SAMD51", ui::FG, ui::AL_CENTER);
   ui::put(ui::FNT_BIG, 0, 150, ui::W, 34, "Firmware " FW_NUMBER, ui::FG, ui::AL_CENTER);
   ui::put(ui::FNT_TEXT, 0, 184, ui::W, 20, "built " __DATE__, ui::DIM, ui::AL_CENTER);
-  ui::status("Knob + panel button held 1 s: choose product");
 }
 
 // ---- tumbling flow meters: an insertion meter (housing with a window on a long probe) thrown across the splash.

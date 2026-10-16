@@ -15,7 +15,7 @@ namespace ui {
 extern Fb tft;                         // all drawing goes to this RAM frame buffer ...
 
 constexpr int16_t W = 320, H = 240;
-constexpr int16_t HEADER_H = 26, STATUS_Y = 206, INFO_Y = 224;
+constexpr int16_t HEADER_H = 26, STATUS_Y = 206, INFO_Y = 221;   // info line: 19 px for Sans Bold 9 pt
 
 // colours (RGB565)
 constexpr uint16_t BG = ILI9341_BLACK;
@@ -35,7 +35,8 @@ void clear();                          // whole screen, then redraws the info li
 
 // bar = header colour; centerTitle centres the title (no mode tag then).
 void header(const char *title, const char *mode, uint16_t modeColour, uint16_t bar = ACCENT, bool centerTitle = false);
-void status(const char *text, uint16_t colour = DIM);
+constexpr uint16_t STATUS_COL = 0x07FF;   // status line default: cyan (the info line is white)
+void status(const char *text, uint16_t colour = STATUS_COL);
 void info();                           // version + RTC; call once a second
 
 // A value that redraws only when its text or colour changes.

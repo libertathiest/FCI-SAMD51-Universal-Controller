@@ -6,7 +6,7 @@
 //   3. VOLUME  turn: volume (TPL0401, shown in %)         push: output OFF, back to FORK
 // Panel button: back to the products (the output ramps out first).
 // The forks are the nine Solfeggio frequencies in gen_titles.h.  The last fork is remembered; the volume is NOT: every start
-// begins at START_PCT (20 %) so a unit can never come up loud.
+// begins at START_PCT (2 %) so a unit can never come up loud.
 // The engine (gen_engine.*) can also do square and triangle waves and any frequency 0.1..5000 Hz; the screen does not offer them yet.
 #include "app.h"
 #include "ui.h"
@@ -21,8 +21,8 @@ namespace {
 enum Stage : uint8_t { ST_FORK, ST_ON, ST_VOLUME };
 
 Stage stage = ST_FORK;
-constexpr int START_PCT = 20;                       // volume at every start, in percent
-constexpr uint8_t START_LEVEL = (START_PCT * 127 + 50) / 100;   // 25 of 127
+constexpr int START_PCT = 2;                        // volume at every start, in percent (quiet: the output is loud)
+constexpr uint8_t START_LEVEL = (START_PCT * 127 + 50) / 100;   // 3 of 127 at 2 %
 uint8_t fork = 4, level = START_LEVEL;              // fork index into TITLES, TPL0401 level 0..127
 bool lastRunning = false;
 
@@ -104,7 +104,7 @@ void run() {
 void input(board::Event e) {
   if (e.type == board::EV_PRESS) {
     board::beep(1500, 30);
-    if (stage == ST_FORK)        { level = START_LEVEL; applyLevel(); gen::start(); stage = ST_ON; }   // every start at 20 %
+    if (stage == ST_FORK)        { level = START_LEVEL; applyLevel(); gen::start(); stage = ST_ON; }   // every start at START_PCT
     else if (stage == ST_ON)     { stage = ST_VOLUME; }
     else                         { gen::stop(); stage = ST_FORK; save(); }
     draw();
