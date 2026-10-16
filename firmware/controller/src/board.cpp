@@ -46,7 +46,7 @@ static uint32_t flashUntil = 0, pulseAt = 0, lastLedMs = 0;
 static bool pulsing = false;
 
 // The status LED is one WS2812B on the red LED pad (PB10, data through the 1 k series resistor), powered from 3.3 V.
-// One pixel, GRB order, bit-banged against the DWT cycle counter (F_CPU 120 MHz: 150 cycles per bit, 48 / 96 high for 0 / 1).
+// One pixel, GRB order, bit-banged against the DWT cycle counter (cycle counts follow F_CPU: 1.25 us per bit, 0.4 / 0.8 us high for 0 / 1; 150 / 48 / 96 cycles at 120 MHz).
 // Interrupts are off for the 30 us it takes, so send only when the colour changes (it is cached below).
 static const uint8_t LED_LEVEL = 40;                        // out of 255: resting brightness, bright enough to see, easy on the eyes
 static const uint8_t LED_PEAK = 200;                        // brightness at the top of a knob pulse
@@ -58,15 +58,16 @@ static void ws2812(uint8_t r, uint8_t g, uint8_t b) {
   CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk; DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
   while (micros() - lastSendUs < 80) {}                     // the last colour must have latched (50 us low)
   const uint32_t pin = 1UL << 10;                           // PB10
+  const uint32_t PERIOD = F_CPU / 800000, T0H = F_CPU / 2500000, T1H = F_CPU / 1250000;
   const uint32_t v = ((uint32_t)g << 16) | ((uint32_t)r << 8) | b;
   noInterrupts();
   uint32_t t = DWT->CYCCNT;
   for (int i = 23; i >= 0; i--) {
-    const uint32_t high = (v >> i) & 1 ? 96 : 48;
+    const uint32_t high = (v >> i) & 1 ? T1H : T0H;
     PORT->Group[1].OUTSET.reg = pin;
     while (DWT->CYCCNT - t < high) {}
     PORT->Group[1].OUTCLR.reg = pin;
-    t += 150;
+    t += PERIOD;
     while ((int32_t)(DWT->CYCCNT - t) < 0) {}               // wait for the bit period to end
   }
   interrupts();

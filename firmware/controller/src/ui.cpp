@@ -9,6 +9,9 @@
 
 namespace ui {
 
+#ifndef TFT_SPI_HZ
+#define TFT_SPI_HZ 60000000   // display SPI clock: 120 MHz / 2. Above the panel's rated write speed, but works on this board's display up to 100 MHz (at 200 MHz CPU); override with -DTFT_SPI_HZ=... to test
+#endif
 static Adafruit_ILI9341 panel(PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
 Fb tft(panel);
 
@@ -126,7 +129,7 @@ static const uint8_t PROGMEM panelInit[] = {
   0x00                                   // end (no DISPON here)
 };
 static void panelBegin() {
-  panel.initSPI(24000000);           // hardware reset and SPI
+  panel.initSPI(TFT_SPI_HZ);           // hardware reset and SPI
   const uint8_t *a = panelInit;
   uint8_t cmd;
   while ((cmd = pgm_read_byte(a++)) > 0) {
@@ -140,13 +143,15 @@ static void panelBegin() {
 
 void begin() {
 #ifdef FB_HOST
-  panel.begin(24000000);
+  panel.begin(TFT_SPI_HZ);
 #else
   panelBegin();                    // display stays off until the first frame is in
 #endif
   panel.setRotation(3);            // landscape, turned 180 degrees from rotation 1
   if (!tft.init()) board::led(true, false, false);   // no RAM for the frame buffer: red LED, blank screen
+#ifndef TFT_NO_DMA                // -DTFT_NO_DMA: draw through the library instead (test)
   tft.dmaBegin();                  // transmit-only DMA; without it the buffer still works, 2.4x slower
+#endif
   tft.setTextWrap(false);
   clear();
   flushAll();
