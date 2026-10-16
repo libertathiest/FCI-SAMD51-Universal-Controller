@@ -115,8 +115,10 @@ static void splashAnimate() {
     if (!c1) { board::beep(480, 160); c1 = true; }
     if (!c2 && ms >= 240) { board::beep(480, 160); c2 = true; }
     splashFrame(ms / 1000.0f);
+    board::rainbow(ms);                       // LED colour test while the splash runs
     ui::flushAll();
   }
+  board::led(board::col::OFF);
   splash();                                   // end on the clean title screen
   ui::flushAll();
 }

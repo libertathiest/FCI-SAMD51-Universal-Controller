@@ -41,13 +41,16 @@ static void loadSettings() {
 }
 
 // ---------------------------------------------------------------- LED
-static uint32_t flashUntil = 0;
-static bool baseR, baseG, baseB;
+static Rgb baseCol = col::OFF, flashCol = col::OFF;
+static uint32_t flashUntil = 0, pulseAt = 0, lastLedMs = 0;
+static bool pulsing = false;
 
 // The status LED is one WS2812B on the red LED pad (PB10, data through the 1 k series resistor), powered from 3.3 V.
 // One pixel, GRB order, bit-banged against the DWT cycle counter (F_CPU 120 MHz: 150 cycles per bit, 48 / 96 high for 0 / 1).
 // Interrupts are off for the 30 us it takes, so send only when the colour changes (it is cached below).
-static const uint8_t LED_LEVEL = 40;                        // out of 255: bright enough to see, easy on the eyes
+static const uint8_t LED_LEVEL = 40;                        // out of 255: resting brightness, bright enough to see, easy on the eyes
+static const uint8_t LED_PEAK = 200;                        // brightness at the top of a knob pulse
+static const uint16_t PULSE_MS = 320;                       // a knob pulse decays over this time
 static uint32_t lastSendUs = 0, lastColour = 0xFFFFFFFF;
 
 static void ws2812(uint8_t r, uint8_t g, uint8_t b) {
@@ -70,23 +73,48 @@ static void ws2812(uint8_t r, uint8_t g, uint8_t b) {
   lastSendUs = micros();
 }
 
-static void ledRaw(bool r, bool g, bool b) {
-  const uint32_t c = (r ? 4u : 0) | (g ? 2u : 0) | (b ? 1u : 0);
-  if (c == lastColour) return;
-  lastColour = c;
-  ws2812(r ? LED_LEVEL : 0, g ? LED_LEVEL : 0, b ? LED_LEVEL : 0);
+
+static void ledSend(Rgb c, uint8_t level) {
+  const uint8_t r = (uint16_t)c.r * level / 255, g = (uint16_t)c.g * level / 255, b = (uint16_t)c.b * level / 255;
+  const uint32_t key = ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
+  if (key == lastColour) return;
+  lastColour = key;
+  ws2812(r, g, b);
 }
 
-void led(bool r, bool g, bool b) {
-  baseR = r; baseG = g; baseB = b;
-  if (!flashUntil) ledRaw(r, g, b);
+// Pick what the LED shows right now: a flash wins, then a knob pulse, then the base colour.
+static void ledUpdate(uint32_t t) {
+  if (flashUntil && (int32_t)(t - flashUntil) >= 0) flashUntil = 0;
+  if (flashUntil) { ledSend(flashCol, LED_LEVEL); return; }
+  uint32_t age = t - pulseAt;
+  if (pulsing && age < PULSE_MS) {
+    const Rgb c = (baseCol.r | baseCol.g | baseCol.b) ? baseCol : col::WHITE;   // an unlit LED pulses white
+    ledSend(c, LED_LEVEL + (uint32_t)(LED_PEAK - LED_LEVEL) * (PULSE_MS - age) / PULSE_MS);
+    return;
+  }
+  pulsing = false;
+  ledSend(baseCol, LED_LEVEL);
 }
 
-void flash(bool r, bool g, bool b, uint16_t ms) {
-  ledRaw(r, g, b);
+void led(Rgb c) { baseCol = c; ledUpdate(millis()); }
+void led(bool r, bool g, bool b) { led(Rgb{(uint8_t)(r ? 255 : 0), (uint8_t)(g ? 255 : 0), (uint8_t)(b ? 255 : 0)}); }
+
+void flash(Rgb c, uint16_t ms) {
+  flashCol = c;
   flashUntil = millis() + ms;
   if (!flashUntil) flashUntil = 1;
+  ledUpdate(millis());
 }
+void flash(bool r, bool g, bool b, uint16_t ms) { flash(Rgb{(uint8_t)(r ? 255 : 0), (uint8_t)(g ? 255 : 0), (uint8_t)(b ? 255 : 0)}, ms); }
+
+void rainbow(uint32_t ms) {                           // two trips round the colour wheel over the 2.4 s splash, then dark
+  const uint32_t h = ms * 2 * 768 / 2400 % 768;       // position on a 768-step wheel
+  const uint8_t k = h & 255, seg = h >> 8;
+  Rgb c = seg == 0 ? Rgb{(uint8_t)(255 - k), k, 0} : seg == 1 ? Rgb{0, (uint8_t)(255 - k), k} : Rgb{k, 0, (uint8_t)(255 - k)};
+  ledSend(c, 120);
+}
+
+static void ledKnobPulse() { pulsing = true; pulseAt = millis(); }
 
 // ---------------------------------------------------------------- buzzer
 static uint16_t secondHz = 0, secondMs = 0;
@@ -230,7 +258,7 @@ static void serviceEncoder() {
   KnobTurn t;
   int32_t raw = encoderRaw();
   uint32_t now = millis();
-  if (knobAccel.update(raw, now, t)) push(EV_TURN, t.clicks * t.accel, t.clicks, t.rate);
+  if (knobAccel.update(raw, now, t)) { push(EV_TURN, t.clicks * t.accel, t.clicks, t.rate); ledKnobPulse(); }
   KnobTurn f;
   if (fineAccel.update(raw, now, f)) push(EV_FINE, f.clicks * f.accel, f.clicks, f.rate);   // numbers: every click counts
 }
@@ -313,7 +341,7 @@ void begin() {
   loadSettings();
   pinMode(PIN_LED_RED, OUTPUT); digitalWrite(PIN_LED_RED, LOW);   // WS2812B data line idles low
   pinMode(PIN_LED_GRN, INPUT); pinMode(PIN_LED_BLUE, INPUT);      // the old RGB LED pads are not driven any more
-  ledRaw(false, false, false);
+  led(col::OFF);
   pinMode(PIN_BUZZER, OUTPUT); digitalWrite(PIN_BUZZER, LOW);
   pinMode(PIN_ENC_A, ENC_PIN_MODE); pinMode(PIN_ENC_B, ENC_PIN_MODE);   // FCI: board pull-ups R21/R19
   pinMode(PIN_ENC_SW, ENC_PIN_MODE); pinMode(PIN_PANEL_SW, ENC_PIN_MODE);  // FCI: board pull-ups R18/R2
@@ -340,7 +368,7 @@ void begin() {
 
 void service() {
   uint32_t t = millis();
-  if (flashUntil && (int32_t)(t - flashUntil) >= 0) { flashUntil = 0; ledRaw(baseR, baseG, baseB); }
+  if (t - lastLedMs >= 10) { lastLedMs = t; ledUpdate(t); }   // flash timeout and knob pulse decay (a send only happens when the colour changes)
   if (secondHz && (int32_t)(t - secondAt) >= 0) { tone(PIN_BUZZER, secondHz, secondMs); secondHz = 0; }
   serviceEncoder();
   serviceButtons();

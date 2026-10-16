@@ -861,8 +861,8 @@ void serviceConditions() {
   } else {
     relayUnknownSince = 0;
     if (cableFault) { cableFault = false; restartPolling(); dirty = true; }
-    if (lastValidRelay == 0 && r == 1) board::beep2(560, 870, 105, 40);       // LO -> HI
-    else if (lastValidRelay == 1 && r == 0) board::beep2(870, 560, 105, 40);  // HI -> LO
+    if (lastValidRelay == 0 && r == 1) { board::beep2(560, 870, 105, 40); board::flash(board::col::AMBER, 400); }       // LO -> HI
+    else if (lastValidRelay == 1 && r == 0) { board::beep2(870, 560, 105, 40); board::flash(board::col::VIOLET, 400); }  // HI -> LO
     if (r != lastValidRelay) dirty = true;
     lastValidRelay = r;
   }

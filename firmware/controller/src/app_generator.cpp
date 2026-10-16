@@ -44,6 +44,7 @@ void save() {
 
 void draw() {
   lastRunning = gen::running();
+  board::led(lastRunning ? board::col::GREEN : board::col::RED);   // audio out: green playing, red silent
   ui::header("Generator", lastRunning ? "ON" : "OFF", lastRunning ? ui::OK : ui::DIM);
 
   // the fork, large
@@ -91,6 +92,7 @@ void enter() {
 }
 
 void leave() {
+  board::led(board::col::OFF);
   gen::shutdown();
   save();
 }

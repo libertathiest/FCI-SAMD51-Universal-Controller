@@ -11,9 +11,20 @@ uint32_t freeRam();         // bytes between the heap end and the stack (heap ho
 void begin();
 void service();            // call every loop: beeps, encoder, buttons, sensing
 
-// ---------------------------------------------------------------- LED (active low)
-void led(bool r, bool g, bool b);
-void flash(bool r, bool g, bool b, uint16_t ms);   // brief activity flash
+// ---------------------------------------------------------------- status LED (one WS2812B)
+// Colours are full-scale 0..255 and are scaled to the LED's working brightness (LED_LEVEL in board.cpp) when sent.
+// Layers, top first: flash (a colour for a few ms), knob pulse (the base colour, or white, swells on every knob click and decays), base colour.
+struct Rgb { uint8_t r, g, b; };
+namespace col {                                       // palette: tune the colours of every event here
+constexpr Rgb OFF = {0, 0, 0}, RED = {255, 0, 0}, GREEN = {0, 255, 0}, BLUE = {0, 0, 255}, WHITE = {255, 255, 255};
+constexpr Rgb AMBER = {255, 110, 0}, VIOLET = {150, 0, 255}, CYAN = {0, 200, 255};
+}
+void led(Rgb c);                                      // steady base colour
+void led(bool r, bool g, bool b);                     // same with on/off channels (older call sites)
+void flash(Rgb c, uint16_t ms);                       // brief colour over the base: activity, events
+void flash(bool r, bool g, bool b, uint16_t ms);
+void rainbow(uint32_t ms);                            // power-up colour test: call with the time since start; ends with led(col::OFF)
+// The knob pulse is automatic: every EV_TURN click pulses the LED.
 
 // ---------------------------------------------------------------- buzzer (non-blocking)
 void beep(uint16_t hz, uint16_t ms);
