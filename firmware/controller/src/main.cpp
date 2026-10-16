@@ -25,7 +25,7 @@ static void showMenu() {
   ui::clear();
   ui::header("Select product", "", 0, ui::MENU_BAR, true);
   ui::menuDraw(menu, true);
-  ui::status("Turn: choose    Push: start");
+  ui::status("Turn/choose, press to select");
 }
 
 static void start(uint8_t i) {
