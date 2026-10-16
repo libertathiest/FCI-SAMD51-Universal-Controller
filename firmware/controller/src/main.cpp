@@ -43,8 +43,7 @@ static void stop() {
   active = nullptr;
 }
 
-static void splash() {
-  ui::clear();
+static void splash() {                       // static title scene: unchanged pixels are not resent, so only the meters update
   // two flow traces across the top, the way a transmitter draws them
   for (int x = 0; x < ui::W - 1; x++) {
     int y1 = 30 + (int)(13.0f * sinf(x * 0.055f)), y2 = 30 + (int)(13.0f * sinf(x * 0.055f + 1.6f));
@@ -55,7 +54,6 @@ static void splash() {
   ui::tft.fillRect(0, 62, ui::W, 84, ui::ACCENT);
   ui::put(ui::FNT_BIG, 0, 70, ui::W, 38, "FCI Universal", ui::FG, ui::AL_CENTER);
   ui::put(ui::FNT_BOLD, 0, 108, ui::W, 30, "Controller  SAMD51", ui::FG, ui::AL_CENTER);
-  ui::put(ui::FNT_BIG, 0, 150, ui::W, 34, "Firmware " FW_NUMBER, ui::FG, ui::AL_CENTER);
   // firmware version and build stamp, just above the clock on the bottom line
   static const char MONTHS[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
   char mon[4] = {0}; int day = 0, year = 0;
@@ -101,31 +99,49 @@ static void drawMeter(float cx, float cy, float s, float ang, uint16_t colour) {
 }
 
 static void splashFrame(float t) {
-  splash();
+  static bool first = true;
+  static bool had[6] = {};                          // last frame's meter boxes, to erase them
+  static int16_t bx[6], by[6], bw[6], bh[6];
+  if (first) { ui::clear(); first = false; }        // the only full-screen clear
+  for (int i = 0; i < 6; i++) if (had[i]) { ui::tft.fillRect(bx[i], by[i], bw[i], bh[i], ui::BG); had[i] = false; }
+  splash();                                         // static scene: redraws the same pixels, so nothing changed is sent
+  int n = 0;
   for (const Fly &f : FLY) {
     float u = t - f.t0;
-    if (u < 0) continue;
+    if (u < 0) { n++; continue; }
     float x = f.x0 + f.vx * u, y = f.y0 + f.vy * u + 0.5f * GRAV * u * u;
-    if (x < -70 || x > ui::W + 70 || y > ui::H + 70) continue;
+    if (x < -70 || x > ui::W + 70 || y > ui::H + 70) { n++; continue; }
     drawMeter(x, y, f.size, f.a0 + f.w * u, f.colour);
+    // the meter fits in a box about 1.3 x its size around its centre
+    int16_t r = (int16_t)(f.size * 1.3f);
+    bx[n] = (int16_t)x - r; by[n] = (int16_t)y - r; bw[n] = 2 * r; bh[n] = 2 * r;
+    had[n] = true; n++;
   }
 }
 
-// About 2.4 s: the two start-up chirps play from inside the loop so the animation never stalls.
+// Runs until the knob turns or a button is pressed. The two start-up chirps play at the start; the meters keep
+// tumbling (the throws repeat every 3 s) and the LED keeps its rainbow. The event that ends it is used up here,
+// so it does not also act in the app.
 static void splashAnimate() {
   uint32_t t0 = millis();
   bool c1 = false, c2 = false;
   for (;;) {
     uint32_t ms = millis() - t0;
-    if (ms >= 2400) break;
     if (!c1) { board::beep(480, 160); c1 = true; }
     if (!c2 && ms >= 240) { board::beep(480, 160); c2 = true; }
-    splashFrame(ms / 1000.0f);
-    board::rainbow(ms);                       // LED colour test while the splash runs
+    splashFrame(fmodf(ms / 1000.0f, 3.0f));
+    static uint8_t sec = 0xFF;
+    if (board::now().s != sec) { sec = board::now().s; ui::info(); }   // the clock keeps running
+    board::rainbow(ms);
     ui::flushAll();
+    board::service();
+    bool moved = false;
+    while (board::nextEvent().type != board::EV_NONE) moved = true;
+    if (ms > 500 && (moved || board::knobDown() || board::panelDown())) break;
   }
   board::led(board::col::OFF);
-  splash();                                   // end on the clean title screen
+  while (board::knobDown() || board::panelDown()) { board::service(); while (board::nextEvent().type != board::EV_NONE) {} delay(5); }   // let the button come up
+  while (board::nextEvent().type != board::EV_NONE) {}                                      // and drop its release
   ui::flushAll();
 }
 
@@ -134,7 +150,7 @@ void setup() {
   Serial.begin(115200);           // USB CDC (the FS10 bridge uses it as the PC port)
   ui::begin();
   for (uint8_t i = 0; i < N_PRODUCTS; i++) names[i] = PRODUCTS[i]->name;
-  splashAnimate();
+  splashAnimate();                            // stays on the title until the knob or a button moves
 
   uint8_t p = board::settings().product;
   if (p < N_PRODUCTS && p != SERVICE_INDEX) { menu.selected = p; start(p); }

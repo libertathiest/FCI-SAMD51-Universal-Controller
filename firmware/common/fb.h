@@ -16,7 +16,15 @@ class Fb : public Adafruit_GFX {
   static constexpr int16_t FW = 320, FH = 240, BAND = 8, NB = FH / BAND;
   Fb(Adafruit_ILI9341 &t) : Adafruit_GFX(FW, FH), tft(t) { clearDirty(); }
   // Allocate the 150 KB buffer (call once at start-up, not from a static constructor).
-  bool init() { if (!buf) buf = (uint16_t *)malloc((size_t)FW * FH * 2); return buf != nullptr; }
+  // The display's own memory is unknown at power-up, so every band starts dirty: the first frame sends it all.
+  bool init() {
+    if (!buf) {
+      buf = (uint16_t *)malloc((size_t)FW * FH * 2);
+      if (buf) memset(buf, 0, (size_t)FW * FH * 2);
+    }
+    for (int b = 0; b < NB; b++) { dx0[b] = 0; dx1[b] = FW - 1; }
+    return buf != nullptr;
+  }
   bool ok() const { return buf != nullptr; }
   static uint16_t color565(uint8_t r, uint8_t g, uint8_t b) { return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3); }
 
@@ -46,9 +54,12 @@ class Fb : public Adafruit_GFX {
   const uint16_t *pixels() const { return buf; }      // big-endian RGB565, for screenshots
 #endif
 
+  // Only pixels that really change are marked, so redrawing an unchanged scene sends nothing to the display.
   void drawPixel(int16_t x, int16_t y, uint16_t c) override {
     if (!buf || (uint16_t)x >= FW || (uint16_t)y >= FH) return;
-    buf[y * FW + x] = __builtin_bswap16(c);            // stored big-endian: ready for the display
+    const uint16_t v = __builtin_bswap16(c);            // stored big-endian: ready for the display
+    if (buf[y * FW + x] == v) return;
+    buf[y * FW + x] = v;
     mark(x, y, x, y);
   }
   void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t c) override {
@@ -60,11 +71,17 @@ class Fb : public Adafruit_GFX {
     if (y1 >= FH) y1 = FH - 1;
     if (x > x1 || y > y1) return;
     uint16_t s = __builtin_bswap16(c);
-    for (int16_t yy = y; yy <= y1; yy++) {
+    for (int16_t yy = y; yy <= y1; yy++) {               // mark only the span of this row that changed
       uint16_t *p = buf + yy * FW + x;
-      for (int16_t xx = x; xx <= x1; xx++) *p++ = s;
+      int16_t first = -1, last = -1;
+      for (int16_t xx = x; xx <= x1; xx++, p++) {
+        if (*p == s) continue;
+        *p = s;
+        if (first < 0) first = xx;
+        last = xx;
+      }
+      if (first >= 0) mark(first, yy, last, yy);
     }
-    mark(x, y, x1, y1);
   }
   void fillScreen(uint16_t c) override { fillRect(0, 0, FW, FH, c); }
   void drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t c) override { fillRect(x, y, w, 1, c); }

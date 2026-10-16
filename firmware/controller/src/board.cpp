@@ -108,11 +108,12 @@ void flash(Rgb c, uint16_t ms) {
 }
 void flash(bool r, bool g, bool b, uint16_t ms) { flash(Rgb{(uint8_t)(r ? 255 : 0), (uint8_t)(g ? 255 : 0), (uint8_t)(b ? 255 : 0)}, ms); }
 
-void rainbow(uint32_t ms) {                           // two trips round the colour wheel over the 2.4 s splash, then dark
-  const uint32_t h = ms * 2 * 768 / 2400 % 768;       // position on a 768-step wheel
+void rainbow(uint32_t ms) {                           // one slow trip round the colour wheel every 6 s, dim: no quick colour changes
+  const uint32_t h = ms * 768 / 6000 % 768;           // position on a 768-step wheel
   const uint8_t k = h & 255, seg = h >> 8;
   Rgb c = seg == 0 ? Rgb{(uint8_t)(255 - k), k, 0} : seg == 1 ? Rgb{0, (uint8_t)(255 - k), k} : Rgb{k, 0, (uint8_t)(255 - k)};
-  ledSend(c, 120);
+  baseCol = c;                                        // the base colour, so service() re-sends the same colour (not off) between frames
+  ledUpdate(ms);
 }
 
 static void ledKnobPulse() { pulsing = true; pulseAt = millis(); }

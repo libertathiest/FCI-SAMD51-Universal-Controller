@@ -18,8 +18,8 @@ void setField(ui::Field &f, int16_t x, int16_t y, uint8_t size, uint8_t width) {
 void fieldsAt(uint8_t n, int16_t x, int16_t y0, int16_t dy, uint8_t size, uint8_t width) {
   for (uint8_t i = 0; i < n; i++) setField(F[i], x, y0 + i * dy, size, width);
 }
-void labels(const char *const *L, uint8_t n, int16_t x, int16_t y0, int16_t dy) {
-  for (uint8_t i = 0; i < n; i++) ui::label(x, y0 + i * dy, L[i]);
+void labels(const char *const *L, uint8_t n, int16_t x, int16_t y0, int16_t dy, uint16_t colour = ui::DIM) {
+  for (uint8_t i = 0; i < n; i++) ui::label(x, y0 + i * dy, L[i], 1, colour);
 }
 uint32_t tick = 0;
 bool every(uint16_t ms) { if (millis() - tick < ms) return false; tick = millis(); return true; }
@@ -30,7 +30,7 @@ const char *const IN_L[] = { "Knob", "Last turn", "Knob button", "Panel button",
                              "Relay state", "USB present", "24 V input", "Loop sense", "Loop current", "RTC temp" };
 void inputsEnter() {
   ui::header("Inputs", "LIVE", ui::OK);
-  labels(IN_L, 11, 8, 34, 15);
+  labels(IN_L, 11, 8, 34, 15, ui::OK);      // left column: green, bright
   fieldsAt(11, 120, 34, 15, 1, 30);
   ui::status("Turn the knob, press buttons, apply 24 V/USB/loop");
 }

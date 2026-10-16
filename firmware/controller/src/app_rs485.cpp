@@ -52,14 +52,33 @@ void finishFrame() {
   dirty = true;
 }
 
-bool caretOn() { return (millis() / 500) & 1; }          // the selected field's cursor blinks at 1 Hz
+
+bool caretOn() { return (millis() / 500) & 1; }          // the caret blinks at 1 Hz
 
 void box(int16_t x, const char *title, const char *value, bool selected) {
   ui::tft.fillRoundRect(x, 29, 154, 36, 5, selected ? ui::ACCENT : ui::PANEL);
   if (selected) ui::tft.drawRoundRect(x, 29, 154, 36, 5, ui::FG);      // white frame on the selected field
   ui::label(x + 7, 33, title, 1, selected ? ui::FG : ui::DIM);
   ui::put(ui::FNT_TEXTB, x + 6, 43, 136, 21, value, ui::FG);           // Sans Bold 9 pt
-  if (selected && caretOn()) ui::tft.fillRect(x + 146, 45, 3, 16, ui::FG);   // blinking cursor
+}
+
+// One traffic line as text: frame number, length, then the first bytes in hex.
+void rowText(uint8_t i, char *b, size_t n) {
+  const FrameLine &f = lines[i];
+  int k = snprintf(b, n, "%5lu %3u ", (unsigned long)f.n, f.len);
+  uint8_t m = f.len < SHOWN_BYTES ? f.len : SHOWN_BYTES;
+  for (uint8_t j = 0; j < m && k < (int)n - 4; j++) k += snprintf(b + k, n - k, "%02X ", f.bytes[j]);
+  if (f.len > SHOWN_BYTES) snprintf(b + k, n - k, "..");
+}
+
+// The caret sits in the traffic area, just after the newest line (where the next frame lands).
+// It only blinks its own cell, which is blank space after the text, so the text is never redrawn for it.
+void drawCaret() {
+  char b[56] = "";
+  int16_t x = 6;
+  if (lines[0].len) { rowText(0, b, sizeof b); x = 6 + (int16_t)strlen(b) * 6; }
+  else x = 6 + (int16_t)strlen("No traffic yet. Listening on A/B (driver off).") * 6;
+  ui::tft.fillRect(x, 98, 5, 8, caretOn() ? ui::FG : ui::BG);
 }
 
 void draw() {
@@ -86,16 +105,13 @@ void draw() {
   ui::label(6, 82, b, 1, (s.parity || s.framing || s.overrun || s.lost) ? ui::WARN : ui::DIM);
 
   for (uint8_t i = 0; i < LINES; i++) {
-    const FrameLine &f = lines[i];
-    if (!f.len) continue;
-    int k = snprintf(b, sizeof b, "%5lu %3u ", (unsigned long)f.n, f.len);
-    uint8_t n = f.len < SHOWN_BYTES ? f.len : SHOWN_BYTES;
-    for (uint8_t j = 0; j < n && k < (int)sizeof b - 4; j++) k += snprintf(b + k, sizeof b - k, "%02X ", f.bytes[j]);
-    if (f.len > SHOWN_BYTES) snprintf(b + k, sizeof b - k, "..");
-    ui::label(6, 98 + i * 14, b, 1, f.err ? ui::WARN : (i == 0 ? ui::FG : ui::DIM));
+    if (!lines[i].len) continue;
+    rowText(i, b, sizeof b);
+    ui::label(6, 98 + i * 14, b, 1, lines[i].err ? ui::WARN : (i == 0 ? ui::FG : ui::DIM));
   }
   if (!lines[0].len) ui::label(6, 98, "No traffic yet. Listening on A/B (driver off).", 1, ui::DIM);
-  ui::status("Turn: change   Push: baud/format   Hold: clear");
+  drawCaret();
+  ui::status("Turn: change  Push: next  Hold: clear");
 }
 
 void enter() {
@@ -128,7 +144,7 @@ void run() {
   bool active = now - lastRxMs < 1000;
   if (active != wasActive) dirty = true;
   static bool lastCaret = false;
-  if (caretOn() != lastCaret) { lastCaret = caretOn(); dirty = true; }   // cursor blink
+  if (caretOn() != lastCaret) { lastCaret = caretOn(); drawCaret(); }   // cursor blink: a few pixels, no full redraw
   if (dirty && now - lastDrawMs >= 100) draw();
 }
 
