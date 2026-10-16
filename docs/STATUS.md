@@ -1,4 +1,4 @@
-# Project status (updated 2026-10-15)
+# Project status (updated 2026-10-16)
 
 ## 2026-10-14/15 session
 - **No GitHub push.** Everything is committed locally only (latest `6eb1d36`); the notes live here. Pushes wait until the product is in hand.
@@ -7,7 +7,7 @@
   Next: open the ST51 product, run `tools/fs10_log.sh`, look for `UC>` (sent) and `ST>` (answer); swap J5.3/J5.4 if only `UC>` shows.
 - **Display turned 180 degrees** (`ui.cpp` `setRotation(3)`): the case uses the display flipped. Verified on the board.
 - **Status LED = one WS2812B** on LED1's red pad (PB10), module run from 3.3 V (VCC J4.2, GND J4.1, DIN LED1 pad 1). Code is in `board.cpp`; the case already has the LED window and a label over it will diffuse the light.
-  Wiring and fallbacks: `docs/status-led-rework.md`. Not yet tried with the module. Remove any plain LED from the red pad before flashing this build.
+  Wiring and fallbacks: `docs/status-led-rework.md`. **2026-10-16: verified on the second board** (module on 3.3 V, standard WS2812B timing, G-R-B order): red, green, blue and white all show correctly. Gotcha: a J-Link session switches the DWT cycle counter off on disconnect, which froze the bit-bang loop (interrupts off); `ws2812()` now re-enables the counter on every send. Remove any plain LED from the red pad before flashing this build.
 - **Native compiler:** Rosetta installed, and PlatformIO now builds with a native arm64 GCC 12.2 (copy in `~/.platformio/native-toolchains/`, selected by the gitignored `firmware/controller/platformio_local.ini`; `platformio.ini` loads it if present). Clean build about 3 s.
   The firmware on the first board was built before this; the new GCC 12.2 build is flashed only on the second board.
 - **Second board (new, 2026-10-15):** J-Link connected once powered (VTref 3.31 V, Cortex-M4, DID 0x60060507, flash blank); bootloader burned, app flashed at 0x4000, code runs. No display fitted, so it shows nothing.

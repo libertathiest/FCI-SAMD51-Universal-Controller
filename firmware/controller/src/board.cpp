@@ -48,11 +48,11 @@ static bool baseR, baseG, baseB;
 // One pixel, GRB order, bit-banged against the DWT cycle counter (F_CPU 120 MHz: 150 cycles per bit, 48 / 96 high for 0 / 1).
 // Interrupts are off for the 30 us it takes, so send only when the colour changes (it is cached below).
 static const uint8_t LED_LEVEL = 40;                        // out of 255: bright enough to see, easy on the eyes
-static bool dwtOn = false;
 static uint32_t lastSendUs = 0, lastColour = 0xFFFFFFFF;
 
 static void ws2812(uint8_t r, uint8_t g, uint8_t b) {
-  if (!dwtOn) { CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk; DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk; dwtOn = true; }
+  // Re-enable the cycle counter on every send: a J-Link session switches it off on disconnect, and the loop below would then spin forever with interrupts off.
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk; DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
   while (micros() - lastSendUs < 80) {}                     // the last colour must have latched (50 us low)
   const uint32_t pin = 1UL << 10;                           // PB10
   const uint32_t v = ((uint32_t)g << 16) | ((uint32_t)r << 8) | b;

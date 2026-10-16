@@ -16,4 +16,4 @@ Blue and green may look dim at 3.3 V (their LED chips need about 3.0 to 3.2 V); 
 If it misbehaves, a 5 V supply with one series diode (about 4.3 V) or a 74AHCT1G125 level shifter on the data line are the fallbacks.
 
 Brightness: `LED_LEVEL` in `board.cpp` (40 of 255). The colour is sent only when it changes (interrupts are off for about 30 us per send).
-Not yet tried on hardware.
+Verified on hardware 2026-10-16 (3.3 V supply, red/green/blue/white correct). The send routine re-enables the DWT cycle counter every time, because a J-Link disconnect turns it off.
