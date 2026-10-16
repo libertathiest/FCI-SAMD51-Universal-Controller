@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Front label for the FCI SAMD51 Universal Controller handheld: black on white, 1 unit = 1 mm.
+     Reference size 58 x 34 mm (same as the FS10 label); resize the viewBox and rect if the handheld face differs.
+     Print at 100 % on inkjet vinyl with a clear overlaminate; the outline is the cut line. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="58mm" height="34mm" viewBox="0 0 58 34">
+  <rect x="0.2" y="0.2" width="57.6" height="33.6" rx="2.2" fill="#fff" stroke="#000" stroke-width="0.4"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#000" text-anchor="middle">
+    <text x="29" y="7.4" font-size="5.2" font-weight="bold" letter-spacing="0.15">FCI SAMD51</text>
+    <text x="29" y="11.2" font-size="2.9" font-weight="bold" letter-spacing="0.35">UNIVERSAL CONTROLLER</text>
+  </g>
+  <line x1="6" y1="13.2" x2="52" y2="13.2" stroke="#000" stroke-width="0.5"/>
+  <line x1="29.5" y1="16.5" x2="29.5" y2="30" stroke="#000" stroke-width="0.3"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#000">
+    <text x="4" y="19.4" font-size="3" font-weight="bold" letter-spacing="0.2">KNOB</text>
+    <text x="4" y="23.6" font-size="2.6">Turn to select</text>
+    <text x="4" y="27" font-size="2.6">Press to enter</text>
+    <text x="37" y="19.4" font-size="3" font-weight="bold" letter-spacing="0.2">BACK</text>
+    <text x="32" y="23.6" font-size="2.6">Return to top</text>
+  </g>
+  <!-- reverse (back) arrow, drawn as a shape in front of BACK: shaft and head pointing left -->
+  <path d="M 32 18.3 L 34.4 16.1 L 34.4 17.5 L 36 17.5 L 36 19.1 L 34.4 19.1 L 34.4 20.5 Z" fill="#000"/>
+</svg>

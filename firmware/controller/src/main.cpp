@@ -68,12 +68,12 @@ static void splash() {                       // static title scene: unchanged pi
 // Drawn from rotated polygons, no image data.
 struct Fly { float x0, y0, vx, vy, a0, w, size; uint16_t colour; float t0; };
 static const Fly FLY[] = {
-  {  -30, 205,  175, -335,  0.0,  7.0, 40, 0x04FF, 0.00f },
-  {  350, 212, -150, -300,  1.0, -6.0, 34, 0xFD20, 0.20f },
-  {  -20, 222,  120, -365,  2.0,  5.0, 46, 0x07FF, 0.45f },
-  {  340, 195, -115, -285,  3.0, -8.0, 30, 0xFFE0, 0.70f },
-  {  -30, 232,  150, -345,  4.0,  6.5, 38, 0xF81F, 0.95f },
-  {  330, 218, -135, -315,  5.0, -5.5, 36, 0x07E0, 1.20f },
+  {  -30, 205,  175, -335,  0.0,  7.0, 40, 0xFE60, 0.00f },
+  {  350, 212, -150, -300,  1.0, -6.0, 34, 0xFE60, 0.20f },
+  {  -20, 222,  120, -365,  2.0,  5.0, 46, 0xFE60, 0.45f },
+  {  340, 195, -115, -285,  3.0, -8.0, 30, 0xFE60, 0.70f },
+  {  -30, 232,  150, -345,  4.0,  6.5, 38, 0xFE60, 0.95f },
+  {  330, 218, -135, -315,  5.0, -5.5, 36, 0xFE60, 1.20f },
 };
 constexpr float GRAV = 520.0f;                       // px / s^2
 
@@ -92,7 +92,9 @@ static void drawMeter(float cx, float cy, float s, float ang, uint16_t colour) {
   float ca = cosf(ang), sa = sinf(ang);
   meterRect(cx, cy, s, ca, sa, -0.09f, -0.25f,  0.09f, 1.00f, 0xC618);   // probe
   meterRect(cx, cy, s, ca, sa, -0.22f, -0.32f,  0.22f, -0.20f, 0x7BEF);  // flange
-  meterRect(cx, cy, s, ca, sa, -0.36f, -0.97f,  0.36f, -0.32f, colour);  // housing
+  // round transmitter housing: a disc of radius 0.36 centred at local (0, -0.645), turned with the meter
+  const float hx = cx + (0.0f * ca - (-0.645f) * sa) * s, hy = cy + (0.0f * sa + (-0.645f) * ca) * s;
+  ui::tft.fillCircle((int16_t)lroundf(hx), (int16_t)lroundf(hy), (int16_t)lroundf(0.36f * s), colour);
   meterRect(cx, cy, s, ca, sa, -0.22f, -0.84f,  0.22f, -0.52f, 0x0000);  // window frame
   meterRect(cx, cy, s, ca, sa, -0.18f, -0.80f,  0.18f, -0.56f, 0x07E0);  // green display
   meterRect(cx, cy, s, ca, sa, -0.07f, -1.08f,  0.07f, -0.97f, 0x7BEF);  // cable gland
