@@ -24,6 +24,7 @@ constexpr uint16_t DIM = 0x8410;      // grey
 constexpr uint16_t ACCENT = 0x041F;   // blue
 constexpr uint16_t OK = 0x07E0;
 constexpr uint16_t WARN = 0xFD20;     // orange
+constexpr uint16_t LIGHT_ORANGE = 0xFDAC;   // firmware version on the info line
 constexpr uint16_t BAD = 0xF800;
 constexpr uint16_t PANEL = 0x18E3;    // dark grey
 constexpr uint16_t MENU_BAR = 0xC300; // dark orange: the product menu title bar
@@ -37,7 +38,7 @@ void clear();                          // whole screen, then redraws the info li
 void header(const char *title, const char *mode, uint16_t modeColour, uint16_t bar = ACCENT, bool centerTitle = false);
 constexpr uint16_t STATUS_COL = 0x07FF;   // status line default: cyan (the info line is white)
 void status(const char *text, uint16_t colour = STATUS_COL);
-void info();                           // version + RTC; call once a second
+void info();                           // bottom line: the clock, centred; call once a second
 
 // A value that redraws only when its text or colour changes.
 struct Field {

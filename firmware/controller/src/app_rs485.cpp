@@ -52,10 +52,14 @@ void finishFrame() {
   dirty = true;
 }
 
+bool caretOn() { return (millis() / 500) & 1; }          // the selected field's cursor blinks at 1 Hz
+
 void box(int16_t x, const char *title, const char *value, bool selected) {
   ui::tft.fillRoundRect(x, 29, 154, 36, 5, selected ? ui::ACCENT : ui::PANEL);
+  if (selected) ui::tft.drawRoundRect(x, 29, 154, 36, 5, ui::FG);      // white frame on the selected field
   ui::label(x + 7, 33, title, 1, selected ? ui::FG : ui::DIM);
-  ui::put(ui::FNT_BOLD, x + 6, 43, 142, 21, value, ui::FG);
+  ui::put(ui::FNT_TEXTB, x + 6, 43, 136, 21, value, ui::FG);           // Sans Bold 9 pt
+  if (selected && caretOn()) ui::tft.fillRect(x + 146, 45, 3, 16, ui::FG);   // blinking cursor
 }
 
 void draw() {
@@ -63,7 +67,10 @@ void draw() {
   dirty = false;
   bool active = millis() - lastRxMs < 1000;
   wasActive = active;
-  ui::header("RS-485 tester", active ? "RX" : "IDLE", active ? ui::OK : ui::DIM);
+  ui::header("RS-485 tester", "", 0);
+  // state badge: big and high-contrast, so IDLE and RX read from across the bench
+  ui::tft.fillRoundRect(ui::W - 74, 4, 70, 18, 4, active ? ui::OK : ui::FG);
+  ui::put(ui::FNT_TEXTB, ui::W - 74, 4, 70, 18, active ? "RX" : "IDLE", ui::BG, ui::AL_CENTER);
   ui::tft.fillRect(0, 27, ui::W, ui::STATUS_Y - 27, ui::BG);
 
   char b[56];
@@ -120,6 +127,8 @@ void run() {
   }
   bool active = now - lastRxMs < 1000;
   if (active != wasActive) dirty = true;
+  static bool lastCaret = false;
+  if (caretOn() != lastCaret) { lastCaret = caretOn(); dirty = true; }   // cursor blink
   if (dirty && now - lastDrawMs >= 100) draw();
 }
 

@@ -56,7 +56,14 @@ static void splash() {
   ui::put(ui::FNT_BIG, 0, 70, ui::W, 38, "FCI Universal", ui::FG, ui::AL_CENTER);
   ui::put(ui::FNT_BOLD, 0, 108, ui::W, 30, "Controller  SAMD51", ui::FG, ui::AL_CENTER);
   ui::put(ui::FNT_BIG, 0, 150, ui::W, 34, "Firmware " FW_NUMBER, ui::FG, ui::AL_CENTER);
-  ui::put(ui::FNT_TEXT, 0, 184, ui::W, 20, "built " __DATE__, ui::DIM, ui::AL_CENTER);
+  // firmware version and build stamp, just above the clock on the bottom line
+  static const char MONTHS[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+  char mon[4] = {0}; int day = 0, year = 0;
+  sscanf(__DATE__, "%3s %d %d", mon, &day, &year);
+  const int month = (strstr(MONTHS, mon) - MONTHS) / 3 + 1;
+  char fw[40];
+  snprintf(fw, sizeof fw, "FW " FW_NUMBER "  compiled %04d-%02d-%02d %.5s", year, month, day, __TIME__);
+  ui::put(ui::FNT_TEXT, 0, ui::STATUS_Y, ui::W, ui::INFO_Y - 1 - ui::STATUS_Y, fw, ui::LIGHT_ORANGE, ui::AL_CENTER);
 }
 
 // ---- tumbling flow meters: an insertion meter (housing with a window on a long probe) thrown across the splash.
