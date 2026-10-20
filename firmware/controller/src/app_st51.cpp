@@ -243,7 +243,7 @@ void drawDumpRow(int i) {
   if (i < session.dumpCount()) {
     const DumpEntry &e = session.dumpEntry(i);
     int16_t vw = ui::textWidth(ui::FNT_TEXTB, e.value); if (vw > 190) vw = 190;
-    ui::put(ui::FNT_TEXTB, 6, y, 300 - vw - 8, DUMP_RH, e.name, on ? ui::FG : ui::DIM, ui::AL_LEFT);
+    ui::put(ui::FNT_TEXTB, 6, y, 300 - vw - 8, DUMP_RH, e.name, on ? 0xFFE0 : ui::DARK_YELLOW, ui::AL_LEFT);   // labels yellow (bright on the selected blue row)
     ui::put(ui::FNT_TEXTB, 306 - vw, y, vw, DUMP_RH, e.value, ui::FG, ui::AL_RIGHT);
   }
 }
@@ -322,7 +322,7 @@ void drawInfo() {
   ui::header("Meter info", "CLI", ui::OK);
   static const char *const LABEL[5] = { "Serial", "Units", "Line size", "4 mA point", "20 mA point" };
   for (int i = 0; i < 5; i++)
-    ui::put(ui::FNT_TEXTB, 8, INFO_Y0 + i * INFO_DY, 140, 28, LABEL[i], ui::STATUS_COL, ui::AL_LEFT, ui::BG);
+    ui::put(ui::FNT_TEXTB, 8, INFO_Y0 + i * INFO_DY, 140, 28, LABEL[i], ui::DARK_YELLOW, ui::AL_LEFT, ui::BG);
   say("Reading the meter ...");
 }
 

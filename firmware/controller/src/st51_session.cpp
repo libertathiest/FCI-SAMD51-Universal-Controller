@@ -148,7 +148,8 @@ void Session::service() {
   }
   if (op_ == OP_IDLE) { rxLen_ = 0; return; }
   if (waitingEsc_) return;
-  bool complete = rxLen_ && ((now - lastRx_ >= 5 && endsWithPrompt(rx_, rxLen_)) || now - lastRx_ >= 300);
+  uint32_t settle = op_ == OP_DUMP ? 0 : 5;                    // dump rows always end in '>': answer at once, the fastest the 9600 baud link allows
+  bool complete = rxLen_ && ((now - lastRx_ >= settle && endsWithPrompt(rx_, rxLen_)) || now - lastRx_ >= 300);
   if (complete) { classify(rx_, rxLen_, reply_, sent_); replyFresh_ = true; onReply(); }
   else if (!rxLen_ && deadline_ && now > deadline_) {
     // timeout: nothing arrived

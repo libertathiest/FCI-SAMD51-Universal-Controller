@@ -36,6 +36,7 @@ void clear();                          // whole screen, then redraws the info li
 
 // bar = header colour; centerTitle centres the title (no mode tag then).
 void header(const char *title, const char *mode, uint16_t modeColour, uint16_t bar = ACCENT, bool centerTitle = false);
+constexpr uint16_t DARK_YELLOW = 0xBDE0;   // value labels (Meter info)
 constexpr uint16_t STATUS_COL = 0x07FF;   // status line default: cyan (the info line is white)
 void status(const char *text, uint16_t colour = STATUS_COL);
 void info();                           // bottom line: the clock, centred; call once a second
