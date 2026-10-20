@@ -148,7 +148,7 @@ void Session::service() {
   }
   if (op_ == OP_IDLE) { rxLen_ = 0; return; }
   if (waitingEsc_) return;
-  bool complete = rxLen_ && ((now - lastRx_ >= 15 && endsWithPrompt(rx_, rxLen_)) || now - lastRx_ >= 300);
+  bool complete = rxLen_ && ((now - lastRx_ >= 5 && endsWithPrompt(rx_, rxLen_)) || now - lastRx_ >= 300);
   if (complete) { classify(rx_, rxLen_, reply_, sent_); replyFresh_ = true; onReply(); }
   else if (!rxLen_ && deadline_ && now > deadline_) {
     // timeout: nothing arrived
@@ -283,6 +283,21 @@ void Session::dumpStep() {
     dumpDone_ = true; dumpNote_[0] = 0; tries_ = 0;
     if (reply_.kind == K_PROMPT) { conn_ = C_READY; finish(R_OK); return; }
     tx("\r", 1); return;
+  }
+  if (reply_.kind != K_EMPTY && reply_.kind != K_PASSCODE && reply_.nLines) {
+    // The real meter's first D step is "USER Area" / "Change it? >": not a Label:/value pair. Like the browser page, keep
+    // whatever came back as a row and step on with ENTER (the default answer is "no"); only silence or a passcode ends the run.
+    if (nDump_ >= DUMP_MAX) { dumpDone_ = true; cpy(dumpNote_, sizeof dumpNote_, "too many parameters"); tries_ = 0; txLine("Q"); return; }
+    cpy(dump_[nDump_].name, sizeof dump_[nDump_].name, reply_.lines[0]);
+    char v[sizeof dump_[0].value]; v[0] = 0;
+    for (uint8_t i = 1; i < reply_.nLines; i++) {
+      if (i > 1) strncat(v, " ", sizeof v - strlen(v) - 1);
+      strncat(v, reply_.lines[i], sizeof v - strlen(v) - 1);
+    }
+    cpy(dump_[nDump_].value, sizeof dump_[nDump_].value, v);
+    nDump_++;
+    tx("\r", 1);
+    return;
   }
   // timeout or something that is not a parameter
   dumpDone_ = true; tries_ = 0;
