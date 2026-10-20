@@ -1,4 +1,26 @@
-# Project status (updated 2026-10-16)
+# Project status (updated 2026-10-20)
+
+## ST51 brought up on the real meter (2026-10-20)
+- **It works.** Connect, T live flow and the V menu read all answered by a real ST51A. Wiring on this 6-wire cord, by wire, measured with the meter off (ohms to white): **white = GND (J5.1), blue = +5 V (J5.2, the meter powers the board), green = meter TX (J5.3 R1IN, idles -9 V), yellow = meter RX (J5.4 T1OUT, 5.8 kOhm to GND), red = a second 5.8 kOhm input that must be held at +5 V** (tie red to blue); black is not connected. With red floating or alone on J5.4 the meter never answers: a handshake/enable input, like a PC adapter's DTR/RTS. Colours differ from the 025859 drawing, so check any other cord with ohms.
+- Board checks: TX +/-5.5 V correct, loopback J5.4-J5.3 echoes every byte, so the RS-232 path is good.
+- **Fixed:** the live-flow parser needed flow, temp and total; the real T stream has only flow and temp (`ESC L0.000 NMPS`, `30.2 Degrees C`, no total), so the screen sat on "waiting for the meter". Now a group ends at the next ESC L, total optional, temperature unit taken from the meter. Not committed.
+- **Gotcha:** a half-finished V dialog left the meter answering every ENTER with `ESC 04 @@@`; power-cycling the meter cleared it. A power cycle also reboots the board (the meter powers it), so restart `tools/fs10_log.sh` (it also needs two starts after a kill, and a long timer: it stops after its seconds argument).
+- Over USB without the J-Link: `tools/make_uf2.py` makes `.pio/build/fci_uc/firmware.uf2`; double-tap RESET and drop it on FCIBOOT. Settings survive.
+- Still to try on the meter: Meter info (Y, 357), Diagnostics dump (D), then Z. Z screens are still invented.
+
+
+## Next revision (rev B): plan, not started
+- **Storage on J6 (no board change needed for the card):** a microSD breakout on the spare SPI header J6, sharing SERCOM0 with the display. J6 already has MOSI, SCK, MISO, CS_SPARE (PB23, J6 pin 3), 3.3 V and GND. The card gets its own chip select; the display keeps CS on PA11.
+  - Firmware: SdFat on the shared bus, chip selects switched per transfer, card access never during a display DMA transfer.
+  - Output: the D dump as a timestamped CSV (RTC time), written when the user presses push; the existing "send CSV over USB" stays as it is.
+  - Clear `PIN_USB_HOST_ENABLE` (defined on PIN_CS_SPARE in `variant.h`) when the card's chip select uses that pin. Harmless today because USB host is never started.
+- **SAMD71 for rev B (to check against its datasheet before committing):** more RAM and flash than the SAMD51G19A, so long logs and buffers fit. Expect a different package and pinout, so the board, the variant files and the SERCOM/DMA assignments all change. The firmware is written against the SAMD51 peripherals, so it needs a port pass.
+- Not decided: whether rev B keeps the 9-pin display header and J6 as they are.
+
+## Carrying case (idea, not started)
+- Sized for the SAMD51 handheld with its accessories: the 24 V wall power adapter (CE-marked, see the compliance notes), the M12 adapter/cable for the FS10, the RJ12 cable for the ST51 meter, and the printed instructions.
+- Option: a small 24 V power bank in the case, so the unit can run away from mains. Check the bank's output voltage and current against the FS10 and the 24 V input range before buying.
+- Foam or cut-out insert for the handheld, plus a pocket for the instructions sheet.
 
 ## 2026-10-14/15 session
 - **No GitHub push.** Everything is committed locally only (latest `6eb1d36`); the notes live here. Pushes wait until the product is in hand.

@@ -182,17 +182,16 @@ void drawMonitorStatic() {
 
 void drawChart() {
   ui::tft.fillRect(CX, CY, CW, CHH, ui::BG);
+  ui::tft.fillRect(186, 142, 126, 8, ui::BG);
   if (histN < 2) return;
-  const Identity &id = session.identity();
-  float lo, hi;
-  if (id.haveCmin && id.haveCmax && id.cmax > id.cmin) { lo = id.cmin; hi = id.cmax; }
-  else {
-    lo = hi = hist[0];
-    for (int i = 1; i < histN; i++) { if (hist[i] < lo) lo = hist[i]; if (hist[i] > hi) hi = hist[i]; }
-    if (hi - lo < 1e-3f) hi = lo + 1;
-  }
-  ui::tft.drawFastHLine(CX, CY + 1, CW, 0xA800);                          // max line (red)
-  ui::tft.drawFastHLine(CX, CY + CHH - 2, CW, 0x021F);                    // min line (blue)
+  float lo = hist[0], hi = hist[0];                                        // autorange: the span of the history on screen
+  for (int i = 1; i < histN; i++) { if (hist[i] < lo) lo = hist[i]; if (hist[i] > hi) hi = hist[i]; }
+  float big = fabsf(lo) > fabsf(hi) ? fabsf(lo) : fabsf(hi);
+  float minSpan = big * 0.02f > 0.1f ? big * 0.02f : 0.1f;                  // do not blow noise up to full height
+  if (hi - lo < minSpan) { float mid = 0.5f * (hi + lo); lo = mid - 0.5f * minSpan; hi = mid + 0.5f * minSpan; }
+  float pad = 0.1f * (hi - lo); lo -= pad; hi += pad;
+  char sc[24]; snprintf(sc, sizeof sc, "graph %.4g..%.4g", lo, hi);
+  ui::label(312 - (int16_t)strlen(sc) * 6, 142, sc, 1, ui::DIM);
   int16_t px = 0, py = 0;
   for (int i = 0; i < histN; i++) {
     float t = (hist[i] - lo) / (hi - lo); if (t < 0) t = 0; if (t > 1) t = 1;
@@ -208,8 +207,9 @@ void updateMonitor() {
   if (m.groups == 0) { ui::field(fFlow, "--"); ui::field(fTemp, "waiting for the meter ..."); ui::field(fTotal, ""); return; }
   snprintf(b, sizeof b, "%.1f", m.flow); ui::field(fFlow, b);
   ui::put(ui::FNT_BOLD, 214, 44, 98, 30, m.unit, ui::DIM, ui::AL_LEFT, ui::BG);
-  snprintf(b, sizeof b, "%.1f Degrees F", m.temp); ui::field(fTemp, b);
-  snprintf(b, sizeof b, "Total %.1f", m.total); ui::field(fTotal, b);
+  snprintf(b, sizeof b, "%.1f %s", m.temp, m.tunit[0] ? m.tunit : "Degrees F"); ui::field(fTemp, b);
+  if (m.hasTotal) snprintf(b, sizeof b, "Total %.1f", m.total); else b[0] = 0;
+  ui::field(fTotal, b);
   if (m.groups != lastGroups) {
     lastGroups = m.groups;
     if (histN < CH_N) hist[histN++] = m.flow; else { memmove(hist, hist + 1, (CH_N - 1) * sizeof(float)); hist[CH_N - 1] = m.flow; }

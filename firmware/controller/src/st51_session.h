@@ -24,7 +24,8 @@ struct Identity {
 const char *unitsName(int code);                           // 0 SFPS 1 SCFM 2 SCFH 3 LB/H 4 GPM 5 SMPS 6 NCMH 7 NCMM 8 KG/H 9 LPM
 
 struct Monitor {
-  float flow, temp, total; char unit[12];
+  float flow, temp, total; char unit[12]; char tunit[12];   // tunit: the temperature unit the meter prints
+  bool hasTotal;                                           // the stream carried a third (total) line
   uint32_t groups;                                         // complete T groups seen
   uint32_t lastMs;                                         // time of the last complete group
 };
@@ -74,6 +75,7 @@ class Session {
   void finish(Result r);
   bool collect();                                          // gather bytes; true when a reply is complete
   void feedMonitor(const char *b, size_t n);
+  void commitGroup(uint32_t now);
   void onReply();
   void identityStep();
   void dumpStep();
@@ -88,7 +90,7 @@ class Session {
   Info reply_; bool replyFresh_ = false;
   Identity id_ = {};
   Monitor mon_ = {};
-  uint8_t gIdx_ = 0; bool gActive_ = false; char gLine_[32]; uint8_t gLen_ = 0; float gv_[3]; char gunit_[12];
+  uint8_t gIdx_ = 0; bool gActive_ = false; char gLine_[32]; uint8_t gLen_ = 0; float gv_[3]; char gunit_[12]; char tunit_[12];
   DumpEntry dump_[DUMP_MAX]; int nDump_ = 0; bool dumpDone_ = false; char dumpNote_[40];
   char sent_[24] = "";                                    // the last text sent: the meter echoes it
   bool waitingEsc_ = false, escPend_ = false;

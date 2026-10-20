@@ -12,8 +12,11 @@ static const uint16_t MODE_MS = 900;        // wait when probing for the letter 
 static const uint16_t ESC_GAP_MS = 150;     // between ESC and the ENTER that follows it
 
 const char *unitsName(int code) {
-  static const char *const n[10] = { "SFPS", "SCFM", "SCFH", "LB/H", "GPM", "SMPS", "NCMH", "NCMM", "KG/H", "LPM" };
-  return code >= 0 && code < 10 ? n[code] : "?";
+  static const char *const n[10] = { "SFPS", "SCFM", "SCFH", "LB/H", "GPM", "SMPS", "NCMH", "NCMM", "KG/H", "LPM" };   // 0..9: from the simulator, not confirmed on a real meter
+  if (code == 11) return "NMPS";                                // confirmed on a real ST51A 2026-10-20 (REU = 11, the T stream prints NMPS)
+  if (code >= 0 && code < 10) return n[code];
+  static char other[12]; snprintf(other, sizeof other, "unit %d", code);   // a code we have not seen named yet
+  return other;
 }
 
 static void cpy(char *dst, size_t cap, const char *src) { size_t n = strlen(src); if (n >= cap) n = cap - 1; memcpy(dst, src, n); dst[n] = 0; }
@@ -52,7 +55,7 @@ void Session::readIdentity() {
 void Session::startMonitor() {
   begin(OP_MONITOR, 0);
   deadline_ = 0; gActive_ = false; gLen_ = 0; gIdx_ = 0; escPend_ = false; gHave_ = 0;
-  mon_.groups = 0; mon_.lastMs = 0;
+  mon_.groups = 0; mon_.lastMs = 0; mon_.hasTotal = false; mon_.tunit[0] = 0;
   txLine("T");
 }
 
@@ -85,13 +88,23 @@ void Session::sendEsc() {
 }
 
 // ---------------------------------------------------------------- monitor stream (T)
+void Session::commitGroup(uint32_t now) {
+  mon_.flow = gv_[0]; mon_.temp = gv_[1];
+  mon_.hasTotal = (gHave_ & 4) != 0; mon_.total = mon_.hasTotal ? gv_[2] : 0;
+  cpy(mon_.unit, sizeof mon_.unit, gunit_); cpy(mon_.tunit, sizeof mon_.tunit, tunit_);
+  mon_.groups++; mon_.lastMs = now; gHave_ = 0; gActive_ = false; gIdx_ = 0;
+}
+
 void Session::feedMonitor(const char *b, size_t n) {
   uint32_t now = io_.now(io_.ctx);
   for (size_t i = 0; i < n; i++) {
     unsigned char c = (unsigned char)b[i];
     if (escPend_) {
       escPend_ = false;
-      if (c == 'L') { gActive_ = true; gIdx_ = 0; gLen_ = 0; gHave_ = 0; }     // ESC L starts a group: flow, temp, total
+      if (c == 'L') {                                                         // ESC L starts a group: flow, temp, total (total optional)
+        if ((gHave_ & 3) == 3) commitGroup(now);                              // the previous group had only flow and temp
+        gActive_ = true; gIdx_ = 0; gLen_ = 0; gHave_ = 0;
+      }
       continue;
     }
     if (c == 0x1B) { escPend_ = true; continue; }
@@ -112,10 +125,8 @@ void Session::feedMonitor(const char *b, size_t n) {
       if (slot > 2) continue;
       gv_[slot] = v; gHave_ |= 1 << slot;
       if (slot == 0) cpy(gunit_, sizeof gunit_, unit);
-      if (gHave_ == 7) {
-        mon_.flow = gv_[0]; mon_.temp = gv_[1]; mon_.total = gv_[2]; cpy(mon_.unit, sizeof mon_.unit, gunit_);
-        mon_.groups++; mon_.lastMs = now; gHave_ = 0; gActive_ = false; gIdx_ = 0;
-      }
+      if (slot == 1) cpy(tunit_, sizeof tunit_, unit);
+      if (gHave_ == 7) commitGroup(now);
       continue;
     }
     if (c >= 0x20 && c < 0x7F && gLen_ < sizeof gLine_ - 1) gLine_[gLen_++] = (char)c;
@@ -238,7 +249,7 @@ void Session::identityStep() {
     char *e;
     switch (k) {
       case 0: if (ok && v[0]) { cpy(id_.serial, sizeof id_.serial, v); id_.haveSerial = true; } break;
-      case 1: { long u = strtol(v, &e, 10); if (ok && e != v && *e == 0 && u >= 0 && u <= 9) { id_.unitsCode = (int)u; id_.haveUnits = true; } break; }
+      case 1: { long u = strtol(v, &e, 10); if (ok && e != v && *e == 0 && u >= 0 && u <= 99) { id_.unitsCode = (int)u; id_.haveUnits = true; } break; }
       case 2: { float f = strtof(v, &e); if (ok && e != v) { id_.lineSize = f; id_.haveLine = true; } break; }
       case 3: { float f = strtof(v, &e); if (ok && e != v) { id_.cmin = f; id_.haveCmin = true; } break; }
       case 4: { float f = strtof(v, &e); if (ok && e != v) { id_.cmax = f; id_.haveCmax = true; } break; }

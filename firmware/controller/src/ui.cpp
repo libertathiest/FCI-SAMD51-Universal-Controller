@@ -174,9 +174,14 @@ void header(const char *title, const char *mode, uint16_t modeColour, uint16_t b
   tft.fillRect(0, 0, W, HEADER_H, bar);
   ftext(&FreeSansBold12pt7b, 6, 0, W - 12, HEADER_H, title, FG, centerTitle);
   if (!centerTitle && mode && *mode) {
-    int16_t mw = strlen(mode) * 6 + 8;
-    tft.fillRoundRect(W - mw - 4, 5, mw, 16, 3, modeColour);
-    text(W - mw, 9, mode, 1, BG, modeColour);
+    if (strlen(mode) == 1) {                                 // a single letter (T): larger badge, size-2 text
+      tft.fillRoundRect(W - 30, 2, 26, 22, 4, modeColour);
+      text(W - 30 + 8, 6, mode, 2, BG, modeColour);
+    } else {
+      int16_t mw = strlen(mode) * 6 + 8;
+      tft.fillRoundRect(W - mw - 4, 5, mw, 16, 3, modeColour);
+      text(W - mw, 9, mode, 1, BG, modeColour);
+    }
   }
 }
 
