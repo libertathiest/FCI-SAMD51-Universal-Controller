@@ -5,7 +5,7 @@ items: [STATUS.md](STATUS.md). The model is `../mechanical/BioResonance-Probe.FC
 
 ## What you are building
 A pistol-grip wand. A 30 mm vibration speaker in the head pushes a light shaft back and forth, about 3 mm of travel. The
-shaft slides in two bronze bushings, which take the side force so the speaker's springs do not. A printed 8 mm tip on the end of
+shaft slides in two nylon bushings, which take the side force so the speaker's springs do not. A printed 8 mm tip on the end of
 the shaft holds a tuning fork. A 3.5 mm jack in the butt of the grip takes the signal from the controller's amplifier, below
 400 Hz.
 
@@ -21,12 +21,12 @@ Open `BioResonance-Probe.FCStd` in FreeCAD, run the `build_probe.py` macro once,
 - Parts: `Probe_Half_L`, `Probe_Half_R`, `Tip_Overlay_8mm`. Export each as STEP, or print from the macro's output.
 - Material: ABS, ASA or PETG. Not PLA.
 - Lay each half flat on its split face (the open side up). No supports.
-- First print one half only, and check the bushings press into their pockets (12.1 mm) and the speaker sits in its pocket
+- First print one half only, and check the bushings press into their pockets (10.7 mm) and the speaker sits in its pocket
   with the foam on, before you print the second.
 
 ## 2. Make the shaft (about an hour, no lathe)
 Full detail is in [shaft-build.md](shaft-build.md). In short:
-1. **Plug:** clamp the 6 mm rod in a vise. Drill 4.2 mm about 5 mm deep, tap M5 3.5 mm deep, then hacksaw off an 8 mm piece and file
+1. **Plug:** clamp the 6 mm rod in a vise. Drill 4.2 mm straight through, tap M5 x 0.8 straight through, then hacksaw off an 8 mm piece and file
    it flat. Sand the rod if needed so it slides into the tube.
 2. **Tube:** cut the carbon tube to 48 mm (mask on), deburr, sand both ends square. Check it slides freely in a bushing.
 3. **Glue the plug in** with structural epoxy so it stands 0.5 mm out of the tube's rear end (use a shim). Keep epoxy out of the thread.

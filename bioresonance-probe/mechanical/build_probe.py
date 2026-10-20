@@ -51,17 +51,19 @@ SPK_BACK_PAD = 1.5            # foam behind the speaker
 BACK_T = 3.0                  # rear wall behind the pad (used when the heat-sink cap is off)
 # aluminum heat-sink cap behind the speaker (turned on the lathe); 0 removes it completely
 HEATSINK_ON = 1
-CAP_D = 30.0                  # cap diameter (a bought 30 mm round disc; pocket is the speaker's rear pocket)
-CAP_T = 10.0                  # cap body thickness (thermal mass)
-CAP_LIP_T = 2.0               # printed lip behind the cap that holds it in
-CAP_WIN_D = 26.0              # window through the lip (plain disc: its rear face shows here; turned cap: boss diameter + 0.4)
+CAP_D = 28.5                  # Fischer ICK S R 28,5 x 6,5 pin heat sink: diameter 28.5 (datasheet)
+CAP_T = 2.0                   # heat-sink base plate thickness (datasheet 2 mm; the pins stand behind it)
+PIN_H = 4.5                   # pin length behind the plate (6.5 total - 2 plate, datasheet)
+PIN_ZONE_D = 22.0             # pin field diameter (PLACEHOLDER: the pin layout is not on the datasheet)
+CAP_LIP_T = 4.5               # printed lip behind the cap: deep enough that the pins sit inside the rear wall, not outside it
+CAP_WIN_D = 26.0              # window through the lip: clears the 22 mm pin field
 CAP_OUT = 3.0                 # boss sticks out past the lip
-CAP_BOSS = 0                  # 0 = plain bought 30 x 10 disc (chosen); 1 = turned cap with a finned boss (set CAP_D 31.2, CAP_WIN_D 22)
+CAP_BOSS = 0                  # 0 = bought pin heat sink (chosen); 1 = turned cap with a finned boss (old option, not used)
 SHOULDER_T = 3.0              # wall in front of the speaker rim (holds the speaker in)
 # shaft and bushings
 SHAFT_D = 8.0                 # turned 8 mm rod (the 8 mm tuning-fork overlay fits it)
 SHAFT_OUT = 12.0              # shaft sticks out beyond the nose (your spec)
-SHAFT_TAP_DEPTH = 3.5         # M5 tapped hole in the rear plug (stud is 2.65 mm above the springs, so 0.85 mm spare)
+SHAFT_TAP_DEPTH = 8.0         # M5 tap runs through the whole 8 mm plug (no depth to specify); the stud needs only 2.65 mm
 SHAFT_BORE_D = 6.0            # shaft = 8 x 6 mm tube (carbon fibre) with a solid plug in the rear end (0 = solid rod)
 PLUG_PROUD = 0.5              # the plug stands this far out of the tube's rear end, so only the 6 mm plug touches the hub
 PLUG_IN = 7.5                 # plug length glued inside the tube (total plug 8 mm)
@@ -69,8 +71,8 @@ TIP_ON = 1                    # printed tip add-on for a tuning fork (0 = bare t
 TIP_LEN = 10.0                # add-on length beyond the tube end (8 mm diameter, domed)
 TIP_PLUG_L = 8.0              # plug length that glues into the tube
 SHAFT_GAP = 4.5               # rear bushing flange to the shaft's rear face: 3 mm measured travel + 1.5 mm
-BUSH_ID, BUSH_OD, BUSH_L = 8.0, 12.0, 8.0    # flanged bushing 8 x 12 x 8 (Uxcell sintered bronze); length includes the flange
-FLANGE_D, FLANGE_T = 16.0, 2.0
+BUSH_ID, BUSH_OD, BUSH_L = 8.0, 10.6, 12.0    # Kozelo nylon flanged bushing 8 x 10.6 x 12 (Amazon, 12-pack); length includes the flange
+FLANGE_D, FLANGE_T = 16.0, 1.5             # flange per the Kozelo listing
 BUSH_FIT = 0.1                # pocket diameter = OD + this
 BUSH_SPACE = 24.0             # centre-to-centre between the two bushings
 R_FRONT = 12.0                # chamber radius in front of the speaker rim: clears the springs, leaves the 3 mm rim ring as the seat (measure the rim's inside diameter)
@@ -526,6 +528,8 @@ jack = jk.copy()
 jack.Placement = P(mm)
 if HEATSINK_ON:
     cap = zcyl(Z_CAP_B, Z_CAP_F, CAP_D)
+    # pins: a placeholder envelope (22 mm field, 4.5 mm long) behind the plate; the real pin layout is not on the datasheet
+    cap = cap.fuse(zcyl(Z_CAP_B - PIN_H, Z_CAP_B, PIN_ZONE_D))
     if CAP_BOSS:
         cap = cap.fuse(zcyl(Z_BACK - CAP_OUT, Z_CAP_B, CAP_WIN_D - 0.4))
         for r_ in (3.5, 7.0):                                      # turned fins: ring grooves in the back
@@ -533,17 +537,15 @@ if HEATSINK_ON:
                 zcyl(Z_BACK - CAP_OUT - 2.0, Z_BACK - CAP_OUT + 7.0, 2 * r_ - 1.5)))
     cap = cap.cut(Part.makeCylinder(WIRE_D / 2, R_HEAD - R_POCKET_R + 12.0,
                                     V(0, -R_POCKET_R + 1.0, z_wire), V(0, -1, 0)))   # wire notch
-    print(f"Heat-sink cap ({'turned, finned boss' if CAP_BOSS else 'plain bought disc'}): D {CAP_D:.1f} x {CAP_T:.0f} body, boss out {CAP_OUT if CAP_BOSS else 0:.0f}, about {cap.Volume * 2.7e-3:.0f} g aluminum")
-# shaft as two parts you can build: carbon tube + turned aluminum plug (M5 tap drill 4.2, two glue grooves)
+    print(f"Heat-sink (Fischer ICK S R 28,5 x 6,5): plate D {CAP_D:.1f} x {CAP_T:.1f}, pins {PIN_H:.1f} long in a {PIN_ZONE_D:.0f} mm field (placeholder), about {cap.Volume * 2.7e-3:.1f} g aluminum (datasheet 4.41 g)")
+# shaft as two parts you can build: carbon tube + turned aluminum plug (M5 tap drill 4.2, no glue grooves)
 if SHAFT_BORE_D > 0:
     z_tube0 = Z_SHAFT_B + PLUG_PROUD                             # the tube's rear end
     shaft_tube = zcyl(z_tube0, SHAFT_OUT, SHAFT_D).cut(zcyl(z_tube0 - 1.0, SHAFT_OUT + 1.0, SHAFT_BORE_D))
     PLUG_D = SHAFT_BORE_D - 0.05                                 # slides into the tube with a 0.025 mm glue line
     shaft_plug = zcyl(Z_SHAFT_B, z_tube0 + PLUG_IN, PLUG_D).cut(zcyl(Z_SHAFT_B - 1.0, Z_SHAFT_B + SHAFT_TAP_DEPTH, 4.2))
-    for zg in (z_tube0 + 2.0, z_tube0 + 5.0):                    # shallow ring grooves hold the epoxy
-        shaft_plug = shaft_plug.cut(zcyl(zg - 0.4, zg + 0.4, PLUG_D + 1.0).cut(zcyl(zg - 1.0, zg + 1.0, PLUG_D - 0.6)))
     print(f"Plug: {PLUG_D:.2f} mm dia x {PLUG_PROUD + PLUG_IN:.1f} mm long ({PLUG_IN:.1f} in the tube, {PLUG_PROUD:.1f} proud), "
-          f"tap drill 4.2 then M5 x {SHAFT_TAP_DEPTH:.1f} deep, two 0.8 x 0.3 mm glue grooves")
+          f"tap drill 4.2 then M5 x {SHAFT_TAP_DEPTH:.1f} through (no glue grooves)")
     shaft_parts = [("Shaft_Tube_CF", shaft_tube), ("Shaft_Plug_Al", shaft_plug)]
 else:
     shaft_parts = [("Shaft_8mm", shaft)]
@@ -645,7 +647,7 @@ if SHAFT_BORE_D > 0:
     print(f"  tube:     {SHAFT_D:.0f} x {SHAFT_BORE_D:.0f} x {SHAFT_OUT - Z_SHAFT_B - PLUG_PROUD:.1f} mm carbon fibre")
     print(f"  plug:     {SHAFT_BORE_D - 0.05:.2f} mm rod, {PLUG_PROUD + PLUG_IN:.1f} mm long ({PLUG_PROUD:.1f} proud), drill 4.2, tap M5 x {SHAFT_TAP_DEPTH:.1f}")
 if HEATSINK_ON:
-    print(f"  heat sink: {CAP_D:.0f} x {CAP_T:.0f} mm aluminum disc + {SPK_BACK_PAD:.1f} mm thermal pad ({'finned boss' if CAP_BOSS else 'plain'})")
+    print(f"  heat sink: Fischer ICK S R 28,5 x 6,5 (plate {CAP_D:.1f} x {CAP_T:.1f} mm, pins {PIN_H:.1f} mm) + {SPK_BACK_PAD:.1f} mm thermal pad")
 rooms = {}
 for kind, (_y, _z, xo, end, _c) in zip(kinds, SCREWS):                # one length per kind: the shortest room
     rooms.setdefault(kind, []).append(end + xo - 3.0)

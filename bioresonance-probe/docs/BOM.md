@@ -1,38 +1,32 @@
 # Bioresonance probe (the wand) - bill of materials
 
-Version 2026-10-11. Sizes come from the build script (`../mechanical/build_probe.py`); the full build steps are in
+Version 2026-10-11, tidied 2026-10-17. Sizes come from the build script (`../mechanical/build_probe.py`); the full build steps are in
 [build-instructions.md](build-instructions.md) and the shaft details in [shaft-build.md](shaft-build.md).
 "Have" means it's already in your stock.
 
-## Printed (3 parts)
+## To order (checklist)
+- [ ] **2 x flanged bushing**, nylon, black: 8 mm bore x 10.6 mm OD x 12 mm long, 16 mm flange x 1.5 mm (Kozelo 12-pack, Amazon). Both go in the head.
+- [ ] **1 x carbon fibre tube**, 8 mm OD x 6 mm ID, at least 50 mm long (cut to 48 mm). Check the 8 x 6 size is in the listing.
+- [ ] **1 x round rod**, 6 mm aluminum or brass, about 100 mm (only an 8 mm piece is used, for the plug).
+- [ ] **1 x Fischer ICK S R 28,5 x 6,5 pin heat sink** (Digikey), Ø 28.5 x 6.5 mm, 2 mm plate, 4.41 g, 17.3 K/W natural convection. Replaces the 30 mm bar disc.
+- [ ] **1 x thermal conductive foil or adhesive** for the heat sink (Fischer WLFT 404 D 28,5 or the adhesive equivalent), sold separately. Check which fits the speaker pad.
+- [ ] **1 x 30-minute structural epoxy**, only if you don't have one.
+- [ ] **1 x medium (blue) thread-locker**, only if you don't have one.
+
+## From stock (check before you order)
+- [ ] **1 x vibration speaker**, Qian Yin 30 mm, 8 ohm 5 W, M5 centre stud, spiral spring. Limit the drive to under 5 W (the TPA3118 at 12 V can push about 7 to 8 W).
+- [ ] **1 x 35PRM3 3.5 mm jack** with its knurled nut.
+- [ ] **M3 self-tapping screws**: 2 x 16 mm (nose), 2 x 8 mm (ears), 4 x 20 mm (grip columns).
+- [ ] **Foam tape**, about 1.5 mm, closed cell (speaker side only).
+- [ ] **Thin silicone wire**, two colours, 2 x 150 mm.
+- [ ] **Solder**.
+
+## Printed (3 parts, in the 3D model)
 | Qty | Part | Notes |
 |----:|------|-------|
-| 1 | Body half, left (`Probe_Half_L`) | print flat on its split face, no supports; ABS, ASA or PETG, not PLA (the speaker can get warm) |
+| 1 | Body half, left (`Probe_Half_L`) | print flat on its split face, no supports; PETG, or ABS/ASA with an enclosure (not PLA; the speaker can get warm) |
 | 1 | Body half, right (`Probe_Half_R`) | same; this is the smooth side with no visible screw holes |
 | 1 | Tip add-on (`Tip_Overlay_8mm`) | 8 mm diameter, domed, 10 mm past the tube end, with a 5.9 mm plug that glues into the tube; the tuning fork attaches here |
-
-## Buy
-| Qty | Part | Spec | Source | Status |
-|----:|------|------|--------|--------|
-| 2 | Flanged bushing | 8 mm bore x 12 mm OD x 8 mm long (flange 16 x 2 mm included in the length), sintered bronze | [Uxcell 8x12x8 mm, 2-pack](https://www.walmart.com/ip/402853900) | buy |
-| 1 | Carbon fibre tube | 8 mm OD x 6 mm ID, cut to 48 mm | [Ready Made RC, 1 m for $13.82](https://www.readymaderc.com/collections/airplanes/build-and-repair-parts/carbon-fiber-strips-tubes-spars/carbon-fiber-tubes) (check the 8 x 6 size is listed); aluminum alternative: [goBilda 4100 tube 6 x 8 mm](https://www.gobilda.com/4100-series-aluminum-tube-6mm-id-x-8mm-od-200mm-length/) | buy |
-| 1 | Round rod for the plug | 6 mm diameter, aluminum or brass, about 100 mm (you need an 8 mm piece) | [Motedis 6 mm aluminum](https://www.motedis.es/en/Round-bar-Aluminium-6mm) or [RS PRO 6 mm brass](https://uk.rs-online.com/web/p/metal-bars-metal-rods/0682630) | buy |
-| 1 | Aluminum disc (heat sink) | 30 mm diameter x 10 mm thick, about 19 g | 30 mm round aluminum bar, hacksaw a 10 mm slice; or [Edmund Optics 30 mm blank, part 85704](https://www.edmundoptics.com.tw/document/download/379192) | buy (optional) |
-| 1 | Thermal pad | silicone, 1.5 mm thick, cut to a 28 mm disc | any 1.5 mm silicone pad | buy (with the disc) |
-| 1 | Structural epoxy | 30 minute type (not 5 minute) | hardware store | have or buy |
-| 1 | Thread-locker | medium strength (blue) | hardware store | have or buy |
-
-## From your stock
-| Qty | Part | Spec | Notes |
-|----:|------|------|-------|
-| 1 | Vibration speaker | Qian Yin 30 mm, spiral spring, M5 centre stud (4.9 mm, 2.65 mm tall above the springs), travel about 3 mm; labelled 4 ohm 8 W or 8 ohm 5 W | have (15); the TPA3118 can drive 4 ohm, but limit the drive level |
-| 1 | 3.5 mm jack | Switchcraft 35PRM3 panel jack with its knurled nut | have; wire tip and ring only, nothing on the sleeve |
-| 2 | M3 self-tapping screw | 16 mm | nose |
-| 2 | M3 self-tapping screw | 8 mm | ears on top of the head |
-| 4 | M3 self-tapping screw | 20 mm | grip columns |
-| 1 | Foam tape | about 1.5 mm, closed cell | around the speaker's side only |
-| 2 | Wire | thin silicone, about 150 mm each, two colours | speaker to jack |
-| - | Solder | | jack lugs and speaker pads |
 
 ## Tools
 M5 x 0.8 tap and tap handle (have), 4.2 mm drill bit, hand drill or drill press, small vise, hacksaw, files, fine sandpaper (220 and
@@ -42,4 +36,4 @@ M5 x 0.8 tap and tap handle (have), 4.2 mm drill bit, hand drill or drill press,
 - **Without the heat sink:** set `HEATSINK_ON` to 0; skip the disc and the thermal pad.
 - **Finned heat sink:** a turned finned cap runs cooler (34 °C per watt against 43 °C for the plain disc) but needs a lathe; a
   round pin-fin heat sink such as the Fischer ICK S R 28.5 x 12.5 would also work but is not modelled.
-- **Plastic bushings** (igus iglidur GFM-0810-10 or GFM-0812-06) were considered and dropped for the 8 x 12 x 8 bronze ones.
+- **Bronze bushings** (Uxcell 8 x 12 x 8 sintered bronze) were the first choice; dropped for nylon (quieter, no oil) after the noise complaint.

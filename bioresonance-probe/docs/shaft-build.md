@@ -11,12 +11,12 @@ carries the push, and a small turned aluminum plug carries the M5 thread.
    |plug|                    carbon tube 8 x 6 x 48                |plug|  dome
    +----+---------------------------------------------------------+----+--------
    <-8->                                                           <-8->
-   M5 tapped 3.5 deep                                              5.9 mm plug, glued
+   M5 tapped through                                              5.9 mm plug, glued
 ```
 
 Overall shaft length 48.5 mm: the tube is 48 mm and the plug stands 0.5 mm out of its rear end. The
 plug's end face sits on the speaker's hub, and the tip add-on adds 10 mm beyond the tube end. All sizes come from the build script
-(`SHAFT_BORE_D`, `SHAFT_BORE_DEPTH`, `SHAFT_TAP_DEPTH`, `STUD_H`, `TIP_LEN`, `TIP_PLUG_L`).
+(`SHAFT_BORE_D`, `SHAFT_TAP_DEPTH` (now the full plug length, through), `STUD_H`, `TIP_LEN`, `TIP_PLUG_L`).
 
 ## Parts
 | Part | Size | Material |
@@ -30,10 +30,9 @@ Buy 6 mm round rod, aluminum or brass (a metric 6 mm round; 1/4 inch = 6.35 mm i
 1. Check the rod fits the tube bore. If it is a hair too big, polish it with 400 grit wrapped around it until it
    slides in with a very small gap (a glue line up to about 0.1 mm is fine for epoxy).
 2. While the rod is still long, clamp it in a vise (soft jaws, or wrap it in a rag) with 20 mm sticking up. Drill 4.2 mm
-   down the end, about 5 mm deep (tape on the drill bit as a depth flag), then tap M5 x 0.8, 3.5 mm deep. The long rod
-   makes it easy to keep everything straight. Lightly countersink the mouth with a larger drill by hand.
+   straight through the rod, then tap M5 x 0.8 straight through. No depth to set: the cut plug is 8 mm long and the thread
+   runs its whole length. The long rod makes it easy to keep everything straight. Lightly countersink the mouth by hand.
 3. Hacksaw the plug off at 8 mm long, file the cut end flat and square, and chamfer the end that goes into the tube.
-4. Optional: two or three light file or hacksaw nicks around the plug give the epoxy something to grip. They are not needed.
 
 ## Assembly
 1. Cut the tube to 48 mm with a fine blade or a cut-off wheel, wearing a mask. Carbon dust is a lung

@@ -101,7 +101,7 @@ clear a cell to restore the default). Preview: `docs/probe-preview-cutaway.png`.
   the speaker's actual height, the stroke (SHAFT_GAP, 6 mm room).
 - Speaker label on the unit photographed: 4 ohm 8 W. TPA3118 min load is 4 ohm, so limit the drive.
 
-## Bushings (decided 2026-10-10)
+## Bushings (2026-10-18: nylon, Kozelo 8 x 10.6 x 12 mm, chosen for quiet running; earlier bronze choice superseded)
 Uxcell flanged sintered-bronze bushings, 8 mm bore x 12 mm OD x 8 mm long (flange 16 x 2 mm,
 length includes the flange), 2 per probe. Model: BUSH_L 8, FLANGE_T 2; the front flange
 sits in a recess in the nose face, the rear flange sits behind the wall in the chamber.
