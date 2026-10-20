@@ -60,20 +60,20 @@ static void splash() {                       // static title scene: unchanged pi
   sscanf(__DATE__, "%3s %d %d", mon, &day, &year);
   const int month = (strstr(MONTHS, mon) - MONTHS) / 3 + 1;
   char fw[40];
-  snprintf(fw, sizeof fw, "FW " FW_NUMBER "  compiled %04d-%02d-%02d %.5s", year, month, day, __TIME__);
+  snprintf(fw, sizeof fw, "compiled %04d-%02d-%02d %.5s", year, month, day, __TIME__);
   ui::put(ui::FNT_TEXT, 0, ui::STATUS_Y, ui::W, ui::INFO_Y - 1 - ui::STATUS_Y, fw, ui::LIGHT_ORANGE, ui::AL_CENTER);
 }
 
 // ---- tumbling flow meters: an insertion meter (housing with a window on a long probe) thrown across the splash.
 // Drawn from rotated polygons, no image data.
 struct Fly { float x0, y0, vx, vy, a0, w, size; uint16_t colour; float t0; };
-static const Fly FLY[] = {
-  {  -30, 205,  175, -335,  0.0,  7.0, 40, 0xFE60, 0.00f },
-  {  350, 212, -150, -300,  1.0, -6.0, 34, 0xFE60, 0.20f },
-  {  -20, 222,  120, -365,  2.0,  5.0, 46, 0xFE60, 0.45f },
-  {  340, 195, -115, -285,  3.0, -8.0, 30, 0xFE60, 0.70f },
-  {  -30, 232,  150, -345,  4.0,  6.5, 38, 0xFE60, 0.95f },
-  {  330, 218, -135, -315,  5.0, -5.5, 36, 0xFE60, 1.20f },
+static const Fly FLY[] = {                          // thrown up from the bottom edge, up to the top of the screen, then down
+  {  -30, 205,  175, -480,  0.0f,  7.0f, 40, 0xFE60, 0.00f },
+  {  350, 212, -150, -480,  1.0f, -6.0f, 34, 0xFE60, 0.25f },
+  {  -20, 222,  120, -480,  2.0f,  5.0f, 46, 0xFE60, 0.50f },
+  {  340, 195, -115, -480,  3.0f, -8.0f, 30, 0xFE60, 0.75f },
+  {  -30, 232,  150, -480,  4.0f,  6.5f, 38, 0xFE60, 1.00f },
+  {  330, 218, -135, -480,  5.0f, -5.5f, 36, 0xFE60, 1.20f },
 };
 constexpr float GRAV = 520.0f;                       // px / s^2
 
@@ -107,6 +107,7 @@ static void splashFrame(float t) {
   if (first) { ui::clear(); first = false; }        // the only full-screen clear
   for (int i = 0; i < 6; i++) if (had[i]) { ui::tft.fillRect(bx[i], by[i], bw[i], bh[i], ui::BG); had[i] = false; }
   splash();                                         // static scene: redraws the same pixels, so nothing changed is sent
+  ui::info();                                       // the clock line under the meters: erased with their boxes, so drawn again every frame
   int n = 0;
   for (const Fly &f : FLY) {
     float u = t - f.t0;
@@ -122,7 +123,7 @@ static void splashFrame(float t) {
 }
 
 // Runs until the knob turns or a button is pressed. The two start-up chirps play at the start; the meters keep
-// tumbling (the throws repeat every 3 s) and the LED keeps its rainbow. The event that ends it is used up here,
+// tumbling (the throws repeat every 3.6 s) and the LED keeps its rainbow. The event that ends it is used up here,
 // so it does not also act in the app.
 static void splashAnimate() {
   uint32_t t0 = millis();
@@ -131,7 +132,7 @@ static void splashAnimate() {
     uint32_t ms = millis() - t0;
     if (!c1) { board::beep(480, 160); c1 = true; }
     if (!c2 && ms >= 240) { board::beep(480, 160); c2 = true; }
-    splashFrame(fmodf(ms / 1000.0f, 3.0f));
+    splashFrame(fmodf(ms / 1000.0f, 3.6f));
     static uint8_t sec = 0xFF;
     if (board::now().s != sec) { sec = board::now().s; ui::info(); }   // the clock keeps running
     board::rainbow(ms);

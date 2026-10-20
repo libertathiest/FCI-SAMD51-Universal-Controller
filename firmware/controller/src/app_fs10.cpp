@@ -921,7 +921,7 @@ void run() {
 void input(board::Event e) {
   if (mode != MONITOR) { programmerInput(e); return; }
   // Monitor: turn or push the knob for the FS10 menu (panel = back to products, handled in main.cpp).
-  if (e.type == board::EV_TURN || e.type == board::EV_PRESS || e.type == board::EV_LONG || (e.type == board::EV_PANEL && usbMode)) {
+  if (e.type == board::EV_TURN || e.type == board::EV_PRESS || e.type == board::EV_LONG) {
     if (usbMode) { board::beep(300, 120); ui::status("USB bridge: unplug USB to use the FS10 menu", ui::WARN); }
     else { board::beep(1500, 30); openMenu(); }
   }
@@ -929,6 +929,6 @@ void input(board::Event e) {
 
 }  // namespace
 
-// In USB bridge mode the panel button must not leave the app (it would drop the PC's session): atTop is false
-// there, so the button reaches input() and gets the same notice as the knob.  Knob + panel held still leaves.
-const App appFs10 = { "FS10 monitor", enter, leave, run, input, []() { return mode == MONITOR && !usbMode; } };
+// The panel button is Back: from the monitor it returns to the product menu, in USB bridge mode too (dropping the PC's
+// session, the same as unplugging). atTop is true only when on the monitor and not in the bridge.
+const App appFs10 = { "FS10 monitor", enter, leave, run, input, []() { return mode == MONITOR; } };
