@@ -63,10 +63,8 @@ void ledShow() {
 void ledEnter() {
   ui::header("LEDs & buzzer", "", 0);
   fieldsAt(1, 20, 60, 0, 3, 12);
-  ui::label(20, 110, "Turn: LED colour", 2, ui::DIM);
-  ui::label(20, 134, "Push: buzzer 1 / 2.7 / 4 kHz", 2, ui::DIM);
   ledMode = 0; ledShow();
-  ui::status("Panel button: back");
+  ui::status("Turn: LED colour  Push: buzzer  Panel: back");   // hints in the status line, like the other pages
 }
 void ledInput(board::Event e) {
   if (e.type == board::EV_TURN) { ledMode = (ledMode + (e.delta > 0 ? 1 : 4)) % 5; ledShow(); }
