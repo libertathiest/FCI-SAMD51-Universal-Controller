@@ -315,26 +315,30 @@ void sendCsv() {                                // same layout as the ST51 page'
 }
 
 // ---- meter info
+constexpr int16_t INFO_Y0 = 34, INFO_DY = 34;                    // four rows: label on the left, its value on the same line at the right
 void drawInfo() {
   screen = SC_INFO;
   ui::clear();
   ui::header("Meter info", "CLI", ui::OK);
-  ui::label(8, 36, "Serial", 1, ui::DIM);        ui::label(8, 76, "Units", 1, ui::DIM);
-  ui::label(8, 116, "Line size", 1, ui::DIM);    ui::label(8, 156, "4-20 mA range", 1, ui::DIM);
+  static const char *const LABEL[5] = { "Serial", "Units", "Line size", "4 mA point", "20 mA point" };
+  for (int i = 0; i < 5; i++)
+    ui::put(ui::FNT_TEXTB, 8, INFO_Y0 + i * INFO_DY, 140, 28, LABEL[i], ui::STATUS_COL, ui::AL_LEFT, ui::BG);
   say("Reading the meter ...");
 }
 
-void infoRow(int16_t y, const char *text) { ui::put(ui::FNT_BOLD, 8, y, 300, 28, text, ui::FG, ui::AL_LEFT, ui::BG); }
+void infoRow(int16_t y, const char *text) { ui::put(ui::FNT_BOLD, 150, y, 162, 28, text, ui::FG, ui::AL_RIGHT, ui::BG); }
 
 void updateInfo() {
   const Identity &id = session.identity();
   char b[40];
-  infoRow(46, id.haveSerial ? id.serial : "--");
-  infoRow(86, id.haveUnits ? unitsName(id.unitsCode) : "--");
-  if (id.haveLine) snprintf(b, sizeof b, "%.3f", id.lineSize); else strcpy(b, "--");
-  infoRow(126, b);
-  if (id.haveCmin && id.haveCmax) snprintf(b, sizeof b, "%.1f .. %.1f", id.cmin, id.cmax); else strcpy(b, "--");
-  infoRow(166, b);
+  infoRow(INFO_Y0, id.haveSerial ? id.serial : "--");
+  infoRow(INFO_Y0 + INFO_DY, id.haveUnits ? unitsName(id.unitsCode) : "--");
+  if (id.haveLine) snprintf(b, sizeof b, "%.6f", id.lineSize); else strcpy(b, "--");
+  infoRow(INFO_Y0 + 2 * INFO_DY, b);
+  if (id.haveCmin) snprintf(b, sizeof b, "%.7f", id.cmin); else strcpy(b, "--");
+  infoRow(INFO_Y0 + 3 * INFO_DY, b);
+  if (id.haveCmax) snprintf(b, sizeof b, "%.7f", id.cmax); else strcpy(b, "--");
+  infoRow(INFO_Y0 + 4 * INFO_DY, b);
 }
 
 // ---- dialog
