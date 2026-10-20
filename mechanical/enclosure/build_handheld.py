@@ -32,7 +32,7 @@ BOARD_STEP = os.path.join(HERE, "FCI-SAMD51-Universal-Controller.step")
 BOARD_PL = P(V(-100.45, -145.2, 0), R(V(0, 0, 1), 90))
 
 # ---------------------------------------------------------------- parameters
-WALL, FLOOR, FACE = 2.5, 2.5, 2.5
+WALL, FLOOR, FACE = 2.5, 2.5, 3.25     # front face thickness 3.25 (measured)
 FACE_FILLET = 2.0                     # round where the front face meets the sides (0 = sharp)
 BACK_FILLET = 1.0                     # round where the back meets the sides (0 = sharp)
 LOGO_ON = 1                           # FCI logo on the grip side (0 = none)
@@ -169,9 +169,9 @@ AUX_SPOT_D = 10.5                      # inside recess for the 9.5 mm flange
 # and printed cradles in both halves capture it.  Sizes are GUESSES - measure.
 RJ_X = -25.0                           # across (- = left of the M12 held face-up)
 RJ_Z_OFFSET = 0.0                      # jack centre from the parting line
-RJ_FACE_W, RJ_FACE_H = 13.0, 10.6      # front face through the wall
-RJ_BODY_W, RJ_BODY_H = 14.6, 12.0      # body behind the wall
-RJ_DEPTH = 16.5                        # body depth behind the wall (wires exit the back)
+RJ_FACE_W, RJ_FACE_H = 12.4, 11.6      # front face through the wall (measured: width 12.4, height 11.6)
+RJ_BODY_W, RJ_BODY_H = 14.7, 12.0      # body behind the wall (width 14.7 measured)
+RJ_DEPTH = 14.14                       # body depth into the shell behind the wall (measured; wires exit the back)
 RJ_FIT = 0.15                          # clearance per side, cutout and cradle
 RJ_CRADLE_T = 1.6                      # cradle wall thickness
 
