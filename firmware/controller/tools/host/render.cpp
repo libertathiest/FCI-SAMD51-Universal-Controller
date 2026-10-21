@@ -92,6 +92,17 @@ int main(int argc, char **argv) {
 
   // meter in HART / Modbus mode
   app.leave(); meter.reset(false); meterSerial.rx.clear(); app.enter(); step(5000); S("st51_20_mode_ask");
+  // switch it to RS-232 saying it was in HART, work, then leave it in HART again (the simulated meter must go silent = HART)
+  press(); step(3000); S("st51_20b_menu_after_switch");
+  printf("check: meter in RS-232 letter menu after the switch: %s\n", meter.state() == Meter::S_LETTER ? "ok" : "FAIL");
+  panel(); step(600); S("st51_20c_leave_mode_screen");
+  press(); step(3500); S("st51_20d_left_in_hart");
+  printf("check: meter back in HART (silent) after Leave in HART: %s\n", meter.state() == Meter::S_SILENT ? "ok" : "FAIL");
+  // the Meter mode entry under More commands, with the meter in RS-232 again
+  app.leave(); meter.reset(true); meterSerial.rx.clear(); app.enter(); step(2500);
+  select(4); press(); step(300); turn(5); S("st51_20e_more_with_meter_mode"); press(); step(500); S("st51_20f_meter_mode_screen");
+  turn(-1); press(); step(3500);
+  printf("check: Meter mode > Back to Modbus: meter silent: %s\n", meter.state() == Meter::S_SILENT ? "ok" : "FAIL");
   // no meter at all
   app.leave(); meterSerial.deaf = true; app.enter(); step(6000); S("st51_21_no_link");
   // meter stuck on "ESC 04 @@@" until it is powered off

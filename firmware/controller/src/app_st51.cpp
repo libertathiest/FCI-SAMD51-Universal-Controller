@@ -41,12 +41,17 @@ Session session(Io{ nullptr, portRead, portWrite, portNow });
 
 // ---------------------------------------------------------------- state
 enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MORE, SC_INFO, SC_MONITOR, SC_STOPPING,
-                        SC_DUMP_RUN, SC_DUMP_VIEW, SC_DIALOG, SC_WARM };
+                        SC_DUMP_RUN, SC_DUMP_VIEW, SC_DIALOG, SC_WARM, SC_MODE_SET, SC_LEFT };
 enum DView : uint8_t { DV_WAIT, DV_MENU, DV_YESNO, DV_EDIT, DV_TEXT, DV_ABANDON };
 
 Screen screen = SC_CONNECT;
 DView dview = DV_WAIT;
 bool rs232Agreed = false;                       // the user agreed to switch to RS-232 this session
+char origMode = 0;                              // what the meter was in before we switched it: 'H' HART, 'M' Modbus, 0 not sure
+bool modeChanged = false;                       // we switched the meter to RS-232: offer to put it back when the user leaves
+bool modeFromExit = false;                      // the "leave the meter in" screen came from the panel button (not from More commands)
+char setModeKey = 0;                            // '2' Modbus / '3' HART while the controller walks to the meter's mode menu
+bool leftCanTalk = false;                       // SC_LEFT: the meter still answers (push goes back to the menu)
 bool escSent = false;                           // abandon: ESC sent, reconnect next
 uint32_t lastDraw = 0;
 bool csvSent = false;
@@ -55,9 +60,9 @@ bool csvSent = false;
 const char *const MAIN_ITEMS[] = { "Live flow", "Diagnostics dump", "Flow set-up (Z)", "Meter info", "More commands" };
 ui::Menu mMain = { MAIN_ITEMS, 5, 0, 0, true, 0 };
 
-const char *const MORE_ITEMS[] = { "V  Output config", "F  K-factor", "S  Totalizer menu", "W  Totalizer", "N  Warm reset" };
-const char MORE_KEYS[] = { 'V', 'F', 'S', 'W', 'N' };
-ui::Menu mMore = { MORE_ITEMS, 5, 0, 0, true, 0 };
+const char *const MORE_ITEMS[] = { "V  Output config", "F  K-factor", "S  Totalizer menu", "W  Totalizer", "N  Warm reset", "M  Meter mode" };
+const char MORE_KEYS[] = { 'V', 'F', 'S', 'W', 'N', 'M' };     // M is ours (leave the meter in HART / Modbus), not a meter command
+ui::Menu mMore = { MORE_ITEMS, 6, 0, 0, true, 0 };
 
 char optText[MAX_OPTIONS][30];                  // the meter's own numbered menu
 const char *optPtr[MAX_OPTIONS];
@@ -88,7 +93,8 @@ bool turnChoices(int16_t clicks) {                          // one choice per cl
   ch.sel = (uint8_t)s; drawChoices(); return true;
 }
 
-const char *const ASK_ITEMS[] = { "Yes, switch to RS-232", "No" };
+const char *const ASK_ITEMS[] = { "Switch: it is in HART", "Switch: it is in Modbus", "Switch: not sure", "No, do not switch" };
+const char *const MODESET_ITEMS[] = { "Back to HART", "Back to Modbus", "Stay in RS-232" };
 const char *const FAIL_ITEMS[] = { "Try again" };
 const char *const YN_ITEMS[] = { "Yes", "No" };
 const char *const WARM_ITEMS[] = { "Keep the meter running", "Warm reset now" };
@@ -174,13 +180,29 @@ void drawModeAsk() {
   ui::clear();
   ui::header("Meter mode", "ASK", ui::WARN);
   int y = 32 + ui::wrap(ui::FNT_BOLD, 12, 32, 296, 22, 2, "The meter is not in RS-232 mode.", ui::FG) * 22 + 2;
-  char heard[96] = "";                                         // what the meter said, joined into one line
-  const Info &r = session.reply();
-  for (int i = 0; i < r.nLines; i++) { if (heard[0]) strncat(heard, " ", sizeof heard - strlen(heard) - 1); strncat(heard, r.lines[i], sizeof heard - strlen(heard) - 1); }
-  if (heard[0]) y += ui::wrap(ui::FNT_SMALL, 12, y, 296, 11, 3, heard, ui::DIM) * 11 + 6;
-  y += ui::wrap(ui::FNT_TEXTB, 12, y, 296, 18, 2, "Switch to RS-232 for this session?", ui::WARN) * 18 + 4;
-  setChoices(ASK_ITEMS, 2, 0, y < 150 ? 150 : y, 24);
+  y += ui::wrap(ui::FNT_TEXTB, 12, y, 296, 18, 1, "Switch it for this session? It is in:", ui::WARN) * 18 + 4;
+  setChoices(ASK_ITEMS, 4, 0, y, 22);
   say("Turn: choose  Push: confirm  Panel: products");
+}
+
+// ---- leave the meter in another mode (after a switch to RS-232, or any time from More commands)
+void drawModeSet() {
+  screen = SC_MODE_SET;
+  ui::clear();
+  ui::header("Meter mode", "LEAVE", ui::WARN);
+  ui::put(ui::FNT_BOLD, 12, 32, 296, 22, "Leave the meter in:", ui::FG, ui::AL_LEFT);
+  setChoices(MODESET_ITEMS, 3, origMode == 'H' ? 0 : origMode == 'M' ? 1 : 2, 60, 28);      // the mode it came in comes first
+  ui::wrap(ui::FNT_SMALL, 12, 160, 296, 11, 4, "HART and Modbus stop answering here: to talk to the meter again, switch it back to RS-232 from the meter's mode menu.", ui::DIM);
+  say("Turn: choose  Push: confirm  Panel: cancel");
+}
+
+void drawLeft(const char *l1, const char *l2, bool canTalk) {
+  screen = SC_LEFT; leftCanTalk = canTalk;
+  ui::clear();
+  ui::header("Meter mode", "DONE", ui::OK);
+  ui::put(ui::FNT_BOLD, 12, 32, 296, 22, l1, ui::FG, ui::AL_LEFT);
+  ui::wrap(ui::FNT_TEXT, 12, 62, 296, 16, 5, l2, ui::DIM);
+  say(canTalk ? "Push: back to the menu" : "Panel: back to products");
 }
 
 // ---- live flow
@@ -517,9 +539,18 @@ void startConnect() {
 
 void afterConnect() {
   switch (session.conn()) {
-    case Session::C_READY: toMenu(); break;
+    case Session::C_READY:
+      if (setModeKey) { setModeKey = 0; drawLeft("No mode menu", "This meter did not show a mode menu, so it was left as it is.", true); }
+      else toMenu();
+      break;
     case Session::C_MODE_MENU:
-      if (rs232Agreed) { drawConnect("Switching to RS-232 ..."); session.chooseRs232(); }
+      if (setModeKey) {                                       // the mode menu is up: send the chosen mode; the meter then stops answering
+        char k[2] = { setModeKey, 0 }; bool hart = setModeKey == '3'; setModeKey = 0;
+        session.send(k);
+        modeChanged = false; origMode = 0;
+        drawLeft(hart ? "Meter left in HART" : "Meter left in Modbus", "It no longer answers on this port. Switch it back to RS-232 from its mode menu to talk to it again.", false);
+      }
+      else if (rs232Agreed) { drawConnect("Switching to RS-232 ..."); session.chooseRs232(); }
       else drawModeAsk();
       break;
     case Session::C_STUCK: stuckScreen(); break;
@@ -654,15 +685,36 @@ void input(board::Event e) {
     case SC_MODE_ASK:
       if (e.type == board::EV_TURN) turnChoices(e.clicks);
       else if (e.type == board::EV_PRESS) {
-        if (ch.sel == 0) { rs232Agreed = true; screen = SC_CONNECT; drawConnect("Switching to RS-232 ..."); session.chooseRs232(); }
+        if (ch.sel <= 2) {
+          origMode = ch.sel == 0 ? 'H' : ch.sel == 1 ? 'M' : 0;
+          rs232Agreed = true; modeChanged = true; screen = SC_CONNECT; drawConnect("Switching to RS-232 ..."); session.chooseRs232();
+        }
         else failScreen("Not in RS-232 mode", "Nothing was changed on the meter.");
       }
       break;
     case SC_FAIL:
       if (e.type == board::EV_PRESS) startConnect();
       break;
+    case SC_MODE_SET:
+      if (e.type == board::EV_TURN) turnChoices(e.clicks);
+      else if (e.type == board::EV_PANEL) { if (modeFromExit) toMenu(); else toMore(); }
+      else if (e.type == board::EV_PRESS) {
+        board::beep(1500, 30);
+        if (ch.sel == 2) {                                                  // stay in RS-232
+          modeChanged = false;
+          if (modeFromExit) drawLeft("Meter left in RS-232", "It keeps answering here.", false); else toMore();
+        } else {
+          setModeKey = ch.sel == 0 ? '3' : '2';
+          escSent = true; screen = SC_CONNECT; drawConnect("Setting the meter mode ..."); session.sendEsc();
+        }
+      }
+      break;
+    case SC_LEFT:
+      if (e.type == board::EV_PRESS && leftCanTalk) toMenu();
+      break;
     case SC_MENU:
-      if (e.type == board::EV_TURN) { if (ui::menuTurn(mMain, e.clicks)) board::beep(2400, 3); }
+      if (e.type == board::EV_PANEL) { modeFromExit = true; drawModeSet(); }   // only reaches here when the meter was switched to RS-232 (atTop is false then): offer to put it back
+      else if (e.type == board::EV_TURN) { if (ui::menuTurn(mMain, e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS && session.op() == Session::OP_IDLE) {
         board::beep(1500, 30);
         switch (mMain.selected) {
@@ -679,7 +731,8 @@ void input(board::Event e) {
       else if (e.type == board::EV_PANEL) toMenu();
       else if (e.type == board::EV_PRESS && session.op() == Session::OP_IDLE) {
         board::beep(1500, 30);
-        if (MORE_KEYS[mMore.selected] == 'N') {                // warm reset: confirm first, the meter may not ask
+        if (MORE_KEYS[mMore.selected] == 'M') { modeFromExit = false; drawModeSet(); }
+        else if (MORE_KEYS[mMore.selected] == 'N') {                // warm reset: confirm first, the meter may not ask
           screen = SC_WARM;
           ui::clear(); ui::header("Warm reset", "CONFIRM", ui::WARN);
           ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 2, "Re-initialises the meter.", ui::FG);
@@ -718,4 +771,4 @@ void input(board::Event e) {
 }  // namespace
 
 const App appSt51 = { "ST51 (FC88)", enter, leave, run, input,
-                      []() { return screen == SC_CONNECT || screen == SC_MODE_ASK || screen == SC_FAIL || screen == SC_MENU; } };
+                      []() { return screen == SC_CONNECT || screen == SC_MODE_ASK || screen == SC_FAIL || screen == SC_LEFT || (screen == SC_MENU && !modeChanged); } };

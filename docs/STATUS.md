@@ -3,6 +3,14 @@
 ## RJ12 coupon (2026-10-20)
 - `export_handheld.py` now also writes `FCI-Handheld-RJ12_coupon_front.step` and `_back.step`: a slice of both shells around the jack (33 x 25 mm, front 19.5 mm tall, back 16.5 mm), cut from the finished model, so it follows the measured RJ12 numbers (face 12.4 x 11.6, body 14.7 wide, 14.14 deep, fit 0.15) and the 3.25 mm face. The main STEP exports in the folder are still the Oct 12 ones: re-run the macro before printing the case. A headless scratch run of the whole export was clean (0 bad faces).
 
+## Leave the meter in another comm mode (2026-10-21, built, flashed, NOT yet tried on an ST51A)
+- **Ask:** when the meter is not in RS-232 (ST51A mode menu), the switch prompt now has four choices: switch saying it is in HART, in Modbus, not sure, or do not switch. The answer is remembered (`origMode`).
+- **Exit:** after a switch, the panel button on the ST51 menu opens "Leave the meter in: Back to HART / Back to Modbus / Stay in RS-232" (the mode it came in is highlighted first; Panel cancels). The knob+panel hold still exits without asking. The controller sends ESC, ENTER, then `3` (HART) or `2` (Modbus) at the meter's mode menu; the meter then stops answering, which is expected ("Meter left in HART").
+- **Any time:** More commands > "M  Meter mode" opens the same screen. Config (4) and Update Firmware (5) are never offered.
+- **Simulator checks** (in `tools/host/render.cpp`, run by `preview.sh`): switch from HART, work, leave in HART -> the simulated meter ends silent (ok); More > Meter mode > Back to Modbus -> silent (ok).
+- **Real ST75 (no mode menu):** More > Meter mode > Back to HART showed "No mode menu: this meter did not show a mode menu, so it was left as it is", and Meter info afterwards read the same values. Nothing changed on the meter.
+- **Still unknown (needs an ST51A):** does RS-232 mode survive a meter power cycle; does the real mode menu accept `2` / `3` the way the simulator does.
+
 ## Power-cycle storage test: DONE (2026-10-21)
 - Changed V Sample Period 2.000 -> 3.000 and F KFactor4 4.0 -> 4.5, the user power-cycled the demo meter (off 5 s), both values read back unchanged (**3.000 and 4.5000: settings survive a real power cycle**), then both were restored. Final D dump vs the pre-change baseline: 0 of 60 values differ.
 - Capture tip: start `tools/st51_drive.sh` with `wait3500` before the first press so the RTT log is connected before the dump starts (without it the first rows are missed), and make sure the controller is at the ST51 main menu first (the panel button on that menu goes UP to the product menu).
