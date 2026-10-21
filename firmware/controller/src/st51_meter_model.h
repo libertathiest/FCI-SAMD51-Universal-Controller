@@ -19,6 +19,7 @@ namespace st51sim {
 struct Config {
   bool startAtLetterMenu = true;   // false: starts in a non-RS-232 mode (silent) until ESC, ENTER, 1
   bool silentOtherModes = true;    // HART / Modbus: no answers to anything but ESC
+  uint16_t tDelayMs = 0;           // the first T group after the last D parameter comes this long after ESC T (the real meter is sometimes slow)
 };
 
 class Meter {
@@ -53,7 +54,7 @@ class Meter {
   char in_[24]; uint8_t inLen_ = 0;
   char outq_[900]; uint16_t head_ = 0, tail_ = 0;
   int dIndex_ = 0;
-  uint32_t lastT_ = 0; bool tStarted_ = false;
+  uint32_t lastT_ = 0, tHold_ = 0; bool tStarted_ = false;      // tHold_: no T group before this time (a late first group)
   float total_ = 228.9f;
   // Z dialog (ST75 650634, recorded 2026-10-21 with password 639; the "Yes" paths are still invented: a lone '#' asks for the number)
   int units_ = 1; float cmin_ = 100.0f, cmax_ = 4300.0f, line_ = 16.0f;

@@ -178,6 +178,7 @@ void Session::service() {
   bool complete = rxLen_ && ((now - lastRx_ >= settle && endsWithPrompt(rx_, rxLen_)) || now - lastRx_ >= 300);
   if (complete) {
     classify(rx_, rxLen_, reply_, sent_); replyFresh_ = true;
+    escT_ = false; for (size_t i = 0; i + 1 < rxLen_; i++) if (rx_[i] == 0x1B && rx_[i + 1] == 'T') { escT_ = true; break; }
     if (meterStuck(rx_, rxLen_)) { rxLen_ = 0; conn_ = C_STUCK; finish(R_FAILED); return; }   // retrying only repeats the error
     onReply();
   }
@@ -336,7 +337,7 @@ void Session::dumpStep() {
     tx("\r", 1);                                                // next parameter
     return;
   }
-  if (reply_.kind == K_READING || reply_.kind == K_PROMPT) {      // after the last parameter the meter drops into T, then the menu
+  if (reply_.kind == K_READING || reply_.kind == K_PROMPT || (reply_.kind == K_EMPTY && escT_ && nDump_ > 0)) {   // after the last parameter the meter drops into T (its first group can come late), then the menu
     dumpDone_ = true; dumpNote_[0] = 0; tries_ = 0;
     if (reply_.kind == K_PROMPT) { conn_ = C_READY; finish(R_OK); return; }
     tx("\r", 1); return;

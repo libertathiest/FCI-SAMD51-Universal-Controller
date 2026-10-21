@@ -104,6 +104,7 @@ class Session {
   bool waitingEsc_ = false, escPend_ = false;
   uint8_t gHave_ = 0;
   char cal_[CAL_N][20] = {}; bool calDone_ = false;
+  bool escT_ = false;                                      // the reply being handled contained ESC T (the meter switched to its live display)
   uint32_t lateUntil_ = 0;                                 // after a dialog reply: the meter may still add to it (the Z units warning, then its question)
 };
 

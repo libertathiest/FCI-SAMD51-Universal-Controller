@@ -21,7 +21,7 @@ void Meter::prompt() { put("menu: >"); }
 size_t Meter::take(char *out, size_t max, uint32_t nowMs) {
   tNow_ = nowMs;
   if (later_[0] && nowMs >= laterAt_) { put(later_); later_[0] = 0; }
-  if (state_ == S_T && tStarted_ && nowMs - lastT_ >= 500) { lastT_ = nowMs; tGroup(); }
+  if (state_ == S_T && tStarted_ && (int32_t)(nowMs - tHold_) >= 0 && nowMs - lastT_ >= 500) { lastT_ = nowMs; tGroup(); }
   size_t n = 0;
   while (n < max && tail_ != head_) { out[n++] = outq_[tail_]; tail_ = (tail_ + 1) % sizeof outq_; }
   return n;
@@ -112,7 +112,8 @@ void Meter::line(const char *cmd) {
       if (!strcmp(cmd, "Q")) { put("\r\n\x1bT\r\n"); state_ = S_T; tStarted_ = true; lastT_ = tNow_; tGroup(); return; }
       if (dIndex_ == -2) { put("\r\nUSER Data\r\n"); dIndex_ = 0; dPair(dIndex_++); return; }      // the heading, then the first pair
       if (dIndex_ < ST51_DEMO_DUMP_N) { dPair(dIndex_++); return; }
-      put("\r\n\x1bT\r\n"); state_ = S_T; tStarted_ = true; lastT_ = tNow_; tGroup();     // after the last parameter: normal operation
+      put("\r\n\x1bT\r\n"); state_ = S_T; tStarted_ = true;                              // after the last parameter: normal operation
+      if (cfg_.tDelayMs) { tHold_ = tNow_ + cfg_.tDelayMs; lastT_ = 0; } else { tHold_ = 0; lastT_ = tNow_; tGroup(); }
       return;
     case S_CLI_PASS:
       if (!strcmp(cmd, "357")) { put("\r\nEnter Cmd:"); state_ = S_CLI; } else { put("\r\n"); prompt(); state_ = S_LETTER; }

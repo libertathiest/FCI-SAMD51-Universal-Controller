@@ -11,6 +11,7 @@
 // Panel button = up one level.
 
 #include "app.h"
+#include "dump_store.h"
 #include "ui.h"
 #include "st51_session.h"
 #include "rtt_tee.h"
@@ -41,7 +42,7 @@ Session session(Io{ nullptr, portRead, portWrite, portNow });
 
 // ---------------------------------------------------------------- state
 enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MORE, SC_INFO, SC_MONITOR, SC_STOPPING,
-                        SC_DUMP_RUN, SC_DUMP_VIEW, SC_DIALOG, SC_WARM, SC_MODE_SET, SC_LEFT, SC_CAL };
+                        SC_DUMP_RUN, SC_DUMP_VIEW, SC_DIALOG, SC_WARM, SC_MODE_SET, SC_LEFT, SC_CAL, SC_SAVED };
 enum DView : uint8_t { DV_WAIT, DV_MENU, DV_YESNO, DV_EDIT, DV_TEXT, DV_ABANDON };
 
 Screen screen = SC_CONNECT;
@@ -61,9 +62,9 @@ bool csvSent = false;
 const char *const MAIN_ITEMS[] = { "Live flow", "Diagnostics dump", "Flow set-up (Z)", "Meter info", "More commands" };
 ui::Menu mMain = { MAIN_ITEMS, 5, 0, 0, true, 0 };
 
-const char *const MORE_ITEMS[] = { "V  Output config", "F  K-factor", "S  Totalizer menu", "W  Totalizer", "N  Warm reset", "M  Meter mode", "C  Calibration data" };
-const char MORE_KEYS[] = { 'V', 'F', 'S', 'W', 'N', 'M', 'C' };     // M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data), not meter commands
-ui::Menu mMore = { MORE_ITEMS, 7, 0, 0, true, 0 };
+const char *const MORE_ITEMS[] = { "V  Output config", "F  K-factor", "S  Totalizer menu", "W  Totalizer", "N  Warm reset", "M  Meter mode", "C  Calibration data", "#  Saved dumps" };
+const char MORE_KEYS[] = { 'V', 'F', 'S', 'W', 'N', 'M', 'C', '#' };     // M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data), not meter commands
+ui::Menu mMore = { MORE_ITEMS, 8, 0, 0, true, 0 };
 
 char optText[MAX_OPTIONS][30];                  // the meter's own numbered menu
 const char *optPtr[MAX_OPTIONS];
@@ -345,36 +346,80 @@ void drawDumpView() {
   say(csvSent ? "Sent over USB. Turn: scroll   Panel: back" : "Turn: scroll   Push: send CSV over USB   Panel: back");
 }
 
-void csvField(const char *s) {
-  bool q = strchr(s, ',') || strchr(s, '"');
-  if (q) Serial.print('"');
-  for (; *s; s++) { if (*s == '"') Serial.print('"'); Serial.print(*s); }
-  if (q) Serial.print('"');
+// The diagnostics CSV in the ST51 page's layout, written through a sink: the same bytes go to USB and into the flash ring.
+struct CsvCtx { char ser[20]; char when[32]; };
+void serialSink(void *, const char *t, size_t n) { Serial.write((const uint8_t *)t, n); }
+void sinkStr(dump_store::Sink sink, void *sc, const char *t) { sink(sc, t, strlen(t)); }
+void sinkField(dump_store::Sink sink, void *sc, const char *t) {
+  bool q = strchr(t, ',') || strchr(t, '"');
+  if (q) sink(sc, "\"", 1);
+  for (; *t; t++) { if (*t == '"') sink(sc, "\"", 1); sink(sc, t, 1); }
+  if (q) sink(sc, "\"", 1);
+}
+void generateCsv(dump_store::Sink sink, void *sc, void *gc) {
+  const CsvCtx &c = *(const CsvCtx *)gc;
+  sinkStr(sink, sc, "ST51 Series Controller - Table 24 Diagnostic Test Sequence\r\nExported,\""); sinkStr(sink, sc, c.when);
+  sinkStr(sink, sc, "\"\r\nSource,Live instrument (9600 8N1)\r\nSerial No."); sinkStr(sink, sc, ","); sinkStr(sink, sc, c.ser);
+  sinkStr(sink, sc, "\r\n\r\nResponse,Label,Value\r\n");
+  for (int i = 0; i < session.dumpCount(); i++) {
+    char num[12]; snprintf(num, sizeof num, "%d,", i + 1); sinkStr(sink, sc, num);
+    sinkField(sink, sc, session.dumpEntry(i).name); sinkStr(sink, sc, ","); sinkField(sink, sc, session.dumpEntry(i).value); sinkStr(sink, sc, "\r\n");
+  }
+}
+void csvContext(CsvCtx &c) {
+  const Identity &id = session.identity();
+  strcpy(c.ser, "unknown");
+  if (id.haveSerial) strncpy(c.ser, id.serial, sizeof c.ser - 1);
+  else for (int i = 0; i < session.dumpCount(); i++) {
+    if (!strncmp(session.dumpEntry(i).name, "Serial", 6)) { strncpy(c.ser, session.dumpEntry(i).value, sizeof c.ser - 1); break; }
+  }
+  c.ser[sizeof c.ser - 1] = 0;
+  board::Time t = board::now();
+  if (t.valid && t.year >= 2024) snprintf(c.when, sizeof c.when, "%04u-%02u-%02u %02u:%02u:%02u", t.year, t.mon, t.day, t.h, t.m, t.s);
+  else strcpy(c.when, "clock not set");                         // a clock that restarted at 2000-01-01 is not a time
 }
 
-void sendCsv() {                                // the ST51 page's layout: header lines, then Response,Label,Value with row numbers, CRLF
-  const Identity &id = session.identity();
-  char ser[20] = "unknown";
-  if (id.haveSerial) strncpy(ser, id.serial, sizeof ser - 1);
-  else for (int i = 0; i < session.dumpCount(); i++) {
-    if (!strncmp(session.dumpEntry(i).name, "Serial", 6)) { strncpy(ser, session.dumpEntry(i).value, sizeof ser - 1); break; }
-  }
-  board::Time t = board::now();
-  char when[32];
-  if (t.valid && t.year >= 2024) snprintf(when, sizeof when, "%04u-%02u-%02u %02u:%02u:%02u", t.year, t.mon, t.day, t.h, t.m, t.s);
-  else strcpy(when, "clock not set");                          // a clock that restarted at 2000-01-01 is not a time
-  Serial.println("ST51 Series Controller - Table 24 Diagnostic Test Sequence");          // the layout of the ST51 page's export
-  Serial.print("Exported,\""); Serial.print(when); Serial.println("\"");
-  Serial.println("Source,Live instrument (9600 8N1)");
-  Serial.print("Serial No.,"); Serial.println(ser);
-  Serial.println();
-  Serial.println("Response,Label,Value");
-  for (int i = 0; i < session.dumpCount(); i++) {
-    Serial.print(i + 1); Serial.print(',');
-    csvField(session.dumpEntry(i).name); Serial.print(','); csvField(session.dumpEntry(i).value); Serial.println();
-  }
+void sendCsv() {                                // push in the dump list: stream the CSV over USB (only while a program on the PC has the port open)
+  CsvCtx c; csvContext(c);
+  generateCsv(serialSink, nullptr, &c);
   csvSent = true;
   board::beep2(1200, 1800, 80, 30);
+}
+
+// Every finished dump is also kept in the flash ring (named by the meter's serial number) so it can be sent later.
+int lastSavedSeq = 0;
+bool saveDump() {
+  CsvCtx c; csvContext(c);
+  if (!dump_store::save(c.ser, c.when, generateCsv, &c)) return false;
+  dump_store::Entry e; if (dump_store::list(&e, 1) == 1) lastSavedSeq = (int)e.seq;
+  return true;
+}
+
+// ---- saved dumps: the ring's files, newest first; push sends the highlighted one over USB
+dump_store::Entry saved[dump_store::MAX_FILES]; int nSaved = 0, savedSel = 0, savedTop = 0;
+constexpr int SAVED_ROWS = 8;
+void drawSavedRows() {
+  for (int i = 0; i < SAVED_ROWS; i++) {
+    int k = savedTop + i; int16_t y = 30 + i * 21; bool on = k == savedSel;
+    ui::tft.fillRect(0, y, 312, 21, on ? ui::ACCENT : ui::BG);
+    if (k >= nSaved) continue;
+    char r[32]; snprintf(r, sizeof r, "#%u  %.16s", (unsigned)saved[k].seq, saved[k].when);
+    ui::put(ui::FNT_TEXTB, 6, y, 96, 21, saved[k].serial, on ? 0xFFE0 : ui::DARK_YELLOW, ui::AL_LEFT);
+    ui::put(ui::FNT_TEXTB, 100, y, 206, 21, r, ui::FG, ui::AL_RIGHT);
+  }
+  if (nSaved > SAVED_ROWS) {
+    int16_t h = SAVED_ROWS * 21, th = h * SAVED_ROWS / nSaved; if (th < 10) th = 10;
+    int16_t ty = 30 + (int32_t)(h - th) * savedTop / (nSaved - SAVED_ROWS);
+    ui::tft.fillRect(314, 30, 4, h, ui::PANEL); ui::tft.fillRect(314, ty, 4, th, ui::DIM);
+  }
+}
+void startSaved() {
+  screen = SC_SAVED; savedSel = savedTop = 0;
+  nSaved = dump_store::list(saved, dump_store::MAX_FILES);
+  char tag[16]; snprintf(tag, sizeof tag, "%d FILES", nSaved);
+  ui::clear(); ui::header("Saved dumps", tag, ui::OK);
+  if (!nSaved) { ui::banner("No saved dumps yet", ui::DIM); say("Run a Diagnostics dump to save one.  Panel: back"); }
+  else { drawSavedRows(); say("Turn: choose   Push: send over USB   Panel: back"); }
 }
 
 // ---- meter info
@@ -645,6 +690,10 @@ void run() {
       if (session.op() == Session::OP_IDLE && session.dumpDone()) {
         csvSent = false; drawDumpView();
         if (session.dumpNote()[0]) { char b[50]; snprintf(b, sizeof b, "Stopped: %s", session.dumpNote()); say(b, ui::WARN); }
+        else if (session.dumpCount() > 0) {                                         // a finished dump is kept in the flash ring
+          if (saveDump()) { char b[60]; snprintf(b, sizeof b, "Saved #%d.  Push: send CSV", lastSavedSeq); say(b, ui::OK); }
+          else say("Could not save.  Push: send CSV", ui::WARN);
+        }
       }
       break;
     case SC_DIALOG:
@@ -748,6 +797,19 @@ void input(board::Event e) {
     case SC_LEFT:
       if (e.type == board::EV_PRESS && leftCanTalk) toMenu();
       break;
+    case SC_SAVED:
+      if (e.type == board::EV_TURN && nSaved) {
+        int t = savedSel + e.clicks; if (t < 0) t = 0; if (t >= nSaved) t = nSaved - 1;
+        if (t != savedSel) {
+          savedSel = t; if (savedSel < savedTop) savedTop = savedSel; if (savedSel >= savedTop + SAVED_ROWS) savedTop = savedSel - SAVED_ROWS + 1;
+          drawSavedRows(); board::beep(2400, 3);
+        }
+      } else if (e.type == board::EV_PRESS && nSaved) {
+        dump_store::read(saved[savedSel], serialSink, nullptr);
+        board::beep2(1200, 1800, 80, 30);
+        char m[56]; snprintf(m, sizeof m, "Sent #%u over USB.  Panel: back", (unsigned)saved[savedSel].seq); say(m, ui::OK);
+      } else if (e.type == board::EV_PANEL) toMore();
+      break;
     case SC_CAL:
       if (e.type == board::EV_TURN) {
         int t = calTop + e.clicks; if (t < 0) t = 0; if (t > Session::CAL_N - CAL_ROWS) t = Session::CAL_N - CAL_ROWS;
@@ -773,7 +835,8 @@ void input(board::Event e) {
       else if (e.type == board::EV_PANEL) toMenu();
       else if (e.type == board::EV_PRESS && session.op() == Session::OP_IDLE) {
         board::beep(1500, 30);
-        if (MORE_KEYS[mMore.selected] == 'C') startCal();
+        if (MORE_KEYS[mMore.selected] == '#') startSaved();
+        else if (MORE_KEYS[mMore.selected] == 'C') startCal();
         else if (MORE_KEYS[mMore.selected] == 'M') { modeFromExit = false; drawModeSet(); }
         else if (MORE_KEYS[mMore.selected] == 'N') {                // warm reset: confirm first, the meter may not ask
           screen = SC_WARM;

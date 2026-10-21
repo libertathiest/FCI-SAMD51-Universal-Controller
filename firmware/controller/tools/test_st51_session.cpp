@@ -101,6 +101,10 @@ int main() {
     CHECK(s.dumpCount() == 104 && !strcmp(s.dumpEntry(102).value, "000000-A"), "  serial field NUL padding stripped: [%s]", s.dumpEntry(102).value);
     CHECK(s.conn() == Session::C_READY && l.meter.state() == st51sim::Meter::S_LETTER, "  meter back at the letter menu"); }
 
+  // 9b. the real meter's first T group can come late after the last parameter: that is the end of the dump, not "stopped answering"
+  { st51sim::Config c; c.tDelayMs = 900; Loop l{c}; Session s(portOf(l)); s.connect(); run(l, s, 3000); s.startDump(); bool d = run(l, s, 60000);
+    CHECK(d && s.result() == Session::R_OK && s.dumpCount() == 104 && !s.dumpNote()[0] && s.conn() == Session::C_READY, "dump with a late first T group: %d parameters, note [%s], back at the menu", s.dumpCount(), s.dumpNote()); }
+
   // 10. cancel a dump part way
   { Loop l{st51sim::Config()}; Session s(portOf(l)); s.connect(); run(l, s, 3000); s.startDump(); runFor(l, s, 1500); s.cancelDump(); bool d = run(l, s, 8000);
     CHECK(d && s.conn() == Session::C_READY && s.dumpCount() > 5 && s.dumpCount() < 104, "cancelled dump after %d parameters, back at menu", s.dumpCount()); }
