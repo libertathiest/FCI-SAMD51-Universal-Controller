@@ -11,6 +11,7 @@
 #include <math.h>
 #include "board.h"
 #include "ui.h"
+#include "fetch_proto.h"
 
 static const App *const PRODUCTS[] = { &appFs10, &appSt51, &appGenerator, &appRs485, &appService };
 constexpr uint8_t N_PRODUCTS = sizeof PRODUCTS / sizeof PRODUCTS[0];
@@ -186,6 +187,7 @@ void loop() {
   }
 
   if (active) active->loop();
+  else fetch_proto::service();                // product menu: a PC can still list and fetch the saved dumps
 
   board::Time t = board::now();
   if (t.s != lastSecond) { lastSecond = t.s; ui::info(); }

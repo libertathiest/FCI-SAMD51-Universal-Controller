@@ -12,6 +12,7 @@
 
 #include "app.h"
 #include "dump_store.h"
+#include "fetch_proto.h"
 #include "ui.h"
 #include "st51_session.h"
 #include "rtt_tee.h"
@@ -650,6 +651,7 @@ void leave() {
 }
 
 void run() {
+  fetch_proto::service();                    // a PC can list and fetch the saved dumps over USB
   rtt_tee::service();                       // closes RTT log lines that have gone quiet
   session.service();
   uint32_t now = millis();

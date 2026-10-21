@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saved ST51 dumps</title>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --text:#1c2430; --muted:#5c6773; --line:#d9dee5; --accent:#0b6bcb; --accent-text:#fff; --ok:#17794a; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12161c; --panel:#1b212a; --text:#e6e9ee; --muted:#9aa5b1; --line:#2c3541; --accent:#4b9df8; --accent-text:#08121f; --ok:#52c28a; --bad:#ff8a80; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.35rem; margin: 0 0 4px; }
+  p.lead { margin: 0 0 20px; color: var(--muted); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #status { margin-top: 10px; color: var(--muted); min-height: 1.4em; }
+  #status.ok { color: var(--ok); } #status.bad { color: var(--bad); }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: .85rem; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .tablewrap { overflow-x: auto; }
+  th, td { white-space: nowrap; }
+  .hint { color: var(--muted); font-size: .9rem; }
+  .unsupported { border-color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Saved ST51 dumps</h1>
+  <p class="lead">Pull the diagnostics dumps the FCI Universal Controller has saved, straight over USB. Nothing to install.</p>
+
+  <div class="card unsupported" id="unsupported" hidden>
+    This browser cannot open serial ports. Use Chrome or Edge (desktop) and open this file again.
+  </div>
+
+  <div class="card" id="main">
+    <div class="row">
+      <button class="primary" id="connect">Connect to the controller</button>
+      <button id="refresh" disabled>Refresh list</button>
+      <button id="saveall" disabled>Save all</button>
+    </div>
+    <div id="status">Plug the controller into this computer, switch it on, and open the ST51 product (or the product menu) on it. Then press Connect and choose its port.</div>
+    <div class="tablewrap"><table id="table" hidden>
+      <thead><tr><th>#</th><th>Serial number</th><th>Saved at</th><th>Bytes</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </div>
+  <p class="hint">The controller keeps the newest 21 or more dumps; older ones are overwritten. A file is saved as <code>ST51_D-Menu_&lt;serial&gt;_&lt;number&gt;.csv</code>.</p>
+</main>
+
+<script>
+"use strict";
+// Talks to the controller's fetch commands (firmware/controller/src/fetch_proto.h): PING, LIST, GET <n>.
+var port = null, writer = null, reader = null, rxBuf = new Uint8Array(0), pumping = false, rxWaiter = null;
+var enc = new TextEncoder(), dec = new TextDecoder();
+var $ = function (id) { return document.getElementById(id); };
+
+function setStatus(text, cls) { var s = $("status"); s.textContent = text; s.className = cls || ""; }
+
+function append(chunk) {
+  var n = new Uint8Array(rxBuf.length + chunk.length); n.set(rxBuf); n.set(chunk, rxBuf.length); rxBuf = n;
+  if (rxWaiter) rxWaiter();
+}
+
+async function pump() {                                   // keep reading the port into rxBuf
+  pumping = true;
+  try {
+    while (port && port.readable) {
+      reader = port.readable.getReader();
+      try { for (;;) { var r = await reader.read(); if (r.done) break; if (r.value) append(r.value); } }
+      finally { reader.releaseLock(); }
+    }
+  } catch (e) { /* unplugged */ }
+  pumping = false;
+}
+
+function waitFor(test, ms) {                              // resolve with test(rxBuf) when it is truthy
+  return new Promise(function (resolve, reject) {
+    var timer = setTimeout(function () { rxWaiter = null; reject(new Error("The controller did not answer in time.")); }, ms);
+    function check() { var v = test(rxBuf); if (v) { clearTimeout(timer); rxWaiter = null; resolve(v); } }
+    rxWaiter = check; check();
+  });
+}
+
+async function send(line) { rxBuf = new Uint8Array(0); await writer.write(enc.encode(line + "\n")); }
+
+async function ping() {
+  await send("PING");
+  var line = await waitFor(function (b) { var s = dec.decode(b); return s.indexOf("\r\n") >= 0 ? s.slice(0, s.indexOf("\r\n")) : null; }, 3000);
+  return line;
+}
+
+async function list() {
+  await send("LIST");
+  var text = await waitFor(function (b) { var s = dec.decode(b); return /\r\nEND\r\n$/.test(s) || /^LIST 0\r\nEND\r\n$/.test(s) ? s : null; }, 5000);
+  var lines = text.split("\r\n"), files = [];
+  for (var i = 1; i < lines.length; i++) {
+    var p = lines[i].split("\t");
+    if (p.length === 4) files.push({ seq: +p[0], serial: p[1], when: p[2], bytes: +p[3] });
+  }
+  return files;
+}
+
+async function getFile(seq) {
+  await send("GET " + seq);
+  var res = await waitFor(function (b) {
+    var s = dec.decode(b.subarray(0, Math.min(b.length, 40)));
+    if (/^ERR/.test(s)) return /\r\n/.test(s) ? { err: s.split("\r\n")[0] } : null;
+    var m = /^FILE (\d+) (\d+)\r\n/.exec(s);
+    if (!m) return null;
+    var head = m[0].length, n = +m[2], need = head + n + 7;      // header + text + "\r\nEND\r\n"
+    if (b.length < need) return null;
+    return { data: b.slice(head, head + n), tail: dec.decode(b.subarray(head + n, need)) };
+  }, 8000);
+  if (res.err) throw new Error(res.err);
+  if (res.tail !== "\r\nEND\r\n") throw new Error("The file arrived damaged; try again.");
+  return res.data;
+}
+
+function fileName(f) { return "ST51_D-Menu_" + f.serial.replace(/[^A-Za-z0-9_-]/g, "") + "_" + f.seq + ".csv"; }
+
+function download(name, data) {
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], { type: "text/csv" }));
+  a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+}
+
+var files = [];
+function render() {
+  var tb = $("rows"); tb.innerHTML = "";
+  files.forEach(function (f) {
+    var tr = document.createElement("tr");
+    [["num", "#" + f.seq], ["", f.serial], ["", f.when], ["num", String(f.bytes)]].forEach(function (c) {
+      var td = document.createElement("td"); if (c[0]) td.className = c[0]; td.textContent = c[1]; tr.appendChild(td);
+    });
+    var td = document.createElement("td"), b = document.createElement("button");
+    b.textContent = "Save"; b.onclick = function () { saveOne(f, b); }; td.appendChild(b); tr.appendChild(td); tb.appendChild(tr);
+  });
+  $("table").hidden = !files.length;
+  $("saveall").disabled = !files.length;
+}
+
+async function busy(fn) {
+  ["connect", "refresh", "saveall"].forEach(function (id) { $(id).disabled = true; });
+  try { await fn(); } catch (e) { setStatus(e.message, "bad"); }
+  $("connect").disabled = false; $("refresh").disabled = !port; $("saveall").disabled = !files.length;
+}
+
+async function saveOne(f, btn) {
+  await busy(async function () { setStatus("Fetching #" + f.seq + " ..."); download(fileName(f), await getFile(f.seq)); setStatus("Saved " + fileName(f), "ok"); });
+}
+
+async function refresh() {
+  await busy(async function () {
+    setStatus("Reading the list ...");
+    files = await list(); render();
+    setStatus(files.length ? files.length + " saved dump" + (files.length === 1 ? "" : "s") + " on the controller." : "The controller has no saved dumps yet. Run a Diagnostics dump on it first.", files.length ? "ok" : "");
+  });
+}
+
+$("connect").onclick = function () {
+  busy(async function () {
+    if (port) { try { await writer.close(); } catch (e) {} try { await port.close(); } catch (e) {} port = null; }
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    try { await port.setSignals({ dataTerminalReady: true }); } catch (e) {}      // the board only sends while a host has the port open
+    writer = port.writable.getWriter(); pump();
+    await new Promise(function (r) { setTimeout(r, 300); });
+    var id = await ping();
+    setStatus("Connected: " + id, "ok");
+    files = await list(); render();
+    setStatus("Connected to " + id + ". " + (files.length ? files.length + " saved dump" + (files.length === 1 ? "" : "s") + "." : "No saved dumps yet."), "ok");
+  });
+};
+$("refresh").onclick = refresh;
+$("saveall").onclick = function () {
+  busy(async function () {
+    for (var i = 0; i < files.length; i++) { setStatus("Fetching " + (i + 1) + " of " + files.length + " ..."); download(fileName(files[i]), await getFile(files[i].seq)); await new Promise(function (r) { setTimeout(r, 250); }); }
+    setStatus("Saved " + files.length + " files to your Downloads folder.", "ok");
+  });
+};
+
+if (!("serial" in navigator)) { $("unsupported").hidden = false; $("connect").disabled = true; }
+</script>
+</body>
+</html>
