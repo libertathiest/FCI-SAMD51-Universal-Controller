@@ -43,7 +43,7 @@ def _derive():
     if m and 0x20000000<=int(m.group(1),16)<0x20030000: FB=int(m.group(1),16)
 _derive()
 A=0x41008000; B=0x41008080
-DIRSET,OUTSET,OUTCLR=0x08,0x18,0x14
+DIRCLR,DIRSET,OUTSET,OUTCLR=0x04,0x08,0x18,0x14
 PA20,PA21,PA27,PB11=1<<20,1<<21,1<<27,1<<11
 def w(base,reg,val): return f"w4 0x{base+reg:08X} 0x{val:08X}"
 def build(name,actions):
@@ -79,6 +79,7 @@ def build(name,actions):
         elif a.startswith("wait"): L.append(f"sleep {int(a[4:] or 500)}")
         elif a=="shot":
             shots+=1; L+= ["sleep 300",f"savebin {SP}/shots/{name}_{shots}.bin 0x{FB:08X} {N}"]
+    L+= [w(A,DIRCLR,PA20|PA21|PA27), w(B,DIRCLR,PB11)]       # give the knob and panel pins back to the board: left as outputs they hold the real buttons high
     L+= ["go","q"]
     open(f"{SP}/seq.jlink","w").write("\n".join(L)+"\n")
     out=subprocess.run(["JLinkExe","-NoGui","1","-CommandFile",f"{SP}/seq.jlink"],capture_output=True,text=True,timeout=300).stdout

@@ -71,6 +71,15 @@ int main() {
     CHECK(id.haveCmin && fabsf(id.cmin - 100.0f) < 1e-3f && id.haveCmax && fabsf(id.cmax - 4300.0f) < 1e-2f, "  4-20 mA range %.1f .. %.1f", id.cmin, id.cmax);
     CHECK(s.conn() == Session::C_READY && l.meter.state() == st51sim::Meter::S_LETTER, "  back at the letter menu"); }
 
+  // 7b. the Cal Flow Data fields, read only (the simulator's values are invented; the real answers are checked on the meter)
+  { Loop l{st51sim::Config()}; Session s(portOf(l)); s.connect(); run(l, s, 3000); s.readCal(); bool d = run(l, s, 12000);
+    CHECK(d && s.result() == Session::R_OK && s.calDone(), "cal read finished (%lu ms)", (unsigned long)l.clock);
+    bool all = true; for (int i = 0; i < Session::CAL_N; i++) if (!s.calValue(i)[0] || s.calValue(i)[0] == '?') all = false;
+    CHECK(all, "  all %d fields have a value", Session::CAL_N);
+    CHECK(!strcmp(s.calLabel(0), "MinFlow") && !strcmp(s.calValue(0), "13.884269") && !strcmp(s.calLabel(13), "C2[5]") && !strcmp(s.calValue(13), "0.625000"),
+          "  first %s = %s, last %s = %s", s.calLabel(0), s.calValue(0), s.calLabel(13), s.calValue(13));
+    CHECK(l.meter.zWrites() == 0 && l.meter.state() == st51sim::Meter::S_LETTER && s.conn() == Session::C_READY, "  nothing written, meter back at the letter menu"); }
+
   // 8. monitor (T stream), then leave
   { Loop l{st51sim::Config()}; Session s(portOf(l)); s.connect(); run(l, s, 3000); s.startMonitor(); runFor(l, s, 6000);
     const Monitor &m = s.monitor();

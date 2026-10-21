@@ -38,7 +38,7 @@ class Session {
   explicit Session(const Io &p) : io_(p) {}
   void service();                                          // call as often as possible
 
-  enum Op : uint8_t { OP_IDLE, OP_CONNECT, OP_RS232, OP_IDENTITY, OP_MONITOR, OP_LEAVE_MONITOR, OP_DUMP, OP_DIALOG };
+  enum Op : uint8_t { OP_IDLE, OP_CONNECT, OP_RS232, OP_IDENTITY, OP_MONITOR, OP_LEAVE_MONITOR, OP_DUMP, OP_DIALOG, OP_CAL };
   enum Conn : uint8_t { C_UNKNOWN, C_READY, C_MODE_MENU, C_NO_REPLY, C_ODD, C_STUCK };   // C_STUCK: the meter answers "ESC 04 @@@"; any operation ends R_FAILED with it
   enum Result : uint8_t { R_NONE, R_OK, R_FAILED };
 
@@ -46,10 +46,12 @@ class Session {
   void connect();                  // ENTER; if no "menu: >", ESC then ENTER to look for the mode menu
   void chooseRs232();              // only from C_MODE_MENU: sends "1" and waits for the letter menu
   void readIdentity();             // Y, 357, RSN REU RL0 RCM RCX, back to the menu
+  void readCal();                  // Y, 357, then the read-only reads of the Cal Flow Data fields (MinFlow ... C2[5]); no write is ever sent
   void startMonitor();             // T
   void stopMonitor();              // one ENTER, expect "menu: >"
   void startDump();                // D, then ENTER for each parameter
   void cancelDump();
+  void abort();                    // give up the current operation at once (the meter may still be inside a command: reconnect afterwards)
   void send(const char *text);     // dialog: text + CR; the classified reply lands in reply()
   void sendEsc();
   void sendEnter() { send(""); }
@@ -61,6 +63,11 @@ class Session {
   bool replyFresh() const { return replyFresh_; }
   void clearReplyFlag() { replyFresh_ = false; }
   const Identity &identity() const { return id_; }
+  static constexpr int CAL_N = 14;
+  const char *calLabel(int i) const;
+  const char *calCommand(int i) const;
+  const char *calValue(int i) const { return cal_[i]; }       // the meter's reply, "" = not read yet, "?" = the meter did not know it
+  bool calDone() const { return calDone_; }
   const Monitor &monitor() const { return mon_; }
   bool monitorStale(uint32_t ms = 3000);
   int dumpCount() const { return nDump_; }
@@ -78,6 +85,7 @@ class Session {
   void commitGroup(uint32_t now);
   void onReply();
   void identityStep();
+  void calStep();
   void dumpStep();
   void recoverStep();
   bool cliValue(const char *mnemonic, char *out, size_t cap);
@@ -95,6 +103,7 @@ class Session {
   char sent_[24] = "";                                    // the last text sent: the meter echoes it
   bool waitingEsc_ = false, escPend_ = false;
   uint8_t gHave_ = 0;
+  char cal_[CAL_N][20] = {}; bool calDone_ = false;
   uint32_t lateUntil_ = 0;                                 // after a dialog reply: the meter may still add to it (the Z units warning, then its question)
 };
 

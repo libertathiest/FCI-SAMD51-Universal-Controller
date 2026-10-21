@@ -41,7 +41,7 @@ Session session(Io{ nullptr, portRead, portWrite, portNow });
 
 // ---------------------------------------------------------------- state
 enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MORE, SC_INFO, SC_MONITOR, SC_STOPPING,
-                        SC_DUMP_RUN, SC_DUMP_VIEW, SC_DIALOG, SC_WARM, SC_MODE_SET, SC_LEFT };
+                        SC_DUMP_RUN, SC_DUMP_VIEW, SC_DIALOG, SC_WARM, SC_MODE_SET, SC_LEFT, SC_CAL };
 enum DView : uint8_t { DV_WAIT, DV_MENU, DV_YESNO, DV_EDIT, DV_TEXT, DV_ABANDON };
 
 Screen screen = SC_CONNECT;
@@ -51,6 +51,7 @@ char origMode = 0;                              // what the meter was in before 
 bool modeChanged = false;                       // we switched the meter to RS-232: offer to put it back when the user leaves
 bool modeFromExit = false;                      // the "leave the meter in" screen came from the panel button (not from More commands)
 char setModeKey = 0;                            // '2' Modbus / '3' HART while the controller walks to the meter's mode menu
+bool backPending = false; uint32_t backAt = 0;     // Panel pressed while a read was still running: go back as soon as it ends (or give up after 6 s)
 bool leftCanTalk = false;                       // SC_LEFT: the meter still answers (push goes back to the menu)
 bool escSent = false;                           // abandon: ESC sent, reconnect next
 uint32_t lastDraw = 0;
@@ -60,9 +61,9 @@ bool csvSent = false;
 const char *const MAIN_ITEMS[] = { "Live flow", "Diagnostics dump", "Flow set-up (Z)", "Meter info", "More commands" };
 ui::Menu mMain = { MAIN_ITEMS, 5, 0, 0, true, 0 };
 
-const char *const MORE_ITEMS[] = { "V  Output config", "F  K-factor", "S  Totalizer menu", "W  Totalizer", "N  Warm reset", "M  Meter mode" };
-const char MORE_KEYS[] = { 'V', 'F', 'S', 'W', 'N', 'M' };     // M is ours (leave the meter in HART / Modbus), not a meter command
-ui::Menu mMore = { MORE_ITEMS, 6, 0, 0, true, 0 };
+const char *const MORE_ITEMS[] = { "V  Output config", "F  K-factor", "S  Totalizer menu", "W  Totalizer", "N  Warm reset", "M  Meter mode", "C  Calibration data" };
+const char MORE_KEYS[] = { 'V', 'F', 'S', 'W', 'N', 'M', 'C' };     // M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data), not meter commands
+ui::Menu mMore = { MORE_ITEMS, 7, 0, 0, true, 0 };
 
 char optText[MAX_OPTIONS][30];                  // the meter's own numbered menu
 const char *optPtr[MAX_OPTIONS];
@@ -183,6 +184,30 @@ void drawModeAsk() {
   y += ui::wrap(ui::FNT_TEXTB, 12, y, 296, 18, 1, "Switch it for this session? It is in:", ui::WARN) * 18 + 4;
   setChoices(ASK_ITEMS, 4, 0, y, 22);
   say("Turn: choose  Push: confirm  Panel: products");
+}
+
+// ---- calibration data (read only): the Cal Flow Data fields of the Delta R Data Sheet, read through the command line
+constexpr int CAL_ROWS = 8; int calTop = 0; bool calShown = false;
+void drawCalRows() {
+  for (int i = 0; i < CAL_ROWS; i++) {
+    int k = calTop + i; int16_t y = 30 + i * 21;
+    ui::tft.fillRect(0, y, 320, 21, ui::BG);
+    if (k >= Session::CAL_N) continue;
+    const char *v = session.calValue(k);
+    ui::put(ui::FNT_TEXTB, 6, y, 130, 21, session.calLabel(k), ui::DARK_YELLOW, ui::AL_LEFT);
+    ui::put(ui::FNT_TEXTB, 140, y, 172, 21, !v[0] ? "--" : v[0] == '?' ? "not available" : v, v[0] == '?' || !v[0] ? ui::DIM : ui::FG, ui::AL_RIGHT);
+  }
+  if (Session::CAL_N > CAL_ROWS) {                                         // scroll bar
+    int16_t h = CAL_ROWS * 21, th = h * CAL_ROWS / Session::CAL_N;
+    int16_t ty = 30 + (int32_t)(h - th) * calTop / (Session::CAL_N - CAL_ROWS);
+    ui::tft.fillRect(314, 30, 4, h, ui::PANEL); ui::tft.fillRect(314, ty, 4, th, ui::DIM);
+  }
+}
+void startCal() {
+  screen = SC_CAL; calTop = 0; calShown = false;
+  ui::clear(); ui::header("Calibration data", "READ", ui::OK);
+  say("Reading the meter ...");
+  session.readCal();
 }
 
 // ---- leave the meter in another mode (after a switch to RS-232, or any time from More commands)
@@ -327,7 +352,7 @@ void csvField(const char *s) {
   if (q) Serial.print('"');
 }
 
-void sendCsv() {                                // same layout as the ST51 page's export
+void sendCsv() {                                // the ST51 page's layout: header lines, then Response,Label,Value with row numbers, CRLF
   const Identity &id = session.identity();
   char ser[20] = "unknown";
   if (id.haveSerial) strncpy(ser, id.serial, sizeof ser - 1);
@@ -336,17 +361,16 @@ void sendCsv() {                                // same layout as the ST51 page'
   }
   board::Time t = board::now();
   char when[32];
-  if (t.valid) snprintf(when, sizeof when, "%04u-%02u-%02u %02u:%02u:%02u", t.year, t.mon, t.day, t.h, t.m, t.s);
-  else strcpy(when, "clock not set");
-  Serial.println();
-  Serial.println("ST51 Series Controller - Table 24 Diagnostic Test Sequence");
+  if (t.valid && t.year >= 2024) snprintf(when, sizeof when, "%04u-%02u-%02u %02u:%02u:%02u", t.year, t.mon, t.day, t.h, t.m, t.s);
+  else strcpy(when, "clock not set");                          // a clock that restarted at 2000-01-01 is not a time
+  Serial.println("ST51 Series Controller - Table 24 Diagnostic Test Sequence");          // the layout of the ST51 page's export
   Serial.print("Exported,\""); Serial.print(when); Serial.println("\"");
-  Serial.println("Source,Live instrument (9600 8N1) via FCI Universal Controller");
+  Serial.println("Source,Live instrument (9600 8N1)");
   Serial.print("Serial No.,"); Serial.println(ser);
-  Serial.println("Session mode,User");
   Serial.println();
-  Serial.println("Parameter,Value");
+  Serial.println("Response,Label,Value");
   for (int i = 0; i < session.dumpCount(); i++) {
+    Serial.print(i + 1); Serial.print(',');
     csvField(session.dumpEntry(i).name); Serial.print(','); csvField(session.dumpEntry(i).value); Serial.println();
   }
   csvSent = true;
@@ -569,6 +593,7 @@ void enter() {
   Serial1.begin(9600, SERIAL_8N1);
   rtt_tee::begin(); rtt_tee::meterTag("ST>");      // so the J-Link logger can attach before any traffic
   csvSent = false; histN = 0; lastGroups = 0;
+  backPending = false;
   mMain.selected = mMain.top = 0; mMore.selected = mMore.top = 0;      // every visit starts at the top of the menus
   startConnect();
 }
@@ -584,6 +609,10 @@ void run() {
   session.service();
   uint32_t now = millis();
   if (session.conn() == Session::C_STUCK && session.op() == Session::OP_IDLE && screen != SC_FAIL) { stuckScreen(); return; }   // from any screen
+  if (backPending) {                                                                           // Panel pressed during a read
+    if (session.op() == Session::OP_IDLE) { backPending = false; if (screen == SC_CAL) toMore(); else toMenu(); return; }
+    if (millis() - backAt > 6000) { backPending = false; session.abort(); startConnect(); return; }   // the meter never finished: reconnect (ENTER leaves the command line)
+  }
   switch (screen) {
     case SC_CONNECT:
       if (session.op() != Session::OP_IDLE) break;
@@ -595,6 +624,13 @@ void run() {
       break;
     case SC_STOPPING:
       if (session.op() == Session::OP_IDLE) toMenu();
+      break;
+    case SC_CAL:
+      if (!calShown && session.op() == Session::OP_IDLE && session.result() != Session::R_NONE) {
+        calShown = true;
+        if (session.result() == Session::R_OK) { drawCalRows(); say("Read only.  Turn: scroll  Panel: back", ui::DIM); }
+        else say("No answer to the command line.  Panel: back", ui::WARN);
+      }
       break;
     case SC_INFO:
       if (now - lastDraw >= 250) { lastDraw = now; updateInfo(); }
@@ -712,6 +748,12 @@ void input(board::Event e) {
     case SC_LEFT:
       if (e.type == board::EV_PRESS && leftCanTalk) toMenu();
       break;
+    case SC_CAL:
+      if (e.type == board::EV_TURN) {
+        int t = calTop + e.clicks; if (t < 0) t = 0; if (t > Session::CAL_N - CAL_ROWS) t = Session::CAL_N - CAL_ROWS;
+        if (t != calTop && session.op() == Session::OP_IDLE) { calTop = t; drawCalRows(); board::beep(2400, 3); }
+      } else if (e.type == board::EV_PANEL) { if (session.op() == Session::OP_IDLE) toMore(); else { backPending = true; backAt = millis(); say("Leaving ...", ui::DIM); } }
+      break;
     case SC_MENU:
       if (e.type == board::EV_PANEL) { modeFromExit = true; drawModeSet(); }   // only reaches here when the meter was switched to RS-232 (atTop is false then): offer to put it back
       else if (e.type == board::EV_TURN) { if (ui::menuTurn(mMain, e.clicks)) board::beep(2400, 3); }
@@ -731,7 +773,8 @@ void input(board::Event e) {
       else if (e.type == board::EV_PANEL) toMenu();
       else if (e.type == board::EV_PRESS && session.op() == Session::OP_IDLE) {
         board::beep(1500, 30);
-        if (MORE_KEYS[mMore.selected] == 'M') { modeFromExit = false; drawModeSet(); }
+        if (MORE_KEYS[mMore.selected] == 'C') startCal();
+        else if (MORE_KEYS[mMore.selected] == 'M') { modeFromExit = false; drawModeSet(); }
         else if (MORE_KEYS[mMore.selected] == 'N') {                // warm reset: confirm first, the meter may not ask
           screen = SC_WARM;
           ui::clear(); ui::header("Warm reset", "CONFIRM", ui::WARN);
@@ -747,7 +790,7 @@ void input(board::Event e) {
       else if (e.type == board::EV_PRESS) { if (ch.sel == 1) startDialog("N", "N  Warm reset"); else toMore(); }
       break;
     case SC_INFO:
-      if (e.type == board::EV_PANEL && session.op() == Session::OP_IDLE) toMenu();
+      if (e.type == board::EV_PANEL) { if (session.op() == Session::OP_IDLE) toMenu(); else { backPending = true; backAt = millis(); say("Leaving ...", ui::DIM); } }
       break;
     case SC_MONITOR:
       if (e.type == board::EV_PANEL) { screen = SC_STOPPING; ui::banner("Stopping ...", ui::DIM); session.stopMonitor(); }
@@ -759,7 +802,7 @@ void input(board::Event e) {
       break;
     case SC_DUMP_VIEW:
       if (e.type == board::EV_TURN) { if (turnDump(e.clicks)) board::beep(2400, 2); }
-      else if (e.type == board::EV_PRESS && session.dumpCount()) { sendCsv(); say("Sent over USB (CSV, same layout as the ST51 page)", ui::OK); }
+      else if (e.type == board::EV_PRESS && session.dumpCount()) { sendCsv(); say("Sent over USB as CSV.  Panel: back", ui::OK); }
       else if (e.type == board::EV_PANEL) toMenu();
       break;
     case SC_DIALOG:

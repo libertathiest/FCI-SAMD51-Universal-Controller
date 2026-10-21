@@ -102,7 +102,7 @@ void Meter::line(const char *cmd) {
     case S_LETTER:
       if (!*cmd) { put("\r\n"); prompt(); return; }
       if (!strcmp(cmd, "T")) { put("\r\n\x1bT\r\n"); state_ = S_T; tStarted_ = true; lastT_ = tNow_; tGroup(); return; }
-      if (!strcmp(cmd, "D")) { put("\r\n\r\n"); dIndex_ = 0; dPair(dIndex_++); state_ = S_D; return; }
+      if (!strcmp(cmd, "D")) { put("\r\n\x1bTD Menu...\r\nUSER Area  \r\nChange it? >"); dIndex_ = -2; state_ = S_D; return; }   // as recorded on the ST75: a banner first
       if (!strcmp(cmd, "Y")) { put("\r\nEnter passcode:"); state_ = S_CLI_PASS; return; }
       if (!strcmp(cmd, "Z")) { put("\r\n\x1bTZ Menu...\r\nEnter Password \r\n#"); state_ = S_Z_PASS; return; }
       put("\r\n"); prompt(); return;
@@ -110,6 +110,7 @@ void Meter::line(const char *cmd) {
       tStarted_ = false; put("\r\n"); prompt(); state_ = S_LETTER; return;
     case S_D:
       if (!strcmp(cmd, "Q")) { put("\r\n\x1bT\r\n"); state_ = S_T; tStarted_ = true; lastT_ = tNow_; tGroup(); return; }
+      if (dIndex_ == -2) { put("\r\nUSER Data\r\n"); dIndex_ = 0; dPair(dIndex_++); return; }      // the heading, then the first pair
       if (dIndex_ < ST51_DEMO_DUMP_N) { dPair(dIndex_++); return; }
       put("\r\n\x1bT\r\n"); state_ = S_T; tStarted_ = true; lastT_ = tNow_; tGroup();     // after the last parameter: normal operation
       return;
@@ -124,6 +125,14 @@ void Meter::line(const char *cmd) {
       else if (!strcmp(cmd, "RL0")) snprintf(b, sizeof b, "\r\nL0 %.6f\r\nEnter Cmd:", line_);
       else if (!strcmp(cmd, "RCM")) snprintf(b, sizeof b, "\r\nCM %.5f\r\nEnter Cmd:", cmin_);
       else if (!strcmp(cmd, "RCX")) snprintf(b, sizeof b, "\r\nCX %.5f\r\nEnter Cmd:", cmax_);
+      else if (!strcmp(cmd, "RMN") || !strcmp(cmd, "RMX") || !strcmp(cmd, "RDN") || !strcmp(cmd, "RBK") || !strncmp(cmd, "RC", 2) || (cmd[0] == 'R' && (cmd[1] == '1' || cmd[1] == '2'))) {
+        // Cal Flow Data reads: INVENTED values (the real meter's answers to these are not recorded yet), bare value like RSN
+        static const struct { const char *c, *v; } CAL[] = { { "RMN", "13.884269" }, { "RMX", "333.22250" }, { "RDN", "0.0723999" }, { "RC1", "1.250000" }, { "R12", "2.500000" },
+          { "R13", "3.750000" }, { "R14", "5.000000" }, { "R15", "6.250000" }, { "RBK", "60.950000" }, { "RC2", "0.125000" }, { "R22", "0.250000" }, { "R23", "0.375000" },
+          { "R24", "0.500000" }, { "R25", "0.625000" } };
+        const char *v = "?"; for (auto &e : CAL) if (!strcmp(cmd, e.c)) v = e.v;
+        snprintf(b, sizeof b, "\r\n%s\r\nEnter Cmd:", v);
+      }
       else snprintf(b, sizeof b, "\r\n?\r\nEnter Cmd:");
       put(b); return;
     }

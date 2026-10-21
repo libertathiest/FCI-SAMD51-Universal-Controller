@@ -90,6 +90,12 @@ int main(int argc, char **argv) {
   select(3); press(); step(3500); S("st51_17_info"); panel(); step(500);
   select(4); press(); S("st51_18_more"); turn(4); press(); S("st51_19_warm_confirm"); panel(); panel(); step(300);
 
+  // Panel pressed while Meter info is still reading: it must still come back to the menu
+  select(3); press(); step(200); panel(); step(5000); S("st51_17b_info_back_early");
+  select(4); press(); step(300); turn(6); press(); step(150); panel(); step(5000); S("st51_17c_cal_back_early");
+  // calibration data (read only): More commands > C
+  select(4); press(); step(300); turn(6); press(); step(2500); S("st51_19b_cal_data"); turn(8); S("st51_19c_cal_data_scrolled"); panel(); step(300); panel(); step(300);
+
   // meter in HART / Modbus mode
   app.leave(); meter.reset(false); meterSerial.rx.clear(); app.enter(); step(5000); S("st51_20_mode_ask");
   // switch it to RS-232 saying it was in HART, work, then leave it in HART again (the simulated meter must go silent = HART)

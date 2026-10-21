@@ -52,6 +52,23 @@ void Session::readIdentity() {
   txLine("Y");
 }
 
+// The Cal Flow Data block of the cal lab's Delta R Data Sheet, read through the command line (read = "R" + the field's mnemonic).
+// Mnemonics as in the ST51 page (MN MX DN C1 12-15 BK C2 22-25); the real meter has not confirmed them all yet.
+static const struct { const char *label, *cmd; } CAL_FIELDS[Session::CAL_N] = {
+  { "MinFlow", "RMN" }, { "MaxFlow", "RMX" }, { "Std. Dens.", "RDN" },
+  { "C1[1]", "RC1" }, { "C1[2]", "R12" }, { "C1[3]", "R13" }, { "C1[4]", "R14" }, { "C1[5]", "R15" },
+  { "Breakpt", "RBK" },
+  { "C2[1]", "RC2" }, { "C2[2]", "R22" }, { "C2[3]", "R23" }, { "C2[4]", "R24" }, { "C2[5]", "R25" } };
+const char *Session::calLabel(int i) const { return CAL_FIELDS[i].label; }
+const char *Session::calCommand(int i) const { return CAL_FIELDS[i].cmd; }
+
+void Session::readCal() {
+  begin(OP_CAL, REPLY_MS);
+  for (int i = 0; i < CAL_N; i++) cal_[i][0] = 0;
+  calDone_ = false;
+  txLine("Y");
+}
+
 void Session::startMonitor() {
   begin(OP_MONITOR, 0);
   deadline_ = 0; gActive_ = false; gLen_ = 0; gIdx_ = 0; escPend_ = false; gHave_ = 0;
@@ -76,6 +93,8 @@ void Session::cancelDump() {
   dumpDone_ = true; cpy(dumpNote_, sizeof dumpNote_, "cancelled");
   txLine("Q");
 }
+
+void Session::abort() { op_ = OP_IDLE; result_ = R_FAILED; deadline_ = 0; waitingEsc_ = false; rxLen_ = 0; lateUntil_ = 0; }
 
 void Session::send(const char *text) {
   begin(OP_DIALOG, REPLY_MS);
@@ -196,6 +215,7 @@ void Session::onReply() {
       conn_ = C_ODD; finish(R_FAILED); return;
 
     case OP_IDENTITY: identityStep(); return;
+    case OP_CAL: calStep(); return;
     case OP_DUMP: dumpStep(); return;
     case OP_LEAVE_MONITOR: recoverStep(); return;
 
@@ -276,6 +296,31 @@ void Session::identityStep() {
   finish(R_OK);
 }
 
+// steps: 0 reply to "Y"; 1 reply to "357"; 2..15 the reads; 16, 17 ENTER ENTER back to the letter menu
+void Session::calStep() {
+  if (step_ == 0) { if (reply_.kind == K_EMPTY) { finish(R_FAILED); return; } step_ = 1; txLine("357"); return; }
+  if (step_ == 1) {
+    if (reply_.kind == K_EMPTY || reply_.kind == K_PROMPT) { finish(R_FAILED); return; }   // no command line
+    step_ = 2; txLine(CAL_FIELDS[0].cmd); return;
+  }
+  if (step_ >= 2 && step_ < 2 + CAL_N) {
+    int k = step_ - 2;
+    const Info &i = reply_; char echo[8]; snprintf(echo, sizeof echo, "%s", CAL_FIELDS[k].cmd);
+    cal_[k][0] = 0;
+    for (int n = i.nLines - 1; n >= 0; n--) {                      // the value is the last line that is not the echo or a prompt
+      const char *ln = i.lines[n];
+      if (!*ln || !strncasecmp(ln, "Enter", 5) || !strncasecmp(ln, "menu", 4) || !strcmp(ln, ">") || !strcasecmp(ln, echo)) continue;
+      cpy(cal_[k], sizeof cal_[k], ln); break;
+    }
+    step_++;
+    if (step_ < 2 + CAL_N) txLine(CAL_FIELDS[step_ - 2].cmd); else tx("\r", 1);
+    return;
+  }
+  if (step_ == 2 + CAL_N) { step_++; tx("\r", 1); return; }
+  if (reply_.kind == K_PROMPT) conn_ = C_READY;
+  calDone_ = true; finish(R_OK);
+}
+
 // ---------------------------------------------------------------- D menu dump
 void Session::dumpStep() {
   if (dumpDone_) {                                              // leaving: ENTER until the prompt
@@ -295,6 +340,17 @@ void Session::dumpStep() {
     dumpDone_ = true; dumpNote_[0] = 0; tries_ = 0;
     if (reply_.kind == K_PROMPT) { conn_ = C_READY; finish(R_OK); return; }
     tx("\r", 1); return;
+  }
+  if (reply_.nLines >= 2 && !strncasecmp(reply_.lines[reply_.nLines - 1], "Change it?", 10)) { tx("\r", 1); return; }   // the banner "USER Area / Change it? >" is not a parameter: step on
+  if (reply_.nLines >= 3 && reply_.kind != K_PASSCODE) {                                      // a heading above the first pair: "USER Data / S/W Version: / 6.04>"
+    const char *l1 = reply_.lines[1]; size_t n1 = strlen(l1);
+    if (n1 && l1[n1 - 1] == ':' && nDump_ < DUMP_MAX) {
+      cpy(dump_[nDump_].name, sizeof dump_[nDump_].name, l1); dump_[nDump_].name[n1 - 1] = 0;
+      char v[sizeof dump_[0].value]; cpy(v, sizeof v, reply_.lines[reply_.nLines - 1]);
+      size_t vl = strlen(v); while (vl && (v[vl - 1] == '>' || v[vl - 1] == ' ')) v[--vl] = 0;
+      cpy(dump_[nDump_].value, sizeof dump_[nDump_].value, v);
+      nDump_++; tx("\r", 1); return;
+    }
   }
   if (reply_.kind != K_EMPTY && reply_.kind != K_PASSCODE && reply_.nLines) {
     // The real meter's first D step is "USER Area" / "Change it? >": not a Label:/value pair. Like the browser page, keep
