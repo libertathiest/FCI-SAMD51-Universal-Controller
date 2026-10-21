@@ -62,6 +62,12 @@ static const struct { const char *label, *cmd; } CAL_FIELDS[Session::CAL_N] = {
 const char *Session::calLabel(int i) const { return CAL_FIELDS[i].label; }
 const char *Session::calCommand(int i) const { return CAL_FIELDS[i].cmd; }
 
+void Session::cliCommand(const char *cmd) {
+  begin(OP_CLI, REPLY_MS);
+  cpy(cliCmd_, sizeof cliCmd_, cmd); cliOut_[0] = 0;
+  txLine("Y");
+}
+
 void Session::readCal() {
   begin(OP_CAL, REPLY_MS);
   for (int i = 0; i < CAL_N; i++) cal_[i][0] = 0;
@@ -217,6 +223,7 @@ void Session::onReply() {
 
     case OP_IDENTITY: identityStep(); return;
     case OP_CAL: calStep(); return;
+    case OP_CLI: cliStep(); return;
     case OP_DUMP: dumpStep(); return;
     case OP_LEAVE_MONITOR: recoverStep(); return;
 
@@ -320,6 +327,31 @@ void Session::calStep() {
   if (step_ == 2 + CAL_N) { step_++; tx("\r", 1); return; }
   if (reply_.kind == K_PROMPT) conn_ = C_READY;
   calDone_ = true; finish(R_OK);
+}
+
+void Session::cliSendNext() {                                     // send the next ';'-separated piece of cliCmd_
+  char piece[48]; size_t n = 0;
+  while (cliCmd_[cliPos_] && cliCmd_[cliPos_] != ';' && n < sizeof piece - 1) piece[n++] = cliCmd_[cliPos_++];
+  piece[n] = 0; if (cliCmd_[cliPos_] == ';') cliPos_++;
+  txLine(piece);
+}
+
+// steps: 0 reply to "Y"; 1 reply to "357" (the command line must answer "Enter Cmd:"); 2 reply to the command; 3.. ENTER until the letter menu
+void Session::cliStep() {
+  if (step_ == 0) { if (reply_.kind == K_EMPTY) { finish(R_FAILED); return; } step_ = 1; txLine("357"); return; }
+  if (step_ == 1) {
+    if (reply_.kind == K_EMPTY || reply_.kind == K_PROMPT) { finish(R_FAILED); return; }
+    step_ = 2; cliPos_ = 0; cliOut_[0] = 0; cliSendNext(); return;
+  }
+  if (step_ == 2) {                                              // keep what the meter said, every line, joined (the echo included: how it echoes matters)
+    if (cliOut_[0]) strncat(cliOut_, " || ", sizeof cliOut_ - strlen(cliOut_) - 1);
+    for (int i = 0; i < reply_.nLines; i++) { if (i) strncat(cliOut_, " | ", sizeof cliOut_ - strlen(cliOut_) - 1); strncat(cliOut_, reply_.lines[i], sizeof cliOut_ - strlen(cliOut_) - 1); }
+    if (cliCmd_[cliPos_]) { cliSendNext(); return; }              // more pieces in the same command-line session (separated by ';')
+    step_ = 3; tx("\r", 1); return;
+  }
+  if (reply_.kind == K_PROMPT) { conn_ = C_READY; finish(R_OK); return; }
+  if (step_ < 6) { step_++; tx("\r", 1); return; }
+  finish(R_OK);
 }
 
 // ---------------------------------------------------------------- D menu dump

@@ -63,9 +63,9 @@ bool csvSent = false;
 const char *const MAIN_ITEMS[] = { "Live flow", "Diagnostics dump", "Flow set-up (Z)", "Meter info", "More commands" };
 ui::Menu mMain = { MAIN_ITEMS, 5, 0, 0, true, 0 };
 
-const char *const MORE_ITEMS[] = { "V  Output config", "F  K-factor", "S  Totalizer menu", "W  Totalizer", "N  Warm reset", "M  Meter mode", "C  Calibration data", "#  Saved dumps" };
-const char MORE_KEYS[] = { 'V', 'F', 'S', 'W', 'N', 'M', 'C', '#' };     // M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data), not meter commands
-ui::Menu mMore = { MORE_ITEMS, 8, 0, 0, true, 0 };
+const char *const MORE_ITEMS[] = { "V  Output config", "F  K-factor", "S  Totalizer menu", "W  Totalizer", "N  Warm reset", "M  Meter mode", "C  Calibration data", "#  Saved dumps", "K  Cal parameters" };
+const char MORE_KEYS[] = { 'V', 'F', 'S', 'W', 'N', 'M', 'C', '#', 'K' };     // K is the meter's own factory-level menu (password 357 or 639)     // M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data), not meter commands
+ui::Menu mMore = { MORE_ITEMS, 9, 0, 0, true, 0 };
 
 char optText[MAX_OPTIONS][30];                  // the meter's own numbered menu
 const char *optPtr[MAX_OPTIONS];
@@ -101,6 +101,8 @@ const char *const MODESET_ITEMS[] = { "Back to HART", "Back to Modbus", "Stay in
 const char *const FAIL_ITEMS[] = { "Try again" };
 const char *const YN_ITEMS[] = { "Yes", "No" };
 const char *const WARM_ITEMS[] = { "Keep the meter running", "Warm reset now" };
+const char *const KWARN_ITEMS[] = { "Go back", "Continue to the K menu" };
+char warnKey = 0;                               // which command the SC_WARM confirmation is for: 'N' warm reset, 'K' cal parameters
 const char *const TEXT_ITEMS[] = { "Send ENTER", "Back to meter menu (ESC)" };
 const char *const READING_ITEMS[] = { "Back to meter menu" };      // the meter is streaming live flow: only ENTER leaves it, ESC leaves it silent until a power cycle
 const char *const ABANDON_ITEMS[] = { "Keep going", "Abandon and go back" };
@@ -635,10 +637,16 @@ void afterConnect() {
 }
 
 // ---------------------------------------------------------------- App hooks
+#ifdef FCI_DEV
+bool devExtra(const char *line);
+#endif
 void enter() {
   Serial1.begin(9600, SERIAL_8N1);
   rtt_tee::begin(); rtt_tee::meterTag("ST>");      // so the J-Link logger can attach before any traffic
   csvSent = false; histN = 0; lastGroups = 0;
+#ifdef FCI_DEV
+  fetch_proto::setExtra(devExtra);
+#endif
   backPending = false;
   mMain.selected = mMain.top = 0; mMore.selected = mMore.top = 0;      // every visit starts at the top of the menus
   startConnect();
@@ -650,7 +658,20 @@ void leave() {
   board::led(false, false, false);
 }
 
+#ifdef FCI_DEV
+// DEVELOPMENT BUILDS ONLY (-DFCI_DEV): "CLI <command>" over USB runs one raw command-line command on the meter and prints its reply.
+bool devWaiting = false;
+bool devExtra(const char *line) {
+  if (strncasecmp(line, "CLI ", 4)) return false;
+  if (session.op() != Session::OP_IDLE || screen != SC_MENU) { Serial.print("CLIREPLY BUSY (the controller must be on the ST51 menu)\r\nEND\r\n"); return true; }
+  session.cliCommand(line + 4); devWaiting = true; return true;
+}
+#endif
+
 void run() {
+#ifdef FCI_DEV
+  if (devWaiting && session.op() == Session::OP_IDLE) { devWaiting = false; Serial.print("CLIREPLY "); Serial.print(session.cliText()); Serial.print("\r\nEND\r\n"); }
+#endif
   fetch_proto::service();                    // a PC can list and fetch the saved dumps over USB
   rtt_tee::service();                       // closes RTT log lines that have gone quiet
   session.service();
@@ -837,11 +858,19 @@ void input(board::Event e) {
       else if (e.type == board::EV_PANEL) toMenu();
       else if (e.type == board::EV_PRESS && session.op() == Session::OP_IDLE) {
         board::beep(1500, 30);
-        if (MORE_KEYS[mMore.selected] == '#') startSaved();
+        if (MORE_KEYS[mMore.selected] == 'K') {                // the K menu resets the Z settings when it ends (seen on the ST75): warn first
+          screen = SC_WARM; warnKey = 'K';
+          ui::clear(); ui::header("Cal parameters", "WARNING", ui::WARN);
+          ui::wrap(ui::FNT_BOLD, 12, 32, 296, 22, 2, "Leaving this menu resets the flow units set-up (Z).", ui::WARN);
+          ui::wrap(ui::FNT_TEXT, 12, 78, 296, 15, 4, "Units, line size, full scale and zero return to defaults, even if every answer is No. Note them first; set them again in Flow set-up (Z).", ui::FG);
+          setChoices(KWARN_ITEMS, 2, 0, 148, 24);
+          say("Turn: choose   Push: confirm   Panel: back");
+        }
+        else if (MORE_KEYS[mMore.selected] == '#') startSaved();
         else if (MORE_KEYS[mMore.selected] == 'C') startCal();
         else if (MORE_KEYS[mMore.selected] == 'M') { modeFromExit = false; drawModeSet(); }
         else if (MORE_KEYS[mMore.selected] == 'N') {                // warm reset: confirm first, the meter may not ask
-          screen = SC_WARM;
+          screen = SC_WARM; warnKey = 'N';
           ui::clear(); ui::header("Warm reset", "CONFIRM", ui::WARN);
           ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 2, "Re-initialises the meter.", ui::FG);
           setChoices(WARM_ITEMS, 2, 0, 110, 28);
@@ -852,7 +881,7 @@ void input(board::Event e) {
     case SC_WARM:
       if (e.type == board::EV_TURN) turnChoices(e.clicks);
       else if (e.type == board::EV_PANEL) toMore();
-      else if (e.type == board::EV_PRESS) { if (ch.sel == 1) startDialog("N", "N  Warm reset"); else toMore(); }
+      else if (e.type == board::EV_PRESS) { if (ch.sel == 1) { if (warnKey == 'K') startDialog("K", "K  Cal parameters"); else startDialog("N", "N  Warm reset"); } else toMore(); }
       break;
     case SC_INFO:
       if (e.type == board::EV_PANEL) { if (session.op() == Session::OP_IDLE) toMenu(); else { backPending = true; backAt = millis(); say("Leaving ...", ui::DIM); } }

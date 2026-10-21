@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Command-line client for the controller's saved-dump fetch protocol (see src/fetch_proto.h), for tests and scripts.
-usage: fci_fetch_client.py ping | list | get SEQ [OUTFILE] | getall DIR"""
+usage: fci_fetch_client.py ping | list | get SEQ [OUTFILE] | getall DIR | cli COMMAND (development firmware only)"""
 import glob, os, select, sys, termios, time
 
 def open_port():
@@ -28,6 +28,9 @@ def main():
     if c == "ping": print(command(fd, "PING", lambda b: b.endswith(b"\r\n")).decode().strip())
     elif c == "list":
         r = command(fd, "LIST", lambda b: b.endswith(b"END\r\n")).decode(); print(r.replace("\t", "  |  "), end="")
+    elif c == "cli":                                          # DEVELOPMENT firmware only: one raw command-line command
+        r = command(fd, "CLI " + " ".join(sys.argv[2:]), lambda b: b.endswith(b"END\r\n")).decode(errors="replace").strip()
+        print(r.replace("CLIREPLY ", "").replace("\r\nEND", "") or "(no reply)")
     elif c in ("get", "getall"):
         seqs = [int(sys.argv[2])] if c == "get" else [int(l.split("\t")[0]) for l in command(fd, "LIST", lambda b: b.endswith(b"END\r\n")).decode().splitlines()[1:] if "\t" in l]
         for s in seqs:

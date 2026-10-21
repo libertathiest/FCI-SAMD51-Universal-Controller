@@ -194,7 +194,7 @@ void classify(const char *text, size_t n, Info &info, const char *echo) {
     info.kind = K_PASSCODE; cpy(info.prompt, sizeof info.prompt, question); return;
   }
   if (ifind(joined, "Y/N") || ifind(joined, "Y / N")) { info.kind = K_YESNO; cpy(info.prompt, sizeof info.prompt, question); return; }
-  if (ifind(joined, "Change to ") && hasPromptTail(last)) {   // ST75 Z: "Percent of Range is: OFF  Change to ON?>": ENTER alone leaves it as it is
+  if ((ifind(joined, "Change to ") || ifind(joined, ", turn ")) && hasPromptTail(last)) {   // also K: "RTD_SLP_385 is ON, turn OFF ?>" (ENTER = No, seen on the ST75)   // ST75 Z: "Percent of Range is: OFF  Change to ON?>": ENTER alone leaves it as it is
     info.kind = K_YESNO; info.enterIsNo = true; cpy(info.prompt, sizeof info.prompt, question); return;
   }
 

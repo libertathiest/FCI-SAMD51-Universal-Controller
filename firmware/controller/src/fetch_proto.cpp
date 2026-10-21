@@ -48,6 +48,8 @@ bool handle(const char *line, dump_store::Sink sink, void *ctx, const char *fwTe
   return false;
 }
 
+static Extra g_extra = nullptr;
+void setExtra(Extra fn) { g_extra = fn; }
 #ifdef DUMP_STORE_HOST
 void service() {}
 #else
@@ -58,7 +60,7 @@ void service() {
     if (c == '\r' || c == '\n') {
       if (len) {
         buf[len] = 0; len = 0;
-        handle(buf, [](void *, const char *t, size_t n) { Serial.write((const uint8_t *)t, n); }, nullptr, FW_NUMBER " " __DATE__);
+        if (!handle(buf, [](void *, const char *t, size_t n) { Serial.write((const uint8_t *)t, n); }, nullptr, FW_NUMBER " " __DATE__) && g_extra) g_extra(buf);
       }
     } else if (len < sizeof buf - 1) buf[len++] = c;
     else len = 0;                                           // too long to be a command: start over

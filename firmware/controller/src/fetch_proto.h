@@ -13,6 +13,8 @@ namespace fetch_proto {
 // Execute one command line; the reply goes to the sink. Returns false if the line was not a command (nothing is sent).
 bool handle(const char *line, dump_store::Sink sink, void *ctx, const char *fwText);
 
+typedef bool (*Extra)(const char *line);   // called for a line that is not a fetch command; return true if it was handled
+void setExtra(Extra fn);
 void service();            // call often: reads the USB serial port, runs complete command lines (does nothing in the PC test builds)
 
 }  // namespace fetch_proto

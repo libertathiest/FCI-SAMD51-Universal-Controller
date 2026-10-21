@@ -38,7 +38,7 @@ class Session {
   explicit Session(const Io &p) : io_(p) {}
   void service();                                          // call as often as possible
 
-  enum Op : uint8_t { OP_IDLE, OP_CONNECT, OP_RS232, OP_IDENTITY, OP_MONITOR, OP_LEAVE_MONITOR, OP_DUMP, OP_DIALOG, OP_CAL };
+  enum Op : uint8_t { OP_IDLE, OP_CONNECT, OP_RS232, OP_IDENTITY, OP_MONITOR, OP_LEAVE_MONITOR, OP_DUMP, OP_DIALOG, OP_CAL, OP_CLI };
   enum Conn : uint8_t { C_UNKNOWN, C_READY, C_MODE_MENU, C_NO_REPLY, C_ODD, C_STUCK };   // C_STUCK: the meter answers "ESC 04 @@@"; any operation ends R_FAILED with it
   enum Result : uint8_t { R_NONE, R_OK, R_FAILED };
 
@@ -46,6 +46,8 @@ class Session {
   void connect();                  // ENTER; if no "menu: >", ESC then ENTER to look for the mode menu
   void chooseRs232();              // only from C_MODE_MENU: sends "1" and waits for the letter menu
   void readIdentity();             // Y, 357, RSN REU RL0 RCM RCX, back to the menu
+  void cliCommand(const char *cmd);   // Y, 357, ONE command-line command (read or write), its reply in cliText(), then back to the letter menu
+  const char *cliText() const { return cliOut_; }
   void readCal();                  // Y, 357, then the read-only reads of the Cal Flow Data fields (MinFlow ... C2[5]); no write is ever sent
   void startMonitor();             // T
   void stopMonitor();              // one ENTER, expect "menu: >"
@@ -86,6 +88,8 @@ class Session {
   void onReply();
   void identityStep();
   void calStep();
+  void cliStep();
+  void cliSendNext();
   void dumpStep();
   void recoverStep();
   bool cliValue(const char *mnemonic, char *out, size_t cap);
@@ -104,6 +108,7 @@ class Session {
   bool waitingEsc_ = false, escPend_ = false;
   uint8_t gHave_ = 0;
   char cal_[CAL_N][20] = {}; bool calDone_ = false;
+  char cliCmd_[48] = "", cliOut_[200] = ""; uint8_t cliPos_ = 0;
   bool escT_ = false;                                      // the reply being handled contained ESC T (the meter switched to its live display)
   uint32_t lateUntil_ = 0;                                 // after a dialog reply: the meter may still add to it (the Z units warning, then its question)
 };

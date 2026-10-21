@@ -55,6 +55,7 @@ int main() {
   T("V menu, Y/N on the 5th line", "V Menu...\r\nOutput Mode Selectd\r\n4-20mA #1: Flow\r\n4-20mA #2: Temp\r\nChange? (Y/N)>", K_YESNO);
   T("Z duct question",       "R round duct or\r\nS rectangular>", K_MENU);
   T("V mode selection prompt", "4-20mA #1: Flow\r\n4-20mA #2: Flow\r\nEnter 2 to make\r\nthe selection#", K_VALUE);
+  T("K RTD question",        "RTD_SLP_385 is\r\nON, turn OFF ?>", K_YESNO);
   T("empty",                 "\x1b[2J", K_EMPTY);
   T("reading is not a menu", "0.000 SCFM\n-12.5 SCFM", K_READING);
 
