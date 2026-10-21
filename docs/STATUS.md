@@ -1,5 +1,13 @@
 # Project status (updated 2026-10-21)
 
+## WHERE WE LEFT OFF (2026-10-21, end of session)
+- **Goal in progress: entering and getting calibration factors (coefficients) with the controller.** Everything below is written up in the sections that follow; all work is committed locally (last commit `4337a52`), nothing pushed. The board runs the NORMAL firmware (verified against the build; the raw-command development hook is not in it).
+- **Done:** FCI's procedure and the demo meter's data sheet read (K menu, command line, Z menu; "New Parameters" sheet = the standard file); K menu prompts recorded; command-line write syntax proven (plain `WMN 13.9`, persists, save = `WS2` then `357`); read-only Calibration data screen; saved dumps ring + PC fetch web page; CSV in the page's layout.
+- **Key facts for the loader:** ending the K menu RESETS the Z settings (units, line size, Cmin/Cmax, flow factor), so order is snapshot Z, K, command line, Z LAST; typed numbers read back with a last-digit difference (compare with ~1e-6 tolerance); ENTER means No at `...?>` questions; passwords 357 or 639.
+- **Next steps:** (1) test a K *Yes + value* write on the demo meter (one coefficient) and restore; (2) decide how the new parameters get to the controller (paste the New Parameters text in the fetch web page, parse by pattern) and the confirmation screen on the controller; (3) build the loader as a sequence runner with snapshot, read-back, restore; (4) then the "get" side: read the current coefficients out (the Calibration data screen already does, add them to the web page / CSV).
+- **Demo meter 650634 state:** customer (Z) settings at defaults (SCFM, line size 5, 4-20 mA 0.7..8.1) after the K walk, left on purpose; minflow restored to 13.884269; its own segment 1 coefficients differ from its data sheet.
+- **Other open items:** RJ11 socket soldering and recheck, BT1 RTC cell not fitted, ST51A test of the HART/Modbus leave feature, W Totalizer password unknown, filament and enclosure work, display tearing (rev B TE pin), splash "compiled" stamp stale, repo is public: passwords 357/639 and a demo serial are in committed files (decide before any push).
+
 ## RJ12 coupon (2026-10-20)
 - `export_handheld.py` now also writes `FCI-Handheld-RJ12_coupon_front.step` and `_back.step`: a slice of both shells around the jack (33 x 25 mm, front 19.5 mm tall, back 16.5 mm), cut from the finished model, so it follows the measured RJ12 numbers (face 12.4 x 11.6, body 14.7 wide, 14.14 deep, fit 0.15) and the 3.25 mm face. The main STEP exports in the folder are still the Oct 12 ones: re-run the macro before printing the case. A headless scratch run of the whole export was clean (0 bad faces).
 
