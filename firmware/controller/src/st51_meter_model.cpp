@@ -7,12 +7,12 @@
 
 namespace st51sim {
 
-static const char *const UNIT_NAMES[10] = { "SFPS", "SCFM", "SCFH", "LB/H", "GPM", "SMPS", "NCMH", "NCMM", "KG/H", "LPM" };
+static const char *const UNIT_NAMES[13] = { "SFPS", "SCFM", "SCFH", "LB/H", "GPM", "SMPS", "NCMH", "NCMM", "KG/H", "LPM", "SCMH", "NMPS", "SCMM" };   // the real ST75 list (Z menu 2026-10-21)
 static const char *MODE_MENU = "Mode?\r\n1=RS-232   2=Modbus\r\n3=HART     4=Config\r\n5=Update Firmware >";
 
 Meter::Meter(const Config &cfg) : cfg_(cfg), state_(cfg.startAtLetterMenu ? S_LETTER : S_SILENT) { in_[0] = 0; }
 
-const char *Meter::unitName() const { return UNIT_NAMES[units_ >= 0 && units_ < 10 ? units_ : 1]; }
+const char *Meter::unitName() const { return UNIT_NAMES[units_ >= 0 && units_ < 13 ? units_ : 1]; }
 
 void Meter::putc_(char c) { uint16_t n = (head_ + 1) % sizeof outq_; if (n != tail_) { outq_[head_] = c; head_ = n; } }
 void Meter::put(const char *s) { while (*s) putc_(*s++); }
@@ -20,6 +20,7 @@ void Meter::prompt() { put("menu: >"); }
 
 size_t Meter::take(char *out, size_t max, uint32_t nowMs) {
   tNow_ = nowMs;
+  if (later_[0] && nowMs >= laterAt_) { put(later_); later_[0] = 0; }
   if (state_ == S_T && tStarted_ && nowMs - lastT_ >= 500) { lastT_ = nowMs; tGroup(); }
   size_t n = 0;
   while (n < max && tail_ != head_) { out[n++] = outq_[tail_]; tail_ = (tail_ + 1) % sizeof outq_; }
@@ -58,6 +59,7 @@ void Meter::dPair(int i) {
 
 void Meter::feed(char c, uint32_t nowMs) {
   tNow_ = nowMs;
+  if (state_ == S_STUCK) { if (c == '\r') put("\x1b" "04 @@@\r\n"); return; }   // nothing but a power cycle helps
   if (c == 0x1B) {                                            // ESC: back to the mode selection, whatever the mode
     inLen_ = 0; tStarted_ = false;
     state_ = S_MODE_MENU; in_[0] = 0;
@@ -76,6 +78,20 @@ void Meter::feed(char c, uint32_t nowMs) {
   }
 }
 
+void Meter::zAsk() {
+  char b[80];
+  switch (zStage_) {
+    case 0: snprintf(b, sizeof b, "\r\nCMinflow: %.7f\r\nChange? (Y/N)", cmin_); state_ = S_Z_ASK; break;
+    case 1: put("\r\nMaximum flow: 101.57\r\nEnter to continue"); state_ = S_Z_CONT; return;
+    case 2: snprintf(b, sizeof b, "\r\nCMaxflow: %.2f\r\nChange? (Y/N)", cmax_); state_ = S_Z_ASK; break;
+    case 3: snprintf(b, sizeof b, "\r\nCMintemp (C): %.5f\r\nChange? (Y/N)", tmin_); state_ = S_Z_ASK; break;
+    case 4: snprintf(b, sizeof b, "\r\nCMaxtemp (C): %.6f\r\nChange? (Y/N)", tmax_); state_ = S_Z_ASK; break;
+    default: snprintf(b, sizeof b, "\r\nPercent of Range\r\nis: %s\r\nChange to %s?>", pct_ ? "ON" : "OFF", pct_ ? "OFF" : "ON"); state_ = S_Z_PCT; break;
+  }
+  put(b);
+}
+void Meter::zNext() { zStage_++; zAsk(); }
+
 void Meter::line(const char *cmd) {
   switch (state_) {
     case S_MODE_MENU:
@@ -88,7 +104,7 @@ void Meter::line(const char *cmd) {
       if (!strcmp(cmd, "T")) { put("\r\n\x1bT\r\n"); state_ = S_T; tStarted_ = true; lastT_ = tNow_; tGroup(); return; }
       if (!strcmp(cmd, "D")) { put("\r\n\r\n"); dIndex_ = 0; dPair(dIndex_++); state_ = S_D; return; }
       if (!strcmp(cmd, "Y")) { put("\r\nEnter passcode:"); state_ = S_CLI_PASS; return; }
-      if (!strcmp(cmd, "Z")) { put("\r\nEnter passcode:"); state_ = S_Z_PASS; return; }
+      if (!strcmp(cmd, "Z")) { put("\r\n\x1bTZ Menu...\r\nEnter Password \r\n#"); state_ = S_Z_PASS; return; }
       put("\r\n"); prompt(); return;
     case S_T:
       tStarted_ = false; put("\r\n"); prompt(); state_ = S_LETTER; return;
@@ -111,24 +127,38 @@ void Meter::line(const char *cmd) {
       else snprintf(b, sizeof b, "\r\n?\r\nEnter Cmd:");
       put(b); return;
     }
-    // ---- INVENTED Z dialog: passcode, units menu, line size, Cmin, Cmax, confirm
+    // ---- Z dialog as recorded on a real ST75 (password 639); the paths that change a value are partly invented
     case S_Z_PASS:
-      if (!strcmp(cmd, "357")) { put("\r\nFlow units?\r\n1=SFPS  2=SCFM  3=SCFH\r\n4=LB/H  5=GPM   6=SMPS\r\n7=NCMH  8=NCMM  9=KG/H\r\n0=LPM >"); state_ = S_Z_UNITS; }
-      else { put("\r\n"); prompt(); state_ = S_LETTER; }
+      if (!strcmp(cmd, "639")) {
+        put("\r\nChanging Units\r\nresets Totalizer\r\nand Rollover");
+        snprintf(later_, sizeof later_, "\r\nE for English\r\nM for Metric >"); laterAt_ = tNow_ + 4000;   // the question comes about 4 s later
+        state_ = S_Z_EM;
+      } else { tStarted_ = true; lastT_ = tNow_; put("\x1bT"); state_ = S_T; }                                // wrong password: back to live flow
+      return;
+    case S_Z_EM:
+      if (!strcmp(cmd, "E")) { put("\r\n0=SFPS, 1=SCFM\r\n2=SCFH, 3=LB/H\r\n4=GPM         #"); state_ = S_Z_UNITS; }
+      else if (!strcmp(cmd, "M")) { put("\r\n5=SMPS, 6=NCMH\r\n7=NCMM, 8=KG/H\r\n9=LPM, 10=SCMH\r\n11=NMPS,12=SCMM #"); state_ = S_Z_UNITS; }
+      else put("\r\nE for English\r\nM for Metric >");
       return;
     case S_Z_UNITS: {
-      int k = atoi(cmd);
-      if (strlen(cmd) != 1 || !(cmd[0] >= '0' && cmd[0] <= '9')) { put("\r\nFlow units?\r\n1=SFPS  2=SCFM  3=SCFH\r\n4=LB/H  5=GPM   6=SMPS\r\n7=NCMH  8=NCMM  9=KG/H\r\n0=LPM >"); return; }
-      zUnits_ = k == 0 ? 9 : k - 1;
-      put("\r\nEnter line size:"); state_ = S_Z_LINE; return;
+      char *e; long k = strtol(cmd, &e, 10);
+      if (e == cmd || *e || k < 0 || k > 12) { put("#"); return; }
+      units_ = (int)k; cmax_ = 0; zWrites_++;                                 // the meter zeroed CMaxflow when the units were picked (seen 2026-10-21)
+      zStage_ = 0; zAsk(); return;
     }
-    case S_Z_LINE: { char *e; float v = strtof(cmd, &e); if (e == cmd || *e) { put("\r\nEnter line size:"); return; } zLine_ = v; put("\r\nEnter Cmin flow:"); state_ = S_Z_CMIN; return; }
-    case S_Z_CMIN: { char *e; float v = strtof(cmd, &e); if (e == cmd || *e) { put("\r\nEnter Cmin flow:"); return; } zCmin_ = v; put("\r\nEnter Cmax flow:"); state_ = S_Z_CMAX; return; }
-    case S_Z_CMAX: { char *e; float v = strtof(cmd, &e); if (e == cmd || *e) { put("\r\nEnter Cmax flow:"); return; } zCmax_ = v; put("\r\nSave changes? Y/N >"); state_ = S_Z_CONFIRM; return; }
-    case S_Z_CONFIRM:
-      if (!strcmp(cmd, "Y")) { units_ = zUnits_; line_ = zLine_; cmin_ = zCmin_; cmax_ = zCmax_; zWrites_++; put("\r\nSaved\r\n"); prompt(); state_ = S_LETTER; }
-      else if (!strcmp(cmd, "N")) { put("\r\n"); prompt(); state_ = S_LETTER; }
-      else put("\r\nSave changes? Y/N >");
+    case S_Z_ASK:
+      if (!strcmp(cmd, "Y")) { put("\r\n#"); state_ = S_Z_VAL; return; }   // invented: a lone '#' asks for the number
+      zNext(); return;                                                        // anything else (N, ENTER) leaves it
+    case S_Z_CONT: zNext(); return;
+    case S_Z_VAL: {
+      char *e; float v = strtof(cmd, &e);
+      if (e == cmd || *e) { put("#"); return; }
+      switch (zStage_) { case 0: cmin_ = v; break; case 2: cmax_ = v; break; case 3: tmin_ = v; break; case 4: tmax_ = v; break; }
+      zWrites_++; zNext(); return;
+    }
+    case S_Z_PCT:
+      if (!strcmp(cmd, "Y")) { pct_ = !pct_; zWrites_++; }
+      put("\r\n"); tStarted_ = true; lastT_ = tNow_; put("\x1bT\r\n"); state_ = S_T; tGroup();                     // the dialog ends in the live reading
       return;
     default: return;
   }

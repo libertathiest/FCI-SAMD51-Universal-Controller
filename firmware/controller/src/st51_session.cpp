@@ -12,9 +12,8 @@ static const uint16_t MODE_MS = 900;        // wait when probing for the letter 
 static const uint16_t ESC_GAP_MS = 150;     // between ESC and the ENTER that follows it
 
 const char *unitsName(int code) {
-  static const char *const n[10] = { "SFPS", "SCFM", "SCFH", "LB/H", "GPM", "SMPS", "NCMH", "NCMM", "KG/H", "LPM" };   // 0..9: from the simulator, not confirmed on a real meter
-  if (code == 11) return "NMPS";                                // confirmed on a real ST51A 2026-10-20 (REU = 11, the T stream prints NMPS)
-  if (code >= 0 && code < 10) return n[code];
+  static const char *const n[13] = { "SFPS", "SCFM", "SCFH", "LB/H", "GPM", "SMPS", "NCMH", "NCMM", "KG/H", "LPM", "SCMH", "NMPS", "SCMM" };   // 0..12: the ST75's own Z menu (2026-10-21); 11 = NMPS also seen in REU
+  if (code >= 0 && code < 13) return n[code];
   static char other[12]; snprintf(other, sizeof other, "unit %d", code);   // a code we have not seen named yet
   return other;
 }
@@ -25,10 +24,11 @@ void Session::tx(const char *s, size_t n) { if (n == 1 && (s[0] == '\r' || s[0] 
 void Session::txLine(const char *s) { io_.write(io_.ctx, s, strlen(s)); io_.write(io_.ctx, "\r", 1); cpy(sent_, sizeof sent_, s); }
 
 void Session::begin(Op o, uint16_t timeoutMs) {
-  op_ = o; result_ = R_NONE; step_ = 0; tries_ = 0; rxLen_ = 0; replyFresh_ = false;
+  op_ = o; result_ = R_NONE; step_ = 0; tries_ = 0; rxLen_ = 0; replyFresh_ = false; lateUntil_ = 0;
   started_ = io_.now(io_.ctx); deadline_ = started_ + timeoutMs; waitingEsc_ = false;
 }
-void Session::finish(Result r) { result_ = r; op_ = OP_IDLE; deadline_ = 0; waitingEsc_ = false; }
+static const uint16_t LATE_MS = 8000;       // a dialog reply may continue after a pause
+void Session::finish(Result r) { lateUntil_ = op_ == OP_DIALOG ? io_.now(io_.ctx) + LATE_MS : 0; result_ = r; op_ = OP_IDLE; deadline_ = 0; waitingEsc_ = false; }
 
 bool Session::monitorStale(uint32_t ms) {
   uint32_t now = io_.now(io_.ctx);
@@ -146,11 +146,22 @@ void Session::service() {
     }
     memcpy(rx_ + rxLen_, b, n); rxLen_ += n; lastRx_ = now;
   }
-  if (op_ == OP_IDLE) { rxLen_ = 0; return; }
+  if (op_ == OP_IDLE) {
+    if (lateUntil_ && now < lateUntil_ && rxLen_ && (now - lastRx_ >= 300 || (now - lastRx_ >= 5 && endsWithPrompt(rx_, rxLen_)))) {   // the meter went on talking
+      classify(rx_, rxLen_, reply_, sent_); replyFresh_ = true; lateUntil_ = now + LATE_MS;
+      if (meterStuck(rx_, rxLen_)) conn_ = C_STUCK; else if (reply_.kind == K_PROMPT) conn_ = C_READY;
+      rxLen_ = 0; result_ = R_OK;
+    } else if (!lateUntil_ || now >= lateUntil_) rxLen_ = 0;
+    return;
+  }
   if (waitingEsc_) return;
   uint32_t settle = op_ == OP_DUMP ? 0 : 5;                    // dump rows always end in '>': answer at once, the fastest the 9600 baud link allows
   bool complete = rxLen_ && ((now - lastRx_ >= settle && endsWithPrompt(rx_, rxLen_)) || now - lastRx_ >= 300);
-  if (complete) { classify(rx_, rxLen_, reply_, sent_); replyFresh_ = true; onReply(); }
+  if (complete) {
+    classify(rx_, rxLen_, reply_, sent_); replyFresh_ = true;
+    if (meterStuck(rx_, rxLen_)) { rxLen_ = 0; conn_ = C_STUCK; finish(R_FAILED); return; }   // retrying only repeats the error
+    onReply();
+  }
   else if (!rxLen_ && deadline_ && now > deadline_) {
     // timeout: nothing arrived
     reply_ = Info(); reply_.kind = K_EMPTY; replyFresh_ = true;

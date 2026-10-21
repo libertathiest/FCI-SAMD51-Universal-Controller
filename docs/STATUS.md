@@ -1,4 +1,69 @@
-# Project status (updated 2026-10-20)
+# Project status (updated 2026-10-21)
+
+## RJ12 coupon (2026-10-20)
+- `export_handheld.py` now also writes `FCI-Handheld-RJ12_coupon_front.step` and `_back.step`: a slice of both shells around the jack (33 x 25 mm, front 19.5 mm tall, back 16.5 mm), cut from the finished model, so it follows the measured RJ12 numbers (face 12.4 x 11.6, body 14.7 wide, 14.14 deep, fit 0.15) and the 3.25 mm face. The main STEP exports in the folder are still the Oct 12 ones: re-run the macro before printing the case. A headless scratch run of the whole export was clean (0 bad faces).
+
+## Power-cycle storage test: DONE (2026-10-21)
+- Changed V Sample Period 2.000 -> 3.000 and F KFactor4 4.0 -> 4.5, the user power-cycled the demo meter (off 5 s), both values read back unchanged (**3.000 and 4.5000: settings survive a real power cycle**), then both were restored. Final D dump vs the pre-change baseline: 0 of 60 values differ.
+- Capture tip: start `tools/st51_drive.sh` with `wait3500` before the first press so the RTT log is connected before the dump starts (without it the first rows are missed), and make sure the controller is at the ST51 main menu first (the panel button on that menu goes UP to the product menu).
+
+## ST51 change-and-verify sweep, V / F / S / warm reset (2026-10-21)
+- **Meter ends as found** (final D dump vs the baseline taken before any change: 0 of 60 values differ; 20 mA point still 0.0 from the first Z walk).
+- **V Output config, every item changed, read back, restored:**
+  - *Output mode:* answer Yes, then ENTER steps through the options, typing the shown number selects: 1 = #1 Flow / #2 Temp, 2 = Flow / Flow, 3 = Temp / Flow, 4 = Temp / Temp (wraps). Chose 3, stored.
+  - *NAMUR:* 1 Off, 2 Low (probably 3 High, not seen). Chose 2, stored.
+  - *Pulse out:* 1 Source Pulse / Sink Pulse, 2 Pulse / Alarm1, 3 Alarm0 / Pulse, 4 Alarm0 / Alarm1. Chose 2, stored.
+  - *PFactor* 1000 -> 500, *Sample Period* 2.000 -> 3.000: Yes -> `#` -> typed number, stored.
+  - *Source state / Sink state:* Yes (the `Y` key works on `Change to ...?`) toggles Low to High / High to Low; a `SWITCHpoint1: 0.0000000 NMPS / Change?` question follows only after the source change. Both stored.
+- **F K-factor (639): K1..K4 changed to 1.5, 2.5, 3.5, 4.5, read back, restored to 0, 2, 3, 4.**
+- **S Totalizer menu accepts 639** (`Totalizer Menu: ON / Change to OFF?`, ENTER = No): Yes -> OFF, read back OFF, Yes -> ON restored. W still refuses both 639 and 357.
+- **Warm reset (More > N):** the meter goes silent for several seconds; ENTER after about 10 s gets it back. **All V settings survived the warm reset.** A warm reset is not a power cycle: survival across a full power loss still needs a check (change a value, power-cycle the meter, read it).
+- **Controller changes this session:** the `#` entry prompt is recognised from the last line (a long prompt was cut before the `#`), "Enter N to make the selection#" is a pick screen (Select this one / Show the next one, the highlight starts on Show the next one), a meter found mid-dialog is resumed as "Meter dialog" instead of failing with "Unexpected reply", the live-flow Done screen offers only ENTER.
+- Digit entry on the controller: hold the knob, DEL three times to clear "0.0", then pick digits (palette order SEND 0-9 . - DEL).
+
+## ST51 change-and-verify sweep, first part (2026-10-21, while the user was away)
+- **Meter ends as found, except the 20 mA point (still 0.0, zeroed earlier) .** Units NMPS (11), line size 26.644598, 4 mA 0.0.
+- **Units are stored the moment they are picked** (Meter info showed NCMM although the Z flow was interrupted).
+- **Volume units (tried NCMM = 7) add a duct question:** `R round duct or S rectangular>`, then (round) `Diameter: mm 26.644598 / Change? (Y/N)`. **Yes -> `Enter value: #` -> the value is stored at once**: typed 26.7, the meter printed `area: 559.90252` and Meter info then read line size 26.700001 (single precision). Restored by typing 26.644598 (`area: 557.58135`). The rest of the flow follows (`CMinflow` with the area shown, `Maximum flow: 3.41` for NCMM vs 101.57 for NMPS, `CMaxflow`, temps, percent of range).
+- **ESC while the meter streams leaves it silent until a power cycle** (also ESC at a password prompt). Fixed in the app: the "Done: live flow again" screen offers only ENTER ("Back to meter menu"), Panel sends ENTER there, never ESC. **The meter is silent right now** (my last run pressed ESC before this fix): it needs a power cycle.
+- Controller: the duct question is a menu; the ST51 menus start at the top on every entry (deterministic for automation).
+- Not done: V, F, S changes; the warm-reset storage test; the other units (0-6, 8-10, 12) and the rectangular duct; Yes paths for CMinflow, CMaxflow, temps and percent of range.
+- **Automation notes:** `tools/st51_drive.sh` records the RTT conversation during a J-Link run, but the log LOSES lines while the J-Link is injecting (a 639 echoed as 633, gaps), so verify storage from screenshots (Meter info, the question screens show the current values). The product and menus WRAP: `ccw5` on a 5-row menu does nothing, so use known moves. The product menu highlights the last product opened, so never leave through another product.
+
+## ST51 deeper: V recorded, F/S/W need passwords (2026-10-21)
+- **V (Output config) walked on the ST75, no password, all answered No (nothing changed):** `V Menu... Output Mode Selectd / 4-20mA #1: Flow / 4-20mA #2: Temp / Change? (Y/N)>`, then `NAMUR Mode Selected / NAMUR: Off / Change?`, `Pulse Out Selected / Source: Pulse / Sink: Pulse / Change?`, `PFactor: 1000. / Change?`, `Sample Period: 2.000 / Change?`, `Source state: Low to High / Change to High to Low?` and `Sink state: High to Low / Change to Low to High?` (these two without "Y/N", ENTER = No), then the live reading. ESC does NOT leave V: it moved on to the next item.
+- **F (K-factor): password 639 works** (walked, all No): `KFactor1: 0.0000`, `KFactor2: 2.0000`, `KFactor3: 3.0000`, `KFactor4: 4.0000`, each `Change? (Y/N)`, then live flow. The demo meter's K factors 0, 2, 3, 4 look like placeholders.
+- **W (Totalizer): neither 639 nor 357 works** (the meter drops to live flow, nothing changed). Its password is still unknown; S not tried yet (probably the same as W). Need the user's password list.
+- **Backing out of a password prompt (ESC) left the meter silent**; a meter power cycle clears it. The "No answer" screen now says so (power OFF, 5 s, ON, Try again).
+- **Fixed:** the reader only looked at the first 55 characters of a reply, so a long menu's "(Y/N)" was missed and V showed as plain text; the Yes/No screen now lists every line the meter printed (current setting included). The "Z finished" headline is now "Done: live flow again" (V ends the same way).
+- Still to build: proper V/F/S/W screens (today they use the generic dialog, which already works), saving and comparing D dumps.
+
+## Automated run-through over the J-Link (2026-10-21)
+- `tools/jlink_dbg.py` now looks up its RAM addresses itself after every build (nm on the ELF, frame buffer pointer read from the board), so it no longer goes stale. Gestures: `both` (knob + panel held 1.5 s) opens the product menu but was flaky from some screens (RS-485 tester, ST51 live flow): leave the screen with `panel` first, check with a `shot`.
+- Walked on the real board: product menu, FS10 monitor (no FS10: "No 24 V", USB BRIDGE), Generator (fork 1 of 9, 174 Hz, volume 2 %, off), RS-485 tester (idle, 9600 8N1), Service menu and its pages (Inputs, LEDs & buzzer, Serial ports, I2C & clock, 4-20 mA calibration). No crashes or resets.
+- **Fixed:** on the LEDs & buzzer and Serial ports pages the title, hint line and clock were drawn at 2-3x size, because `ftext()` never set the text size back to 1 after big built-in text. Reset in `ftext`, `status` and `info` (`ui.cpp`).
+- Left: on those two pages some built-in-font hint lines run past the right edge (cut off); the J-Link RS-485 run changed the tester's baud and format on screen to 4800 8E1 (listen only; reset it in the tester if it is saved).
+- Random reboots of 2026-10-16: caused by the J-Link being attached (user), closed.
+- **Generator walked (real board):** forks 174, 285, 396 (UT), 528 (MI), 963 Hz checked on screen, titles only on some forks (the rest are placeholders). Tone played at 2 % volume: one push starts it (green, ON), the next push enters volume adjust (orange, still playing, hint "Push: stop"), a third push stops it. Worth a look: the middle push is easy to mistake for stop.
+- **RS-485 tester walked:** baud turns through 4800, 9600, 19200, 38400, 45450, 57600, 93750 (more beyond); push moves BAUD -> FORMAT; format cycles 8E1, 8O1, 8N1 (clockwise). Left at 9600 8N1. No traffic to test (no bus attached).
+
+## ST51 / ST75 on the real meter: Z flow recorded, screens fixed (2026-10-21)
+- **Meter used:** an ST75, serial 650634, a DEMO unit (do not trust its values). Meter info and the D dump work on it (71 values; the old simulator list had 104 from another meter). Its K factors read 0, 2, 3, 4 (placeholder-looking); compare the CSV against the DR sheet.
+- **Passwords:** the command line (Y) takes **357**; Z takes **639** (357 is refused and the meter drops to live flow). The password screen is now a pick-list (639 Z, 357 Y, "Type another code") with the right one first; other commands' passwords (S, W, ...) are still unknown.
+- **The real Z flow** (recorded, `Z` then 639): warning "Changing Units resets Totalizer and Rollover", about 4 s later `E for English / M for Metric >`; then a units list (English `0=SFPS 1=SCFM 2=SCFH 3=LB/H 4=GPM`, metric `5=SMPS 6=NCMH 7=NCMM 8=KG/H 9=LPM 10=SCMH 11=NMPS,12=SCMM`, a lone `#` asks for the number); then `CMinflow: x Change? (Y/N)`, `Maximum flow: 101.57 / Enter to continue`, `CMaxflow`, `CMintemp (C)`, `CMaxtemp (C)` (each Y/N), `Percent of Range is: OFF  Change to ON?>` (ENTER alone = No; the Yes key is unverified), then the live reading, one ENTER back to `menu: >`. The meter takes a letter or number plus ENTER.
+- **WARNING, seen on the demo unit:** picking a units entry (even the same NMPS) **zeroed the 20 mA point** (CMaxflow 2.4909172 -> 0.0) although every later answer was No. Check Meter info after any Z run. Not restored yet (user decides); to restore: Z, 639, M, 11, No, ENTER, Yes at CMaxflow, enter 2.4909172.
+- **Controller fixes:** `E for English` style and comma-separated option lists (`11=NMPS,12=SCMM`), lone `#` = number prompt, `Change to ...?>` yes/no with ENTER = No, a reply that continues after a pause (the 4 s E/M question: the session listens 8 s after a dialog reply), live reading after Z shown as "Z finished", stuck-meter screen. Found by the preview: menu key storage was 3 bytes, a 3-digit password sent as `639357`; now 8.
+- **Simulator** (`st51_meter_model.*`) now plays the real Z flow including the delay and the Cmax zeroing; the Yes paths (lone `#`, then the number) are still invented. Host tests and `tools/host/preview.sh` (screens `st51_05..16`) updated.
+- **Tools:** `tools/jlink_dbg.py` drives the board over the J-Link (knob and panel presses, screenshots from RAM); its two RAM addresses (`FB`, `ENCQ`) are updated for the 2026-10-21 build, look them up again after changing the firmware. It and `tools/fs10_log.sh` both need the J-Link: only one at a time. If `fs10_log.sh` says "There already is an active connection", kill any `JLinkExe`, wait about 10 s and start it again; start it AFTER the board has booted into the product.
+- Display tearing and the flash order are in the section below; an old FS10-era note "Z screens are still invented" no longer applies.
+
+## ST51 wiring: FINAL for the enclosure RJ11 socket (2026-10-21)
+- **The board must NOT be powered from the meter.** J5.2 is the VUSB net (Schottky-ORed into +5V_SYS), so the meter's blue wire fed the whole board and its 5 V pin could not carry it: the meter display faded and the meter power-cycled. Run the board from USB or the 24 V adapter. USB 5 V reads 4.6 V on the board rail (diode drop, fine; nothing needs a full 5 V).
+- **The enclosure's RJ11 socket is wired:** yellow on J5.4 (T1OUT), green on J5.3 (R1IN), ground to J5.1, and **blue shorted to red** (in the socket, not connected to the board; J5.2 stays empty). Tested repeatedly with full restarts: nothing passes without the red-blue link, data passes the moment it exists. The meter's own 5 V (blue) enables its red input; no power comes from the board.
+- This replaces the 2026-10-20 line below that said blue = board power and red "tied to 5 V": the data and ground wires are right, the power idea was wrong.
+- A second cord (no blue wire) did not work without the link and was skipped; the FC88 works on it, so its adapter must drive the enable input itself (an RS-232 high, like DTR/RTS). If ever needed: tie that wire to +5 V or drive it from a spare MAX3232 output (rev B).
+- **Display tearing (2026-10-21):** the blue cursor band in the diagnostics list tears when the knob spins. The ILI9341 module on J7 (9 pins: 3.3 V, GND, CS, RST, DC, MOSI, SCK, LED, MISO) has no TE (tearing-effect) pin, so the write cannot be synced to the panel scan. Tried a 24 MHz clock (reasoning: slower writes tear more, reverted) and a one-pass top-to-bottom flush with 24 bands per pass (slightly worse on the board, reverted). Left at 60 MHz, 8 bands. Rev B: a display module that brings TE out, wired to a GPIO.
+- **Stuck-meter screen (2026-10-21, built, tests pass, not yet flashed):** a reply containing `@@@` (the meter's `ESC 04 @@@` after a half-finished dialog) now ends any operation as `C_STUCK` and shows "The meter is stuck: turn the meter's power OFF, wait 5 seconds, ON, push to try again" (any screen, plus a low beep). Host test case 13 in `tools/test_st51_session.cpp`; preview `st51_21_meter_stuck`. The real reply bytes are unrecorded: detection is just three `@` in a row.
 
 ## ST51 brought up on the real meter (2026-10-20)
 - **It works.** Connect, T live flow and the V menu read all answered by a real ST51A. Wiring on this 6-wire cord, by wire, measured with the meter off (ohms to white): **white = GND (J5.1), blue = +5 V (J5.2, the meter powers the board), green = meter TX (J5.3 R1IN, idles -9 V), yellow = meter RX (J5.4 T1OUT, 5.8 kOhm to GND), red = a second 5.8 kOhm input that must be held at +5 V** (tie red to blue); black is not connected. With red floating or alone on J5.4 the meter never answers: a handshake/enable input, like a PC adapter's DTR/RTS. Colours differ from the 025859 drawing, so check any other cord with ohms.
@@ -6,7 +71,7 @@
 - **Fixed:** the live-flow parser needed flow, temp and total; the real T stream has only flow and temp (`ESC L0.000 NMPS`, `30.2 Degrees C`, no total), so the screen sat on "waiting for the meter". Now a group ends at the next ESC L, total optional, temperature unit taken from the meter. Not committed.
 - **Gotcha:** a half-finished V dialog left the meter answering every ENTER with `ESC 04 @@@`; power-cycling the meter cleared it. A power cycle also reboots the board (the meter powers it), so restart `tools/fs10_log.sh` (it also needs two starts after a kill, and a long timer: it stops after its seconds argument).
 - Over USB without the J-Link: `tools/make_uf2.py` makes `.pio/build/fci_uc/firmware.uf2`; double-tap RESET and drop it on FCIBOOT. Settings survive.
-- Still to try on the meter: Meter info (Y, 357), Diagnostics dump (D), then Z. Z screens are still invented.
+- (Superseded 2026-10-21: Meter info, D dump and Z are all done, see the section above.)
 
 
 ## Next revision (rev B): plan, not started

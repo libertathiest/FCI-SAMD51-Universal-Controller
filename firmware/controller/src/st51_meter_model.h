@@ -28,7 +28,9 @@ class Meter {
   size_t take(char *out, size_t max, uint32_t nowMs);        // bytes the meter sends (T group timing uses nowMs)
 
   enum State : uint8_t { S_SILENT, S_MODE_MENU, S_LETTER, S_D, S_T, S_CLI_PASS, S_CLI,
-                         S_Z_PASS, S_Z_UNITS, S_Z_LINE, S_Z_CMIN, S_Z_CMAX, S_Z_CONFIRM };
+                         S_Z_PASS, S_Z_EM, S_Z_UNITS, S_Z_ASK, S_Z_CONT, S_Z_VAL, S_Z_PCT,
+                         S_STUCK };                          // answers every ENTER with "ESC 04 @@@" until reset() (a power cycle)
+  void stick() { state_ = S_STUCK; tStarted_ = false; inLen_ = 0; }   // test hook: a dialog left half-finished
   State state() const { return state_; }
   const char *unitName() const;
   float cmin() const { return cmin_; }
@@ -36,7 +38,7 @@ class Meter {
   float lineSize() const { return line_; }
   int zWrites() const { return zWrites_; }                   // times a Z dialog saved changes (test hook)
   int unitsCode() const { return units_; }
-  void reset(bool atLetterMenu) { head_ = tail_ = 0; inLen_ = 0; tStarted_ = false; state_ = atLetterMenu ? S_LETTER : S_SILENT; }   // test hook
+  void reset(bool atLetterMenu) { head_ = tail_ = 0; inLen_ = 0; later_[0] = 0; tStarted_ = false; state_ = atLetterMenu ? S_LETTER : S_SILENT; }   // test hook
 
  private:
   void put(const char *s);
@@ -53,10 +55,14 @@ class Meter {
   int dIndex_ = 0;
   uint32_t lastT_ = 0; bool tStarted_ = false;
   float total_ = 228.9f;
-  // Z dialog working values and the committed ones
+  // Z dialog (ST75 650634, recorded 2026-10-21 with password 639; the "Yes" paths are still invented: a lone '#' asks for the number)
   int units_ = 1; float cmin_ = 100.0f, cmax_ = 4300.0f, line_ = 16.0f;
-  int zUnits_ = 1; float zCmin_ = 0, zCmax_ = 0, zLine_ = 0;
+  float tmin_ = -17.77777f, tmax_ = 65.555557f; bool pct_ = false;
+  uint8_t zStage_ = 0;                                       // 0 CMinflow, 1 Maximum flow (info), 2 CMaxflow, 3 CMintemp, 4 CMaxtemp, 5 Percent of Range
   int zWrites_ = 0;
+  char later_[64] = ""; uint32_t laterAt_ = 0;               // text the meter prints a few seconds after the rest (the E/M question)
+  void zAsk();                                               // print the question for zStage_
+  void zNext();                                              // next stage, or back to live flow after the last
   uint32_t tNow_ = 0;
 };
 

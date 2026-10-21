@@ -71,29 +71,31 @@ int main(int argc, char **argv) {
   turn(9); S("st51_04_dump_scrolled");
   panel(); step(800);
 
-  // Flow set-up (Z)
+  // Flow set-up (Z): the flow recorded on a real ST75 (password 639, warning, metric units list, change questions)
   if (argc > 2) frameDir = argv[2];
-  select(2); press(); step(2000); S("st51_05_z_passcode"); frame(6);
-  press(); step(2000); S("st51_06_z_units_menu"); frame(6);
-  turn(4); S("st51_07_z_units_choose"); frame(6); press(); step(2000); S("st51_08_z_line_spin"); frame(6);
-  turn(10, 3); turn(1, 12); turn(2, 3); S("st51_09_z_spin_set"); frame(8);
-  press(); step(2000); frame(4); turn(3, 30); turn(1, 12); S("st51_10_z_cmin_spin"); frame(8);
-  press(); step(2000); frame(4); turn(30, 45); S("st51_11_z_cmax_spin"); frame(8);
-  hold(); S("st51_12_z_digits"); hold();
-  press(); step(2000); S("st51_13_z_yesno");
-  panel(); S("st51_14_z_abandon_ask");
-  panel(); step(300);
-  turn(-1); press(); step(3000);                  // Y/N: Yes -> saved
-  S("st51_15_after_z"); frame(10); frameDir.clear();
+  select(2); press(); step(2000); S("st51_05_z_password"); frame(6);
+  press(); step(1500); S("st51_06_z_warning"); frame(6);
+  step(5000); S("st51_07_z_english_metric"); frame(6);
+  turn(1); press(); step(2000); S("st51_08_z_units_list"); frame(6);
+  turn(6); S("st51_09_z_units_choose"); frame(6); press(); step(2000); S("st51_10_z_cmin_question"); frame(6);
+  press(); step(2000); S("st51_11_z_max_flow_info"); frame(6);
+  press(); step(2000); S("st51_12_z_cmax_question"); frame(6);
+  turn(-1); press(); step(2000); S("st51_13_z_enter_value"); frame(6);
+  press(); step(2000); S("st51_14_z_cmintemp_question"); frame(6);
+  press(); step(2000); press(); step(2000); S("st51_15_z_percent_of_range"); frame(6);
+  press(); step(2000); S("st51_16_z_finished"); frame(8);
+  press(); step(1500); frameDir.clear();
 
   // meter info and more commands
-  select(3); press(); step(3500); S("st51_16_info"); panel(); step(500);
-  select(4); press(); S("st51_17_more"); turn(4); press(); S("st51_18_warm_confirm"); panel(); panel(); step(300);
+  select(3); press(); step(3500); S("st51_17_info"); panel(); step(500);
+  select(4); press(); S("st51_18_more"); turn(4); press(); S("st51_19_warm_confirm"); panel(); panel(); step(300);
 
   // meter in HART / Modbus mode
-  app.leave(); meter.reset(false); meterSerial.rx.clear(); app.enter(); step(5000); S("st51_19_mode_ask");
+  app.leave(); meter.reset(false); meterSerial.rx.clear(); app.enter(); step(5000); S("st51_20_mode_ask");
   // no meter at all
-  app.leave(); meterSerial.deaf = true; app.enter(); step(6000); S("st51_20_no_link");
+  app.leave(); meterSerial.deaf = true; app.enter(); step(6000); S("st51_21_no_link");
+  // meter stuck on "ESC 04 @@@" until it is powered off
+  app.leave(); meterSerial.deaf = false; meterSerial.rx.clear(); meter.reset(true); meter.stick(); app.enter(); step(3000); S("st51_22_meter_stuck");
   printf("USB serial output so far: %zu bytes\n", usbSerial.out.size());
   return 0;
 }

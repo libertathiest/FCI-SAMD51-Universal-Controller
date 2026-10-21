@@ -21,7 +21,7 @@ struct Identity {
   char serial[16]; int unitsCode; float lineSize, cmin, cmax;
   bool haveSerial, haveUnits, haveLine, haveCmin, haveCmax;
 };
-const char *unitsName(int code);                           // 0 SFPS 1 SCFM 2 SCFH 3 LB/H 4 GPM 5 SMPS 6 NCMH 7 NCMM 8 KG/H 9 LPM
+const char *unitsName(int code);                           // 0 SFPS 1 SCFM 2 SCFH 3 LB/H 4 GPM 5 SMPS 6 NCMH 7 NCMM 8 KG/H 9 LPM 10 SCMH 11 NMPS 12 SCMM
 
 struct Monitor {
   float flow, temp, total; char unit[12]; char tunit[12];   // tunit: the temperature unit the meter prints
@@ -39,7 +39,7 @@ class Session {
   void service();                                          // call as often as possible
 
   enum Op : uint8_t { OP_IDLE, OP_CONNECT, OP_RS232, OP_IDENTITY, OP_MONITOR, OP_LEAVE_MONITOR, OP_DUMP, OP_DIALOG };
-  enum Conn : uint8_t { C_UNKNOWN, C_READY, C_MODE_MENU, C_NO_REPLY, C_ODD };
+  enum Conn : uint8_t { C_UNKNOWN, C_READY, C_MODE_MENU, C_NO_REPLY, C_ODD, C_STUCK };   // C_STUCK: the meter answers "ESC 04 @@@"; any operation ends R_FAILED with it
   enum Result : uint8_t { R_NONE, R_OK, R_FAILED };
 
   // ---- operations (each starts work; poll op()/result())
@@ -95,6 +95,7 @@ class Session {
   char sent_[24] = "";                                    // the last text sent: the meter echoes it
   bool waitingEsc_ = false, escPend_ = false;
   uint8_t gHave_ = 0;
+  uint32_t lateUntil_ = 0;                                 // after a dialog reply: the meter may still add to it (the Z units warning, then its question)
 };
 
 }  // namespace st51

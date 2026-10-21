@@ -64,7 +64,7 @@ static bool isNumberStart(const char *s) {                    // ^[A-Za-z]?-?\d+
 static void parseOptions(const char *line, Info &info) {
   const char *p = line;
   while (*p && info.nOptions < MAX_OPTIONS) {
-    bool boundary = (p == line) || p[-1] == ' ' || p[-1] == '\t';
+    bool boundary = (p == line) || p[-1] == ' ' || p[-1] == '\t' || p[-1] == ',';
     if (boundary && isdigit((unsigned char)*p)) {
       const char *q = p; uint8_t d = 0;
       while (isdigit((unsigned char)*q) && d < 2) { q++; d++; }
@@ -78,8 +78,8 @@ static void parseOptions(const char *line, Info &info) {
         const char *ls = q;                                   // label runs to two spaces + next token, or end
         const char *e = ls;
         while (*e) {
-          if (e[0] == ' ' && e[1] == ' ') {
-            const char *t = e; while (*t == ' ') t++;
+          if ((e[0] == ' ' && e[1] == ' ') || e[0] == ',') {      // next option after two spaces or a comma ("0=SFPS, 1=SCFM")
+            const char *t = e; while (*t == ' ' || *t == ',') t++;
             const char *u = t; while (isdigit((unsigned char)*u)) u++;
             if (u > t && u - t <= 2 && (*u == '=' || *u == ')')) break;
           }
@@ -88,6 +88,7 @@ static void parseOptions(const char *line, Info &info) {
         size_t ll = e - ls; if (ll >= OPT_LABEL) ll = OPT_LABEL - 1;
         memcpy(o.label, ls, ll); o.label[ll] = 0;
         stripPrompt(o.label); rtrim(o.label);
+        { size_t ll2 = strlen(o.label); if (ll2 && o.label[ll2 - 1] == '#') { o.label[--ll2] = 0; rtrim(o.label); } }   // the meter's '#' entry prompt
         if (o.label[0]) info.nOptions++;
         p = e; continue;
       }
@@ -96,11 +97,39 @@ static void parseOptions(const char *line, Info &info) {
   }
 }
 
+// "E for English" / "M for Metric >": one letter, " for ", a label (the Z units prompt). The letter is the key to send.
+static void parseLetterOption(const char *line, Info &info) {
+  if (info.nOptions >= MAX_OPTIONS || !isalpha((unsigned char)line[0]) || strncmp(line + 1, " for ", 5)) return;
+  Option &o = info.options[info.nOptions];
+  o.key[0] = (char)toupper((unsigned char)line[0]); o.key[1] = 0;
+  cpy(o.label, sizeof o.label, line + 6);
+  stripPrompt(o.label); rtrim(o.label);
+  if (o.label[0]) info.nOptions++;
+}
+
+// "R round duct or" / "S rectangular>" (the ST75 Z duct question, shown for volume units): two letter-led choices joined by " or ".
+static void parseOrOptions(const char *joined, Info &info) {
+  char buf[160]; cpy(buf, sizeof buf, joined); stripPrompt(buf);
+  char *p = strstr(buf, " or ");
+  if (!p) return;
+  *p = 0; const char *a = buf, *b = p + 4;
+  if (!(isupper((unsigned char)a[0]) && a[1] == ' ' && a[2]) || !(isupper((unsigned char)b[0]) && b[1] == ' ' && b[2])) return;
+  Option &o0 = info.options[0], &o1 = info.options[1];
+  o0.key[0] = a[0]; o0.key[1] = 0; cpy(o0.label, sizeof o0.label, a + 2); rtrim(o0.label);
+  o1.key[0] = b[0]; o1.key[1] = 0; cpy(o1.label, sizeof o1.label, b + 2); rtrim(o1.label);
+  info.nOptions = 2;
+}
+
 bool endsWithPrompt(const char *text, size_t n) {
   size_t i = n;
   while (i && (text[i - 1] == ' ' || text[i - 1] == '\r' || text[i - 1] == '\n' || text[i - 1] == '\t' || text[i - 1] == 0)) i--;
   if (i && text[i - 1] == '>') return true;
   if (i >= 10 && ieq(text + i - 10, "Enter Cmd:", 10)) return true;
+  return false;
+}
+
+bool meterStuck(const char *text, size_t n) {              // looked at raw: clean() would eat the byte after the ESC
+  for (size_t i = 0; i + 3 <= n; i++) if (text[i] == '@' && text[i + 1] == '@' && text[i + 2] == '@') return true;
   return false;
 }
 
@@ -150,7 +179,7 @@ void classify(const char *text, size_t n, Info &info, const char *echo) {
   }
   memset(info.lines[info.nLines], 0, LINE_LEN);
 
-  char joined[sizeof info.prompt]; joined[0] = 0;
+  char joined[LINE_LEN * MAX_LINES + MAX_LINES]; joined[0] = 0;       // all lines, not cut to the prompt size: "Y/N" may sit on the last line of a long menu
   for (uint8_t i = 0; i < info.nLines; i++) {
     if (i) strncat(joined, " ", sizeof joined - strlen(joined) - 1);
     strncat(joined, info.lines[i], sizeof joined - strlen(joined) - 1);
@@ -165,12 +194,18 @@ void classify(const char *text, size_t n, Info &info, const char *echo) {
     info.kind = K_PASSCODE; cpy(info.prompt, sizeof info.prompt, question); return;
   }
   if (ifind(joined, "Y/N") || ifind(joined, "Y / N")) { info.kind = K_YESNO; cpy(info.prompt, sizeof info.prompt, question); return; }
+  if (ifind(joined, "Change to ") && hasPromptTail(last)) {   // ST75 Z: "Percent of Range is: OFF  Change to ON?>": ENTER alone leaves it as it is
+    info.kind = K_YESNO; info.enterIsNo = true; cpy(info.prompt, sizeof info.prompt, question); return;
+  }
 
   for (uint8_t i = 0; i < info.nLines; i++) parseOptions(info.lines[i], info);
+  bool letters = false;
+  if (!info.nOptions) { for (uint8_t i = 0; i < info.nLines; i++) parseLetterOption(info.lines[i], info); letters = info.nOptions > 0; }
+  if (!info.nOptions && hasPromptTail(last)) { parseOrOptions(joined, info); letters = info.nOptions > 0; }
   if (info.nOptions >= 2) {
     info.kind = K_MENU;
     Info probe; probe.nOptions = 0; parseOptions(info.lines[0], probe);     // heading = first line if it holds no options
-    if (!probe.nOptions) { cpy(info.prompt, sizeof info.prompt, info.lines[0]); stripPrompt(info.prompt); }
+    if (!probe.nOptions && !letters) { cpy(info.prompt, sizeof info.prompt, info.lines[0]); stripPrompt(info.prompt); }
     return;
   }
   info.nOptions = 0;
@@ -178,6 +213,22 @@ void classify(const char *text, size_t n, Info &info, const char *echo) {
   if (ifind(joined, "ENTER to continue") || ifind(joined, "press ENTER")) { info.kind = K_CONTINUE; cpy(info.prompt, sizeof info.prompt, question); return; }
   if (ieq(info.lines[0], "enter", 5) || (ifind(joined, "enter ") && ifind(joined, " value"))) {
     info.kind = K_VALUE; cpy(info.prompt, sizeof info.prompt, question); return;
+  }
+  {                                                          // the meter's entry prompt ends in '#': it wants a typed value (a number)
+    size_t ll = strlen(last);
+    while (ll && (last[ll - 1] == ' ' || last[ll - 1] == '\t')) ll--;
+    if (ll && last[ll - 1] == '#') {
+      char head[sizeof info.prompt]; head[0] = 0;               // everything before the '#': "Enter 2 to make the selection"
+      for (uint8_t i = 0; i < info.nLines; i++) {
+        char ln[LINE_LEN]; cpy(ln, sizeof ln, info.lines[i]);
+        if (i == info.nLines - 1) { size_t k = strlen(ln); while (k && (ln[k - 1] == ' ' || ln[k - 1] == '#')) ln[--k] = 0; }
+        if (!ln[0]) continue;
+        if (head[0]) strncat(head, " ", sizeof head - strlen(head) - 1);
+        strncat(head, ln, sizeof head - strlen(head) - 1);
+      }
+      cpy(info.prompt, sizeof info.prompt, head[0] ? head : "Enter a value");
+      info.kind = K_VALUE; return;
+    }
   }
   if (!bare[0] || (ieq(bare, "menu", 4) && (bare[4] == 0 || bare[4] == ':'))) { info.kind = K_PROMPT; return; }
 

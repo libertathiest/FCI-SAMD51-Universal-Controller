@@ -29,7 +29,7 @@ static void text(int16_t x, int16_t y, const char *s, uint8_t size, uint16_t fg,
 static void ftext(const GFXfont *f, int16_t x0, int16_t y0, int16_t w, int16_t h, const char *s,
                   uint16_t fg, bool center) {
   int16_t bx, by; uint16_t bw, bh;
-  tft.setFont(f);
+  tft.setFont(f); tft.setTextSize(1);                      // an earlier size-2/3 built-in text must not scale these fonts
   tft.getTextBounds(s, 0, 0, &bx, &by, &bw, &bh);
   int16_t x = (center ? x0 + (w - (int16_t)bw) / 2 : x0) - bx;
   int16_t y = y0 + (h - (int16_t)bh) / 2 - by;
@@ -188,7 +188,7 @@ void header(const char *title, const char *mode, uint16_t modeColour, uint16_t b
 void status(const char *s, uint16_t colour) {
   // same Sans Bold 9 pt as the info line, in its own colour; cut to what fits the width
   tft.fillRect(0, STATUS_Y, W, INFO_Y - 1 - STATUS_Y, BG);     // the GFX font does not paint its background
-  tft.setFont(&FreeSansBold9pt7b);
+  tft.setFont(&FreeSansBold9pt7b); tft.setTextSize(1);
   char buf[64];
   snprintf(buf, sizeof buf, "%s", s);
   int16_t bx, by; uint16_t bw, bh;
@@ -208,7 +208,7 @@ void info() {
   else strcpy(tm, "clock not set");
   // Sans Bold 9 pt, white, centred (the GFX font does not paint its background, so clear first)
   tft.fillRect(0, INFO_Y, W, H - INFO_Y, BG);
-  tft.setFont(&FreeSansBold9pt7b);
+  tft.setFont(&FreeSansBold9pt7b); tft.setTextSize(1);
   int16_t bx, by; uint16_t bw, bh;
   tft.getTextBounds(tm, 0, 0, &bx, &by, &bw, &bh);
   tft.setFont(nullptr);

@@ -24,17 +24,36 @@ The two RAM addresses below belong to ONE build.  After changing the firmware, l
 import os
 import sys, subprocess, struct, zlib, os
 SP=os.environ.get('DBG_OUT','/tmp/fci_dbg'); os.makedirs(SP+'/shots',exist_ok=True)
-FB=0x20004894; N=320*240*2
+FB=0x20007FF0; N=320*240*2
+ENCQ_ADDR=0x20003438
+def _derive():
+    """The RAM addresses move with every build: read them from the ELF (nm) and the frame buffer pointer from the board."""
+    global FB, ENCQ_ADDR
+    import glob, re
+    elf=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','.pio','build','fci_uc','firmware.elf')
+    nms=glob.glob(os.path.expanduser('~/.platformio/packages/toolchain-gccarmnoneeabi@src-*/bin/arm-none-eabi-nm'))
+    if not (os.path.exists(elf) and nms): return
+    out=subprocess.run([nms[0],'-C',elf],capture_output=True,text=True).stdout
+    q=re.search(r'^([0-9a-f]{8}) \w board::encQuarter',out,re.M); t=re.search(r'^([0-9a-f]{8}) \w ui::tft$',out,re.M)
+    if not (q and t): return
+    ENCQ_ADDR=int(q.group(1),16); ptr=int(t.group(1),16)+0x6C          # Fb::buf sits 0x6C into ui::tft (Adafruit_GFX base + DMA objects + the panel reference)
+    scr=SP+'/fb.jlink'; open(scr,'w').write(f"device ATSAMD51G19A\nsi SWD\nspeed 4000\nconnect\nmem32 0x{ptr:08X} 1\nq\n")
+    r=subprocess.run(["JLinkExe","-NoGui","1","-CommandFile",scr],capture_output=True,text=True,stdin=subprocess.DEVNULL).stdout
+    m=re.search(r"%08X = ([0-9A-F]{8})"%ptr,r)
+    if m and 0x20000000<=int(m.group(1),16)<0x20030000: FB=int(m.group(1),16)
+_derive()
 A=0x41008000; B=0x41008080
 DIRSET,OUTSET,OUTCLR=0x08,0x18,0x14
 PA20,PA21,PA27,PB11=1<<20,1<<21,1<<27,1<<11
 def w(base,reg,val): return f"w4 0x{base+reg:08X} 0x{val:08X}"
 def build(name,actions):
-    L=["device ATSAMD51G19A","si SWD","speed 4000","connect","go"]
+    L=["device ATSAMD51G19A","si SWD","speed 4000","connect"]
+    if os.environ.get("DBG_RTT"): L.append("exec SetRTTSearchRanges 0x20000000 0x30000")   # serve the RTT log (telnet 19021) during this run: see tools/st51_drive.sh
+    L.append("go")
     L+= [w(A,DIRSET,PA20|PA21|PA27), w(A,OUTSET,PA20|PA21|PA27), w(B,DIRSET,PB11), w(B,OUTSET,PB11)]
     seq_cw=[(PA20,0),(PA21,0),(PA20,1),(PA21,1)]   # A falls, B falls, A rises, B rises
     seq_ccw=[(PA21,0),(PA20,0),(PA21,1),(PA20,1)]
-    ENCQ=0x200031A0
+    ENCQ=ENCQ_ADDR
     open(f"{SP}/rd.jlink","w").write(f"device ATSAMD51G19A\nsi SWD\nspeed 4000\nconnect\nmem32 0x{ENCQ:08X} 1\nq\n")
     r=subprocess.run(["JLinkExe","-NoGui","1","-CommandFile",f"{SP}/rd.jlink"],capture_output=True,text=True).stdout
     import re

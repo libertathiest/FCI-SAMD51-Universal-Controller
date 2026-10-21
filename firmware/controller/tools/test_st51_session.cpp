@@ -96,32 +96,69 @@ int main() {
   { Loop l{st51sim::Config()}; Session s(portOf(l)); s.connect(); run(l, s, 3000); s.startDump(); runFor(l, s, 1500); s.cancelDump(); bool d = run(l, s, 8000);
     CHECK(d && s.conn() == Session::C_READY && s.dumpCount() > 5 && s.dumpCount() < 104, "cancelled dump after %d parameters, back at menu", s.dumpCount()); }
 
-  // 11. the (invented) Z dialog driven by prompt kinds only
+  // 11. the Z dialog as recorded on a real ST75 (password 639), answered No to everything: only the units step writes, and it zeroes CMaxflow
   { Loop l{st51sim::Config()}; Session s(portOf(l)); s.connect(); run(l, s, 3000);
-    s.send("Z"); run(l, s, 3000);  CHECK(s.reply().kind == K_PASSCODE, "Z -> %s", kindName(s.reply().kind));
-    s.send("357"); run(l, s, 3000); CHECK(s.reply().kind == K_MENU && s.reply().nOptions == 10, "357 -> %s with %d options", kindName(s.reply().kind), s.reply().nOptions);
-    s.send("3"); run(l, s, 3000);  CHECK(s.reply().kind == K_VALUE, "units choice -> %s [%s]", kindName(s.reply().kind), s.reply().prompt);
-    s.send("12"); run(l, s, 3000); CHECK(s.reply().kind == K_VALUE, "line size -> %s [%s]", kindName(s.reply().kind), s.reply().prompt);
-    s.send("200"); run(l, s, 3000); CHECK(s.reply().kind == K_VALUE, "Cmin -> %s [%s]", kindName(s.reply().kind), s.reply().prompt);
-    s.send("3000"); run(l, s, 3000); CHECK(s.reply().kind == K_YESNO, "Cmax -> %s [%s]", kindName(s.reply().kind), s.reply().prompt);
-    s.send("Y"); run(l, s, 3000);  CHECK(s.reply().kind == K_PROMPT && s.conn() == Session::C_READY, "Y -> %s", kindName(s.reply().kind));
-    CHECK(l.meter.zWrites() == 1 && l.meter.unitsCode() == 2 && fabsf(l.meter.cmin() - 200) < 1e-3f && fabsf(l.meter.cmax() - 3000) < 1e-2f && fabsf(l.meter.lineSize() - 12) < 1e-3f,
-          "  meter now: units %s, line %.1f, range %.0f .. %.0f", l.meter.unitName(), l.meter.lineSize(), l.meter.cmin(), l.meter.cmax()); }
+    s.send("Z"); run(l, s, 3000);   CHECK(s.reply().kind == K_PASSCODE, "Z -> %s", kindName(s.reply().kind));
+    s.send("639"); run(l, s, 3000); CHECK(s.reply().kind == K_UNKNOWN && s.reply().nLines == 3, "639 -> the warning (%s, %d lines)", kindName(s.reply().kind), s.reply().nLines);
+    s.clearReplyFlag(); runFor(l, s, 5000);
+    CHECK(s.replyFresh() && s.reply().kind == K_MENU && s.reply().nOptions == 2, "  4 s later the E/M question -> %s, %d options", kindName(s.reply().kind), s.reply().nOptions);
+    s.send("M"); run(l, s, 3000);   CHECK(s.reply().kind == K_MENU && s.reply().nOptions == 8 && !strcmp(s.reply().options[6].key, "11") && !strcmp(s.reply().options[6].label, "NMPS"),
+                                         "M -> metric units list, %d options, [%s]=%s", s.reply().nOptions, s.reply().options[6].key, s.reply().options[6].label);
+    s.send("11"); run(l, s, 3000);  CHECK(s.reply().kind == K_YESNO && !s.reply().enterIsNo, "11 -> %s [%s]", kindName(s.reply().kind), s.reply().prompt);
+    s.send("N"); run(l, s, 3000);   CHECK(s.reply().kind == K_CONTINUE, "N -> %s [%s]", kindName(s.reply().kind), s.reply().prompt);
+    s.sendEnter(); run(l, s, 3000); CHECK(s.reply().kind == K_YESNO && strstr(s.reply().prompt, "CMaxflow: 0.00"), "ENTER -> [%s] (zeroed by the units step)", s.reply().prompt);
+    s.send("N"); run(l, s, 3000);   CHECK(s.reply().kind == K_YESNO && strstr(s.reply().prompt, "CMintemp"), "N -> [%s]", s.reply().prompt);
+    s.send("N"); run(l, s, 3000);   CHECK(s.reply().kind == K_YESNO && strstr(s.reply().prompt, "CMaxtemp"), "N -> [%s]", s.reply().prompt);
+    s.send("N"); run(l, s, 3000);   CHECK(s.reply().kind == K_YESNO && s.reply().enterIsNo, "N -> [%s] (bare yes/no: ENTER = No)", s.reply().prompt);
+    s.sendEnter(); run(l, s, 3000); CHECK(s.reply().kind == K_READING, "ENTER -> live reading, the dialog is over (%s)", kindName(s.reply().kind));
+    s.sendEnter(); run(l, s, 3000); CHECK(s.reply().kind == K_PROMPT && s.conn() == Session::C_READY, "ENTER -> %s", kindName(s.reply().kind));
+    CHECK(l.meter.zWrites() == 1 && l.meter.unitsCode() == 11 && l.meter.cmax() == 0.0f && fabsf(l.meter.cmin() - 100) < 1e-3f,
+          "  meter now: units %s, range %.0f .. %.1f (units step wrote once)", l.meter.unitName(), l.meter.cmin(), l.meter.cmax()); }
 
-  // 11b. the same dialog with decimal values (the meter echoes "12.5" before its next prompt)
+  // 11b. restoring the 20 mA point: Yes at CMaxflow, the meter asks for a number with a lone '#'
   { Loop l{st51sim::Config()}; Session s(portOf(l)); s.connect(); run(l, s, 3000);
-    const char *seq[] = { "Z", "357", "5", "12.5", "200.5", "3000.5", "Y" }; Kind want[] = { K_PASSCODE, K_MENU, K_VALUE, K_VALUE, K_VALUE, K_YESNO, K_PROMPT };
-    bool ok = true;
-    for (int i = 0; i < 7; i++) { s.send(seq[i]); run(l, s, 3000); if (s.reply().kind != want[i]) { ok = false; printf("      step %s -> %s (wanted %s)\n", seq[i], kindName(s.reply().kind), kindName(want[i])); } }
-    CHECK(ok, "Z dialog with decimal answers: every prompt recognised despite the echo");
-    CHECK(l.meter.zWrites() == 1 && fabsf(l.meter.lineSize() - 12.5f) < 1e-3f && fabsf(l.meter.cmin() - 200.5f) < 1e-3f && fabsf(l.meter.cmax() - 3000.5f) < 1e-2f,
-          "  meter now: line %.1f, range %.1f .. %.1f", l.meter.lineSize(), l.meter.cmin(), l.meter.cmax()); }
+    const char *seq[] = { "Z", "639" }; for (const char *k : seq) { s.send(k); run(l, s, 3000); }
+    runFor(l, s, 5000); s.send("M"); run(l, s, 3000); s.send("11"); run(l, s, 3000);
+    s.send("N"); run(l, s, 3000); s.sendEnter(); run(l, s, 3000);          // now at CMaxflow
+    s.send("Y"); run(l, s, 3000);   CHECK(s.reply().kind == K_VALUE, "Yes at CMaxflow -> %s [%s]", kindName(s.reply().kind), s.reply().prompt);
+    s.send("2.4909172"); run(l, s, 3000); CHECK(s.reply().kind == K_YESNO && strstr(s.reply().prompt, "CMintemp"), "number sent -> next question [%s]", s.reply().prompt);
+    CHECK(fabsf(l.meter.cmax() - 2.4909172f) < 1e-5f && l.meter.zWrites() == 2, "  CMaxflow stored: %.7f (writes %d)", l.meter.cmax(), l.meter.zWrites()); }
 
-  // 12. a Z dialog abandoned with N leaves the meter unchanged
+  // 12. a wrong password drops the meter back to live flow and changes nothing
   { Loop l{st51sim::Config()}; Session s(portOf(l)); s.connect(); run(l, s, 3000);
-    const char *seq[] = { "Z", "357", "5", "8", "10", "20", "N" };
-    for (const char *k : seq) { s.send(k); run(l, s, 3000); }
-    CHECK(s.reply().kind == K_PROMPT && l.meter.zWrites() == 0 && fabsf(l.meter.cmin() - 100) < 1e-3f, "Z answered N: nothing written, range still %.0f .. %.0f", l.meter.cmin(), l.meter.cmax()); }
+    s.send("Z"); run(l, s, 3000); s.send("357"); run(l, s, 3000);
+    CHECK(l.meter.zWrites() == 0 && l.meter.state() == st51sim::Meter::S_T, "Z with 357: meter fell back to live flow, nothing written (reply %s)", kindName(s.reply().kind)); }
+
+  // 13. a meter stuck on "ESC 04 @@@" (a dialog left half-finished): detected at connect, no retry storm, cleared by a power cycle
+  { Loop l{st51sim::Config()}; Session s(portOf(l)); s.connect(); run(l, s, 3000);
+    s.send("Z"); run(l, s, 3000); s.send("357"); run(l, s, 3000);     // into the Z dialog, then leave it half-finished
+    l.meter.stick();
+    s.connect(); uint32_t t0 = l.clock; bool d = run(l, s, 8000);
+    CHECK(d && s.conn() == Session::C_STUCK && s.result() == Session::R_FAILED, "stuck meter at connect -> STUCK, failed (%lu ms)", (unsigned long)(l.clock - t0));
+    CHECK(l.clock - t0 < 1500, "  decided quickly, no ENTER/ESC retry loop");
+    s.send("Z"); d = run(l, s, 3000);
+    CHECK(d && s.conn() == Session::C_STUCK, "  a dialog command on the stuck meter -> STUCK too");
+    l.meter.reset(true);                                              // the user powers the meter off and on
+    s.connect(); d = run(l, s, 3000);
+    CHECK(d && s.conn() == Session::C_READY && s.result() == Session::R_OK, "  after the power cycle -> READY"); }
+
+  // 14. recorded 2026-10-21 (ST75, Z password 639): a warning, then 4 s later the E/M question. Both must show.
+  { struct Script { uint32_t clock; size_t pos; } sc = { 0, 0 };
+    static const struct { uint32_t at; const char *text; } feed[] = {
+      { 20, "639\r\nChanging Units\r\nresets Totalizer\r\nand Rollover" }, { 4000, "\r\nE for English\r\nM for Metric >" } };
+    static size_t fi, fo; fi = 0; fo = 0;
+    Io p; p.ctx = &sc;
+    p.read = [](void *c, char *b, size_t) -> size_t { Script *x = (Script *)c;
+      if (fi < 2 && x->clock >= feed[fi].at) { if (fo < strlen(feed[fi].text)) { b[0] = feed[fi].text[fo++]; return 1; } fi++; fo = 0; } return 0; };
+    p.write = [](void *, const char *, size_t) {};
+    p.now = [](void *c) -> uint32_t { return ((Script *)c)->clock; };
+    Session s(p); s.send("639");
+    for (uint32_t t = 0; t < 1500; t++) { sc.clock++; s.service(); }
+    CHECK(s.op() == Session::OP_IDLE && s.reply().kind == K_UNKNOWN && s.reply().nLines == 3, "Z warning arrives first (%s, %d lines)", kindName(s.reply().kind), s.reply().nLines);
+    s.clearReplyFlag();
+    for (uint32_t t = 0; t < 4000; t++) { sc.clock++; s.service(); }
+    CHECK(s.replyFresh() && s.reply().kind == K_MENU && s.reply().nOptions == 2 && !strcmp(s.reply().options[0].key, "E") && !strcmp(s.reply().options[1].key, "M"),
+          "  the question 4 s later shows as a menu: E=%s M=%s", s.reply().options[0].label, s.reply().options[1].label); }
 
   printf("\n%d failure(s)\n", fails);
   return fails ? 1 : 0;

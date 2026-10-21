@@ -39,6 +39,7 @@ struct Info {
   char name[LINE_LEN];                 // K_PAIR: label without the colon
   char value[LINE_LEN];                // K_PAIR: value without the '>' prompt
   char prompt[LINE_LEN * 2];           // K_PASSCODE / K_YESNO / K_VALUE / K_CONTINUE: the question
+  bool enterIsNo = false;              // K_YESNO without "Y/N": the meter takes Y for yes and a bare ENTER for no
 };
 
 // Remove control codes the LCD terminal sends: ESC + next byte, NUL, bell, etc. Keeps CR/LF/TAB.
@@ -51,6 +52,7 @@ size_t clean(const char *in, size_t n, char *out);
 void classify(const char *text, size_t n, Info &info, const char *echo = nullptr);
 
 bool endsWithPrompt(const char *text, size_t n);   // "...>" or "Enter Cmd:" at the end: the reply is complete
+bool meterStuck(const char *text, size_t n);       // the meter's error reply to every ENTER ("ESC 04 @@@"): only a power cycle clears it
 const char *kindName(Kind k);
 
 }  // namespace st51

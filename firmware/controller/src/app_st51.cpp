@@ -61,7 +61,7 @@ ui::Menu mMore = { MORE_ITEMS, 5, 0, 0, true, 0 };
 
 char optText[MAX_OPTIONS][30];                  // the meter's own numbered menu
 const char *optPtr[MAX_OPTIONS];
-char optKey[MAX_OPTIONS][3];
+char optKey[MAX_OPTIONS][8];                    // a menu row sends this text (room for a 3-digit password and the NUL)
 ui::Menu mDlg = { optPtr, 0, 0, 0, true, 0 };
 
 // the dump list is drawn straight from the stored entries (no second copy as text)
@@ -93,10 +93,12 @@ const char *const FAIL_ITEMS[] = { "Try again" };
 const char *const YN_ITEMS[] = { "Yes", "No" };
 const char *const WARM_ITEMS[] = { "Keep the meter running", "Warm reset now" };
 const char *const TEXT_ITEMS[] = { "Send ENTER", "Back to meter menu (ESC)" };
+const char *const READING_ITEMS[] = { "Back to meter menu" };      // the meter is streaming live flow: only ENTER leaves it, ESC leaves it silent until a power cycle
 const char *const ABANDON_ITEMS[] = { "Keep going", "Abandon and go back" };
 
 // ---------------------------------------------------------------- dialog state
 char dlgTitle[24] = "";
+bool passMenu = false;                         // the menu on screen is the password pick-list (its last row types a code)
 Info lastReply;                                 // the reply being shown (to redraw after the abandon question)
 char ed[20]; uint8_t edLen = 0; uint8_t palSel = 0;
 bool spinMode = false; float spinV = 0;              // numeric prompts: spin the knob (0.1 per detent)
@@ -145,11 +147,26 @@ void failScreen(const char *l1, const char *l2) {
   ui::header("ST51 / ST75", "NO LINK", ui::BAD);
   ui::put(ui::FNT_TEXTB, 12, 32, 296, 22, l1, ui::FG, ui::AL_LEFT);
   int y = 58 + ui::wrap(ui::FNT_SMALL, 12, 58, 296, 12, 2, l2, ui::FG) * 12 + 8;
-  ui::wrap(ui::FNT_SMALL, 12, y, 296, 12, 6,
-           "Check the cable (RJ12 to J5), the meter's power, and that the meter is in RS-232 mode "
-           "(HART and Modbus modes stay silent). Cable 025859: white = pin 1 at both ends.", ui::DIM);
+  ui::wrap(ui::FNT_SMALL, 12, y, 296, 12, 7,
+           "If it worked a moment ago, the meter may be stuck at a prompt: turn the meter's power OFF, wait 5 seconds, "
+           "ON, then push Try again. Otherwise check the cable (RJ12 to J5) and that the meter is in RS-232 mode "
+           "(HART and Modbus modes stay silent).", ui::DIM);
   setChoices(FAIL_ITEMS, 1, 0, 168, 26);
   say("Push: try again   Panel: back to products");
+}
+
+// The meter answers every ENTER with its error code until it is powered off: tell the user exactly what to do.
+void stuckScreen() {
+  screen = SC_FAIL;
+  ui::clear();
+  ui::header("ST51 / ST75", "METER STUCK", ui::WARN);
+  ui::put(ui::FNT_BOLD, 12, 32, 296, 22, "The meter is stuck", ui::FG, ui::AL_LEFT);
+  ui::wrap(ui::FNT_TEXT, 12, 58, 296, 15, 2, "This happens when a menu is left half-finished. Restart the meter:", ui::DIM);
+  static const char *const step[4] = { "1.  Turn the meter's power OFF", "2.  Wait 5 seconds", "3.  Turn the meter's power ON", "4.  Push here to try again" };
+  for (uint8_t i = 0; i < 4; i++) ui::put(ui::FNT_TEXTB, 12, 96 + i * 19, 296, 18, step[i], ui::FG, ui::AL_LEFT);
+  setChoices(FAIL_ITEMS, 1, 0, 176, 24);
+  say("Push: try again  Panel: products");
+  board::beep(500, 120);
 }
 
 void drawModeAsk() {
@@ -387,6 +404,7 @@ void drawDialogWait() {
 }
 
 void showReply(const Info &r) {                 // the meter said something: show the matching control
+  passMenu = false;
   switch (r.kind) {
     case K_PROMPT:                              // back at the letter menu: the dialog is over
       toMenu(); return;
@@ -403,28 +421,67 @@ void showReply(const Info &r) {                 // the meter said something: sho
     case K_YESNO:
       dview = DV_YESNO;
       ui::clear(); ui::header(dlgTitle, "Y/N", ui::WARN);
-      ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 2, r.prompt, ui::FG);
-      setChoices(YN_ITEMS, 2, 1, 110, 28);                    // the highlight starts on No, the safe answer
+      {                                                       // every line the meter printed (a menu may show the current setting above its question)
+        int first = r.nLines > 5 ? r.nLines - 5 : 0; int16_t y = 34;
+        for (int i = first; i < r.nLines; i++, y += 19) {
+          char b[LINE_LEN]; strncpy(b, r.lines[i], sizeof b - 1); b[sizeof b - 1] = 0;
+          size_t l = strlen(b); if (l && b[l - 1] == '>') b[l - 1] = 0;
+          ui::put(ui::FNT_TEXTB, 12, y, 296, 18, b, ui::FG, ui::AL_LEFT);
+        }
+        setChoices(YN_ITEMS, 2, 1, y + 6 < 110 ? 110 : y + 6, 28);   // the highlight starts on No, the safe answer
+      }
       say("Turn: choose   Push: send   Panel: cancel");
       return;
-    case K_PASSCODE:
-      edLen = 0; ed[0] = 0; palSel = 1;
-      strcpy(ed, "357"); edLen = 3; palSel = 0;                  // pre-filled; sent only after a push on SEND
-      drawDialogDigits();
+    case K_PASSCODE: {                          // the meter asks for a password: pick a known one (sent on push) or type another
+      static const struct { const char *code, *what; } KNOWN[2] = { { "639", "Flow set-up (Z)" }, { "357", "Command line (Y)" } };
+      uint8_t first = dlgTitle[0] == 'Z' ? 0 : 1;                // the one that belongs to this command comes first
+      for (int i = 0; i < 2; i++) {
+        const auto &k = KNOWN[(first + i) % 2];
+        snprintf(optText[i], sizeof optText[i], "%s  %s", k.code, k.what);
+        strcpy(optKey[i], k.code); optPtr[i] = optText[i];
+      }
+      strcpy(optText[2], "Type another code ..."); optKey[2][0] = 0; optPtr[2] = optText[2];
+      mDlg.count = 3; mDlg.selected = 0; mDlg.top = 0;
+      passMenu = true; dview = DV_MENU;
+      ui::clear(); ui::header(dlgTitle, "CODE", ui::WARN);
+      ui::menuDraw(mDlg, true);
+      say("Password asked.  Turn: choose  Push: send  Panel: cancel");
       return;
-    case K_VALUE:
+    }
+    case K_VALUE: {
+      int pick = 0; const char *at = strstr(r.prompt, "Enter ");
+      if (at && strstr(r.prompt, " to make") && sscanf(at, "Enter %d to make", &pick) == 1) {   // V: "<the option>  Enter 2 to make the selection#" (ENTER shows the next option)
+        snprintf(optText[0], sizeof optText[0], "Select this one (%d)", pick); snprintf(optKey[0], sizeof optKey[0], "%d", pick);
+        strcpy(optText[1], "Show the next one"); optKey[1][0] = 0;
+        optPtr[0] = optText[0]; optPtr[1] = optText[1];
+        mDlg.count = 2; mDlg.selected = 1; mDlg.top = 0;                  // the highlight starts on "Show the next one": it changes nothing
+        dview = DV_MENU;
+        ui::clear(); ui::header(dlgTitle, "PICK", ui::WARN); ui::menuDraw(mDlg, true);
+        int16_t y = 100;
+        for (int i = 0; i < r.nLines; i++) {
+          if (!strncmp(r.lines[i], "Enter ", 6)) break;
+          ui::put(ui::FNT_TEXTB, 12, y, 296, 20, r.lines[i], ui::FG, ui::AL_LEFT); y += 22;
+        }
+        say("Turn: choose   Push: send   Panel: cancel");
+        return;
+      }
       spinV = 0; edLen = 0; ed[0] = 0; palSel = 1;
       drawDialogSpin();
       return;
+    }
     default:                                    // continue / reading / pair / unknown / empty: show the text and actions
       dview = DV_TEXT;
       ui::clear();
       ui::header(dlgTitle, r.kind == K_EMPTY ? "NO REPLY" : "TEXT", r.kind == K_EMPTY ? ui::BAD : ui::WARN);
       if (r.kind == K_EMPTY) ui::put(ui::FNT_BOLD, 12, 34, 296, 24, "No reply from the meter.", ui::BAD, ui::AL_LEFT);
+      else if (r.kind == K_READING) {              // the meter went back to live flow: the dialog is over
+        ui::put(ui::FNT_BOLD, 12, 34, 296, 24, "Done: live flow again", ui::FG, ui::AL_LEFT);
+        for (int i = 0; i < r.nReadings && i < 3; i++) { char b[40]; snprintf(b, sizeof b, "%.3f %s", r.readings[i].value, r.readings[i].unit); ui::put(ui::FNT_TEXTB, 12, 84 + i * 20, 296, 20, b, ui::DIM, ui::AL_LEFT); }
+      }
       else if (r.kind == K_CONTINUE) ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 3, r.prompt, ui::FG);
       else for (int i = 0; i < r.nLines && i < 5; i++) ui::put(ui::FNT_TEXTB, 12, 34 + i * 20, 296, 20, r.lines[i], ui::FG, ui::AL_LEFT);
-      setChoices(TEXT_ITEMS, 2, 0, 150, 24);
-      say("Turn: choose   Push: send   Panel: cancel");
+      if (r.kind == K_READING) setChoices(READING_ITEMS, 1, 0, 150, 24); else setChoices(TEXT_ITEMS, 2, 0, 150, 24);
+      say(r.kind == K_READING ? "Push: back to the meter menu" : "Turn: choose   Push: send   Panel: cancel");
       return;
   }
 }
@@ -465,10 +522,14 @@ void afterConnect() {
       if (rs232Agreed) { drawConnect("Switching to RS-232 ..."); session.chooseRs232(); }
       else drawModeAsk();
       break;
+    case Session::C_STUCK: stuckScreen(); break;
     case Session::C_NO_REPLY:
       failScreen("No answer from the meter", "Nothing came back to ENTER, or to ESC then ENTER."); break;
-    default:
-      failScreen("Unexpected reply", session.reply().nLines ? session.reply().lines[0] : "(no text)"); break;
+    default:                                                  // the meter is in the middle of a dialog (the board restarted, or the user left): pick it up where it is
+      if (session.reply().kind != K_EMPTY && session.reply().nLines) {
+        strncpy(dlgTitle, "Meter dialog", sizeof dlgTitle - 1); screen = SC_DIALOG; lastReply = session.reply(); showReply(lastReply);
+      } else failScreen("Unexpected reply", "(no text)");
+      break;
   }
 }
 
@@ -477,6 +538,7 @@ void enter() {
   Serial1.begin(9600, SERIAL_8N1);
   rtt_tee::begin(); rtt_tee::meterTag("ST>");      // so the J-Link logger can attach before any traffic
   csvSent = false; histN = 0; lastGroups = 0;
+  mMain.selected = mMain.top = 0; mMore.selected = mMore.top = 0;      // every visit starts at the top of the menus
   startConnect();
 }
 
@@ -490,6 +552,7 @@ void run() {
   rtt_tee::service();                       // closes RTT log lines that have gone quiet
   session.service();
   uint32_t now = millis();
+  if (session.conn() == Session::C_STUCK && session.op() == Session::OP_IDLE && screen != SC_FAIL) { stuckScreen(); return; }   // from any screen
   switch (screen) {
     case SC_CONNECT:
       if (session.op() != Session::OP_IDLE) break;
@@ -518,7 +581,7 @@ void run() {
       }
       break;
     case SC_DIALOG:
-      if (dview == DV_WAIT && session.op() == Session::OP_IDLE && session.replyFresh()) {
+      if (session.op() == Session::OP_IDLE && session.replyFresh()) {      // also a later part of a reply (the meter's warning, then its question)
         lastReply = session.reply(); session.clearReplyFlag(); showReply(lastReply);
       }
       break;
@@ -533,12 +596,16 @@ void dialogInput(board::Event e) {
       break;
     case DV_MENU:
       if (e.type == board::EV_TURN) { if (ui::menuTurn(mDlg, e.clicks)) board::beep(2400, 3); }
-      else if (e.type == board::EV_PRESS && mDlg.count) { board::beep(1500, 30); sendAnswer(optKey[mDlg.selected]); }
+      else if (e.type == board::EV_PRESS && mDlg.count) {
+        board::beep(1500, 30);
+        if (passMenu && mDlg.selected == mDlg.count - 1) { passMenu = false; edLen = 0; ed[0] = 0; palSel = 1; drawDialogDigits(); }   // type another code
+        else sendAnswer(optKey[mDlg.selected]);
+      }
       else if (e.type == board::EV_PANEL) askAbandon();
       break;
     case DV_YESNO:
       if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
-      else if (e.type == board::EV_PRESS) { board::beep(1500, 30); sendAnswer(ch.sel == 0 ? "Y" : "N"); }
+      else if (e.type == board::EV_PRESS) { board::beep(1500, 30); sendAnswer(ch.sel == 0 ? "Y" : lastReply.enterIsNo ? "" : "N"); }
       else if (e.type == board::EV_PANEL) askAbandon();
       break;
     case DV_EDIT:
@@ -570,7 +637,7 @@ void dialogInput(board::Event e) {
     case DV_TEXT:
       if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) { board::beep(1500, 30); if (ch.sel == 0) sendAnswer(""); else abandon(); }
-      else if (e.type == board::EV_PANEL) askAbandon();
+      else if (e.type == board::EV_PANEL) { if (lastReply.kind == K_READING) sendAnswer(""); else askAbandon(); }   // live flow: ENTER, never ESC
       break;
     case DV_ABANDON:
       if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }

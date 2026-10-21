@@ -42,6 +42,19 @@ int main() {
   T("continue",              "Press ENTER to continue", K_CONTINUE);
   T("value",                 "Enter line size:", K_VALUE);
   T("CLI prompt",            "Enter Cmd:", K_VALUE);   // 'Enter ...' reads as a value prompt: the UI treats CLI separately
+  // --- recorded 2026-10-21, ST75 650634 (Z, password 639)
+  T("Z warning text",        "639\r\nChanging Units\r\nresets Totalizer\r\nand Rollover", K_UNKNOWN);
+  T("Z units E/M prompt",    "\r\nE for English\r\nM for Metric >", K_MENU);
+  T("Z English units menu",  "E\n\r\n0=SFPS, 1=SCFM\r\n2=SCFH, 3=LB/H\r\n4=GPM         #", K_MENU);
+  T("lone # entry prompt",   "\r\n#", K_VALUE);
+  T("text then # prompt",    "Line size\r\n#", K_VALUE);
+  T("Z unit list, comma no space", "10=SCMH\r\n11=NMPS,12=SCMM #", K_MENU);
+  T("Z CMinflow question",   "CMinflow: 0.0000000\r\nChange? (Y/N)", K_YESNO);
+  T("Z Maximum flow info",   "Maximum flow: 101.57\r\nEnter to continue", K_CONTINUE);
+  T("Z percent of range",    "Percent of Range\r\nis: OFF\r\nChange to ON?>", K_YESNO);
+  T("V menu, Y/N on the 5th line", "V Menu...\r\nOutput Mode Selectd\r\n4-20mA #1: Flow\r\n4-20mA #2: Temp\r\nChange? (Y/N)>", K_YESNO);
+  T("Z duct question",       "R round duct or\r\nS rectangular>", K_MENU);
+  T("V mode selection prompt", "4-20mA #1: Flow\r\n4-20mA #2: Flow\r\nEnter 2 to make\r\nthe selection#", K_VALUE);
   T("empty",                 "\x1b[2J", K_EMPTY);
   T("reading is not a menu", "0.000 SCFM\n-12.5 SCFM", K_READING);
 
