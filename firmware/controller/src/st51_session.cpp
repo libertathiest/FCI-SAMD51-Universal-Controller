@@ -20,6 +20,22 @@ const char *unitsName(int code) {
 
 static void cpy(char *dst, size_t cap, const char *src) { size_t n = strlen(src); if (n >= cap) n = cap - 1; memcpy(dst, src, n); dst[n] = 0; }
 
+// The ST51A mode menu lists the serial modes. Any other short numbered menu (the Z "E for English / M for Metric" question)
+// is a dialog the meter was left in, not a request to switch modes.
+static bool hasText(const char *hay, const char *needle) {
+  size_t n = strlen(needle);
+  for (; *hay; hay++) if (!strncasecmp(hay, needle, n)) return true;
+  return false;
+}
+static bool isModeMenu(const Info &r) {
+  for (int i = 0; i < r.nOptions; i++) {
+    const char *l = r.options[i].label;
+    if (hasText(l, "232") || hasText(l, "modbus") || hasText(l, "hart")) return true;
+  }
+  return false;
+}
+
+
 void Session::tx(const char *s, size_t n) { if (n == 1 && (s[0] == '\r' || s[0] == 0x1B)) sent_[0] = 0; io_.write(io_.ctx, s, n); }
 void Session::txLine(const char *s) { io_.write(io_.ctx, s, strlen(s)); io_.write(io_.ctx, "\r", 1); cpy(sent_, sizeof sent_, s); }
 
@@ -205,13 +221,13 @@ void Session::onReply() {
     case OP_CONNECT:
       if (step_ == 0) {                                        // reply to the first ENTER
         if (reply_.kind == K_PROMPT) { conn_ = C_READY; finish(R_OK); return; }
-        if (reply_.kind == K_MENU) { conn_ = C_MODE_MENU; finish(R_OK); return; }
+        if (reply_.kind == K_MENU) { conn_ = isModeMenu(reply_) ? C_MODE_MENU : C_ODD; finish(R_OK); return; }
         if (reply_.kind == K_PAIR && tries_ < 2) { tries_++; txLine("Q"); return; }   // inside D: Q lands in T, ENTER then gives the menu
         if (!none && tries_ < 4) { tries_++; tx("\r", 1); return; }                  // T streaming or another reply: ENTER
         step_ = 1; tx("\x1b", 1); escAt_ = now + ESC_GAP_MS; waitingEsc_ = true; deadline_ = 0; return;   // ESC, then ENTER
       }
       if (reply_.kind == K_PROMPT) { conn_ = C_READY; finish(R_OK); }
-      else if (reply_.kind == K_MENU) { conn_ = C_MODE_MENU; finish(R_OK); }
+      else if (reply_.kind == K_MENU) { conn_ = isModeMenu(reply_) ? C_MODE_MENU : C_ODD; finish(R_OK); }
       else if (none) { conn_ = C_NO_REPLY; finish(R_FAILED); }
       else { conn_ = C_ODD; finish(R_OK); }
       return;

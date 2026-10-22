@@ -44,7 +44,7 @@ Session session(Io{ nullptr, portRead, portWrite, portNow });
 // ---------------------------------------------------------------- state
 enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MORE, SC_INFO, SC_MONITOR, SC_STOPPING,
                         SC_DUMP_RUN, SC_DUMP_VIEW, SC_DIALOG, SC_WARM, SC_MODE_SET, SC_LEFT, SC_CAL, SC_SAVED };
-enum DView : uint8_t { DV_WAIT, DV_MENU, DV_YESNO, DV_EDIT, DV_TEXT, DV_ABANDON };
+enum DView : uint8_t { DV_WAIT, DV_MENU, DV_YESNO, DV_EDIT, DV_TEXT, DV_ABANDON, DV_PASS, DV_CHOOSE };
 
 Screen screen = SC_CONNECT;
 DView dview = DV_WAIT;
@@ -100,6 +100,8 @@ const char *const ASK_ITEMS[] = { "Switch: it is in HART", "Switch: it is in Mod
 const char *const MODESET_ITEMS[] = { "Back to HART", "Back to Modbus", "Stay in RS-232" };
 const char *const FAIL_ITEMS[] = { "Try again" };
 const char *const YN_ITEMS[] = { "Yes", "No" };
+const char *passItems[3];                          // the password choices drawn under the meter's own question
+char pickKey[4]; bool pickMode = false;            // a V-style "Enter 2 to make the selection" shown as Yes / No: Yes sends pickKey, No sends ENTER
 const char *const WARM_ITEMS[] = { "Keep the meter running", "Warm reset now" };
 const char *const KWARN_ITEMS[] = { "Go back", "Continue to the K menu" };
 char warnKey = 0;                               // which command the SC_WARM confirmation is for: 'N' warm reset, 'K' cal parameters
@@ -503,6 +505,23 @@ void showReply(const Info &r) {                 // the meter said something: sho
     case K_PROMPT:                              // back at the letter menu: the dialog is over
       toMenu(); return;
     case K_MENU:
+      if (r.nOptions >= 2 && r.nOptions <= 3) {              // a short menu (E/M ...): the meter's own text first, then the choices
+        for (int i = 0; i < r.nOptions; i++) {
+          snprintf(optText[i], sizeof optText[i], "%s  %s", r.options[i].key, r.options[i].label);
+          strcpy(optKey[i], r.options[i].key); passItems[i] = optText[i];
+        }
+        dview = DV_CHOOSE;
+        ui::clear(); ui::header(dlgTitle, "MENU", ui::WARN);
+        int first_ = r.nLines > 4 ? r.nLines - 4 : 0; int16_t y = 34;
+        for (int i = first_; i < r.nLines; i++, y += 22) {
+          char b[LINE_LEN]; strncpy(b, r.lines[i], sizeof b - 1); b[sizeof b - 1] = 0;
+          size_t l = strlen(b); if (l && b[l - 1] == '>') b[l - 1] = 0;
+          ui::put(ui::FNT_BOLD, 12, y, 296, 22, b, ui::FG, ui::AL_LEFT);
+        }
+        setChoices(passItems, r.nOptions, 0, y + 6 < 96 ? 96 : y + 6, 28);
+        say("Turn: choose   Push: send   Panel: cancel");
+        return;
+      }
       for (int i = 0; i < r.nOptions; i++) {
         snprintf(optText[i], sizeof optText[i], "%s  %s", r.options[i].key, r.options[i].label);
         strcpy(optKey[i], r.options[i].key); optPtr[i] = optText[i];
@@ -513,7 +532,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
       say(r.prompt[0] ? r.prompt : "Turn: choose   Push: send   Panel: cancel");
       return;
     case K_YESNO:
-      dview = DV_YESNO;
+      pickMode = false; dview = DV_YESNO;
       ui::clear(); ui::header(dlgTitle, "Y/N", ui::WARN);
       {                                                       // every line the meter printed (a menu may show the current setting above its question)
         int first = r.nLines > 5 ? r.nLines - 5 : 0; int16_t y = 34;
@@ -526,7 +545,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
       }
       say("Turn: choose   Push: send   Panel: cancel");
       return;
-    case K_PASSCODE: {                          // the meter asks for a password: pick a known one (sent on push) or type another
+    case K_PASSCODE: {                          // the meter asks for a password: show ITS question, then the known codes as highlighted choices
       static const struct { const char *code, *what; } KNOWN[2] = { { "639", "Flow set-up (Z)" }, { "357", "Command line (Y)" } };
       uint8_t first = dlgTitle[0] == 'Z' ? 0 : 1;                // the one that belongs to this command comes first
       for (int i = 0; i < 2; i++) {
@@ -535,28 +554,31 @@ void showReply(const Info &r) {                 // the meter said something: sho
         strcpy(optKey[i], k.code); optPtr[i] = optText[i];
       }
       strcpy(optText[2], "Type another code ..."); optKey[2][0] = 0; optPtr[2] = optText[2];
-      mDlg.count = 3; mDlg.selected = 0; mDlg.top = 0;
-      passMenu = true; dview = DV_MENU;
+      dview = DV_PASS;
       ui::clear(); ui::header(dlgTitle, "CODE", ui::WARN);
-      ui::menuDraw(mDlg, true);
+      {                                                       // what the meter printed, as it printed it
+        int first_ = r.nLines > 3 ? r.nLines - 3 : 0; int16_t y = 34;
+        for (int i = first_; i < r.nLines; i++, y += 22) ui::put(ui::FNT_BOLD, 12, y, 296, 22, r.lines[i], ui::FG, ui::AL_LEFT);
+        passItems[0] = optText[0]; passItems[1] = optText[1]; passItems[2] = optText[2];
+        setChoices(passItems, 3, 0, y + 6 < 84 ? 84 : y + 6, 28);
+      }
       say("Password asked.  Turn: choose  Push: send  Panel: cancel");
       return;
     }
     case K_VALUE: {
       int pick = 0; const char *at = strstr(r.prompt, "Enter ");
       if (at && strstr(r.prompt, " to make") && sscanf(at, "Enter %d to make", &pick) == 1) {   // V: "<the option>  Enter 2 to make the selection#" (ENTER shows the next option)
-        snprintf(optText[0], sizeof optText[0], "Select this one (%d)", pick); snprintf(optKey[0], sizeof optKey[0], "%d", pick);
-        strcpy(optText[1], "Show the next one"); optKey[1][0] = 0;
-        optPtr[0] = optText[0]; optPtr[1] = optText[1];
-        mDlg.count = 2; mDlg.selected = 1; mDlg.top = 0;                  // the highlight starts on "Show the next one": it changes nothing
-        dview = DV_MENU;
-        ui::clear(); ui::header(dlgTitle, "PICK", ui::WARN); ui::menuDraw(mDlg, true);
-        int16_t y = 100;
-        for (int i = 0; i < r.nLines; i++) {
+        snprintf(pickKey, sizeof pickKey, "%d", pick); pickMode = true;
+        dview = DV_YESNO;                                                 // same look as every Y/N: the highlight starts on No (it changes nothing)
+        ui::clear(); ui::header(dlgTitle, "PICK", ui::WARN);
+        int16_t y = 34;
+        for (int i = 0; i < r.nLines && i < 4; i++) {
           if (!strncmp(r.lines[i], "Enter ", 6)) break;
-          ui::put(ui::FNT_TEXTB, 12, y, 296, 20, r.lines[i], ui::FG, ui::AL_LEFT); y += 22;
+          ui::put(ui::FNT_BOLD, 12, y, 296, 24, r.lines[i], ui::FG, ui::AL_LEFT); y += 26;
         }
-        say("Turn: choose   Push: send   Panel: cancel");
+        ui::put(ui::FNT_TEXTB, 12, y, 296, 20, "Use this one?", ui::DARK_YELLOW, ui::AL_LEFT);
+        setChoices(YN_ITEMS, 2, 1, y + 26 < 110 ? 110 : y + 26, 28);
+        say("Turn: yes   Push: confirm   Panel: cancel");
         return;
       }
       spinV = 0; edLen = 0; ed[0] = 0; palSel = 1;
@@ -744,7 +766,21 @@ void dialogInput(board::Event e) {
       break;
     case DV_YESNO:
       if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
-      else if (e.type == board::EV_PRESS) { board::beep(1500, 30); sendAnswer(ch.sel == 0 ? "Y" : lastReply.enterIsNo ? "" : "N"); }
+      else if (e.type == board::EV_PRESS) { board::beep(1500, 30); sendAnswer(pickMode ? (ch.sel == 0 ? pickKey : "") : ch.sel == 0 ? "Y" : lastReply.enterIsNo ? "" : "N"); }
+      else if (e.type == board::EV_PANEL) askAbandon();
+      break;
+    case DV_PASS:
+      if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
+      else if (e.type == board::EV_PRESS) {
+        board::beep(1500, 30);
+        if (ch.sel == 2) { edLen = 0; ed[0] = 0; palSel = 1; drawDialogDigits(); }       // type another code
+        else sendAnswer(optKey[ch.sel]);
+      }
+      else if (e.type == board::EV_PANEL) askAbandon();
+      break;
+    case DV_CHOOSE:
+      if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
+      else if (e.type == board::EV_PRESS) { board::beep(1500, 30); sendAnswer(optKey[ch.sel]); }
       else if (e.type == board::EV_PANEL) askAbandon();
       break;
     case DV_EDIT:
