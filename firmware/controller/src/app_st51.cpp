@@ -155,6 +155,7 @@ const char *const ASK_ITEMS[] = { "Switch: it is in HART", "Switch: it is in Mod
 const char *const MODESET_ITEMS[] = { "Back to HART", "Back to Modbus", "Stay in RS-232" };
 const char *const FAIL_ITEMS[] = { "Try again" };
 const char *passItems[3];                          // the password choices drawn under the meter's own question
+char ynCtx[LINE_LEN * 2] = "";                    // the meter's own line(s) above its last Y/N question, e.g. "KFactor2: 5.0000": shown on the value screen that follows a Yes
 void sendAnswer(const char *text);                 // defined below
 bool kAutoPass = false;                            // the K menu's password (357) has been sent for this dialog
 char pickKey[4]; bool pickMode = false;            // a V-style "Enter 2 to make the selection" shown as Yes / No: Yes sends pickKey, No sends ENTER
@@ -532,7 +533,10 @@ void drawSpinValue() {
 void drawDialogSpin() {
   dview = DV_EDIT; spinMode = true;
   ui::clear(); ui::header(dlgTitle, "VALUE", ui::WARN);
-  ui::wrap(ui::FNT_BOLD, 12, 32, 296, 22, 2, lastReply.prompt, ui::FG);
+  if (ynCtx[0]) {                                            // what the value is now, then the label for the number below
+    ui::put(ui::FNT_BOLD, 12, 28, 296, 24, ynCtx, ui::FG, ui::AL_LEFT);
+    ui::put(ui::FNT_TEXTB, 12, 54, 296, 20, "New value:", ui::DARK_YELLOW, ui::AL_LEFT);
+  } else ui::wrap(ui::FNT_BOLD, 12, 32, 296, 22, 2, lastReply.prompt, ui::FG);
   drawSpinValue();
   ui::wrap(ui::FNT_TEXT, 12, 148, 296, 16, 3, "Slow turns change the value by 0.1. Spin faster for bigger steps. Hold the knob to type digits instead.", ui::DIM);
   say("Turn: set   Push: send   Panel: cancel");
@@ -541,7 +545,8 @@ void drawDialogSpin() {
 void drawDialogDigits() {
   dview = DV_EDIT; spinMode = false;
   ui::clear(); ui::header(dlgTitle, lastReply.kind == K_PASSCODE ? "CODE" : "DIGITS", ui::WARN);
-  ui::wrap(ui::FNT_BOLD, 12, 32, 296, 22, 1, lastReply.prompt, ui::FG);
+  if (ynCtx[0] && lastReply.kind == K_VALUE) ui::put(ui::FNT_BOLD, 12, 28, 296, 24, ynCtx, ui::FG, ui::AL_LEFT);
+  else ui::wrap(ui::FNT_BOLD, 12, 32, 296, 22, 1, lastReply.prompt, ui::FG);
   drawEditValue();
   say(lastReply.kind == K_PASSCODE ? "Turn: pick   Push: add or SEND   Panel: cancel" : "Turn pick  Push add/SEND  Hold spin  Panel cancel");
 }
@@ -556,6 +561,7 @@ void drawDialogWait() {
 
 void showReply(const Info &r) {                 // the meter said something: show the matching control
   passMenu = false;
+  if (r.kind != K_YESNO && r.kind != K_VALUE) ynCtx[0] = 0;
   switch (r.kind) {
     case K_PROMPT:                              // back at the letter menu: the dialog is over
       toMenu(); return;
@@ -588,6 +594,11 @@ void showReply(const Info &r) {                 // the meter said something: sho
       return;
     case K_YESNO:
       pickMode = false; dview = DV_YESNO;
+      ynCtx[0] = 0;
+      for (int i = 0; i + 1 < r.nLines; i++) {                // everything above the question line itself
+        if (i) strncat(ynCtx, " ", sizeof ynCtx - strlen(ynCtx) - 1);
+        strncat(ynCtx, r.lines[i], sizeof ynCtx - strlen(ynCtx) - 1);
+      }
       ui::clear(); ui::header(dlgTitle, "Y/N", ui::WARN);
       drawYnLines(r, 5);                                      // every line the meter printed (a menu may show the current setting above its question)
       say(dlgTitle[0] == 'V' ? "Turn: (Y) (N)  Push: send  Panel: cancel" : "Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
@@ -665,7 +676,7 @@ void askAbandon() {
 
 void startDialog(const char *cmd, const char *title) {
   screen = SC_DIALOG;
-  kAutoPass = false;
+  kAutoPass = false; ynCtx[0] = 0;
   strncpy(dlgTitle, title, sizeof dlgTitle - 1); dlgTitle[sizeof dlgTitle - 1] = 0;
   drawDialogWait();
   session.send(cmd);
