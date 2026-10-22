@@ -113,6 +113,22 @@ bool turnYn(int16_t clicks) {                                // (Y) left, (N) mi
   if (s == ch.sel) return false;
   ch.sel = (uint8_t)s; drawYn(); return true;
 }
+// "Enter to continue" style pages: (Continue) highlighted by default, (ESC) at the right
+int16_t contY = 150;
+void drawCont() {
+  static const char *const LBL[2] = { "(Continue)", "(ESC)" };
+  static const int16_t X[2] = { 96, 240 }, W[2] = { 138, 72 };
+  for (int i = 0; i < 2; i++) {
+    bool on = i == ch.sel;
+    ui::tft.fillRoundRect(X[i], contY, W[i], 26, 5, on ? ui::ACCENT : ui::PANEL);
+    ui::put(ui::FNT_BOLD, X[i], contY, W[i], 26, LBL[i], on ? ui::FG : 0xC618, ui::AL_CENTER);
+  }
+}
+bool turnCont(int16_t clicks) {
+  int s = ch.sel + clicks; if (s < 0) s = 0; if (s > 1) s = 1;
+  if (s == ch.sel) return false;
+  ch.sel = (uint8_t)s; drawCont(); return true;
+}
 // the meter's lines, then the last one with "(Y/N)>" cut off and the (Y) (N) pills beside it (below it when it is long)
 void drawYnLines(const Info &r, int maxLines) {
   int first = r.nLines > maxLines ? r.nLines - maxLines : 0; int16_t y = 34;
@@ -625,8 +641,9 @@ void showReply(const Info &r) {                 // the meter said something: sho
       }
       else if (r.kind == K_CONTINUE) ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 3, r.prompt, ui::FG);
       else for (int i = 0; i < r.nLines && i < 5; i++) ui::put(ui::FNT_TEXTB, 12, 34 + i * 20, 296, 20, r.lines[i], ui::FG, ui::AL_LEFT);
-      if (r.kind == K_READING) setChoices(READING_ITEMS, 1, 0, 150, 24); else setChoices(TEXT_ITEMS, 2, 0, 150, 24);
-      say(r.kind == K_READING ? "Push: back to the meter menu" : "Turn: choose   Push: send   Panel: cancel");
+      if (r.kind == K_READING) setChoices(READING_ITEMS, 1, 0, 150, 24);
+      else { ch.items = TEXT_ITEMS; ch.n = 2; ch.sel = 0; contY = 160; drawCont(); }
+      say(r.kind == K_READING ? "Push: back to the meter menu" : "Turn: (Continue) (ESC)  Push: send  Panel: cancel");
       return;
   }
 }
@@ -839,7 +856,7 @@ void dialogInput(board::Event e) {
       } else if (e.type == board::EV_PANEL) askAbandon();
       break;
     case DV_TEXT:
-      if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
+      if (e.type == board::EV_TURN) { if (lastReply.kind == K_READING ? turnChoices(e.clicks) : turnCont(e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) { board::beep(1500, 30); if (ch.sel == 0) sendAnswer(""); else abandon(); }
       else if (e.type == board::EV_PANEL) { if (lastReply.kind == K_READING) sendAnswer(""); else askAbandon(); }   // live flow: ENTER, never ESC
       break;
