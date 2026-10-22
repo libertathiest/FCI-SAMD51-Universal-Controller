@@ -97,19 +97,20 @@ bool turnChoices(int16_t clicks) {                          // one choice per cl
 }
 
 const char *const YN_ITEMS[] = { "Yes", "No" };
+char dlgTitle[24] = "";                            // the running dialog's title, first letter = the meter command
 // FC88 style answer row:  "Change?   (Y)  (N)"  with the highlight on (N) by default; the pills sit at the right of the question line
 int16_t ynY = 0;
 void drawYn() {                                              // (Y) (N) (ESC) along the right edge; ESC is what the FC88's own key would send
   static const char *const LBL[3] = { "(Y)", "(N)", "(ESC)" };
   static const int16_t X[3] = { 140, 190, 240 }, W[3] = { 46, 46, 72 };
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < ch.n; i++) {                           // ch.n is 2 in V (ESC does nothing there), else 3
     bool on = i == ch.sel;
     ui::tft.fillRoundRect(X[i], ynY, W[i], 26, 5, on ? ui::ACCENT : ui::PANEL);
     ui::put(ui::FNT_BOLD, X[i], ynY, W[i], 26, LBL[i], on ? ui::FG : 0xC618, ui::AL_CENTER);
   }
 }
 bool turnYn(int16_t clicks) {                                // (Y) left, (N) middle, (ESC) right
-  int s = ch.sel + clicks; if (s < 0) s = 0; if (s > 2) s = 2;
+  int s = ch.sel + clicks; if (s < 0) s = 0; if (s > ch.n - 1) s = ch.n - 1;
   if (s == ch.sel) return false;
   ch.sel = (uint8_t)s; drawYn(); return true;
 }
@@ -146,7 +147,7 @@ void drawYnLines(const Info &r, int maxLines) {
     } else ui::put(ui::FNT_TEXTB, 12, y, 296, 18, b, ui::FG, ui::AL_LEFT);
     y += last ? 0 : 19;
   }
-  ch.items = YN_ITEMS; ch.n = 3; ch.sel = 1;                // the highlight starts on (N), the safe answer
+  ch.items = YN_ITEMS; ch.n = dlgTitle[0] == 'V' ? 2 : 3; ch.sel = 1;   // the highlight starts on (N), the safe answer; V has no ESC (the meter ignores it there)
   drawYn();
 }
 
@@ -165,7 +166,6 @@ const char *const READING_ITEMS[] = { "Back to meter menu" };      // the meter 
 const char *const ABANDON_ITEMS[] = { "Keep going", "Abandon and go back" };
 
 // ---------------------------------------------------------------- dialog state
-char dlgTitle[24] = "";
 bool passMenu = false;                         // the menu on screen is the password pick-list (its last row types a code)
 Info lastReply;                                 // the reply being shown (to redraw after the abandon question)
 char ed[20]; uint8_t edLen = 0; uint8_t palSel = 0;
@@ -590,7 +590,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
       pickMode = false; dview = DV_YESNO;
       ui::clear(); ui::header(dlgTitle, "Y/N", ui::WARN);
       drawYnLines(r, 5);                                      // every line the meter printed (a menu may show the current setting above its question)
-      say("Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
+      say(dlgTitle[0] == 'V' ? "Turn: (Y) (N)  Push: send  Panel: cancel" : "Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
       return;
     case K_PASSCODE: {
       if (!kAutoPass && (dlgTitle[0] == 'Z' || dlgTitle[0] == 'F' || dlgTitle[0] == 'S' || dlgTitle[0] == 'K' || dlgTitle[0] == 'Y')) {
@@ -629,8 +629,8 @@ void showReply(const Info &r) {                 // the meter said something: sho
           ui::put(ui::FNT_BOLD, 12, y, 296, 24, r.lines[i], ui::FG, ui::AL_LEFT); y += 26;
         }
         ui::put(ui::FNT_TEXTB, 12, y, 124, 24, "Use this one?", ui::FG, ui::AL_LEFT);
-        ynY = y - 1; ch.items = YN_ITEMS; ch.n = 3; ch.sel = 1; drawYn();
-        say("Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
+        ynY = y - 1; ch.items = YN_ITEMS; ch.n = dlgTitle[0] == 'V' ? 2 : 3; ch.sel = 1; drawYn();
+        say(dlgTitle[0] == 'V' ? "Turn: (Y) (N)  Push: send  Panel: cancel" : "Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
         return;
       }
       spinV = 0; edLen = 0; ed[0] = 0; palSel = 1;
