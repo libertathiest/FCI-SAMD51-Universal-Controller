@@ -96,10 +96,45 @@ bool turnChoices(int16_t clicks) {                          // one choice per cl
   ch.sel = (uint8_t)s; drawChoices(); return true;
 }
 
+const char *const YN_ITEMS[] = { "Yes", "No" };
+// FC88 style answer row:  "Change?   (Y)  (N)"  with the highlight on (N) by default; the pills sit at the right of the question line
+int16_t ynY = 0;
+void drawYn() {
+  for (int i = 0; i < 2; i++) {
+    int16_t x = 196 + i * 58; bool on = i == ch.sel;
+    ui::tft.fillRoundRect(x, ynY, 54, 26, 5, on ? ui::ACCENT : ui::PANEL);
+    ui::put(ui::FNT_BOLD, x, ynY, 54, 26, i == 0 ? "(Y)" : "(N)", on ? ui::FG : 0xC618, ui::AL_CENTER);
+  }
+}
+bool turnYn(int16_t clicks) {                                // (Y) on the left, (N) on the right
+  int s = ch.sel + clicks; if (s < 0) s = 0; if (s > 1) s = 1;
+  if (s == ch.sel) return false;
+  ch.sel = (uint8_t)s; drawYn(); return true;
+}
+// the meter's lines, then the last one with "(Y/N)>" cut off and the (Y) (N) pills beside it (below it when it is long)
+void drawYnLines(const Info &r, int maxLines) {
+  int first = r.nLines > maxLines ? r.nLines - maxLines : 0; int16_t y = 34;
+  for (int i = first; i < r.nLines; i++) {
+    char b[LINE_LEN]; strncpy(b, r.lines[i], sizeof b - 1); b[sizeof b - 1] = 0;
+    size_t l = strlen(b); if (l && b[l - 1] == '>') b[--l] = 0;
+    bool last = i == r.nLines - 1;
+    if (last) {
+      char *yn = strstr(b, "(Y/N)"); if (yn) *yn = 0;
+      for (l = strlen(b); l && b[l - 1] == ' '; ) b[--l] = 0;
+      int16_t tw = ui::textWidth(ui::FNT_TEXTB, b);
+      if (l) ui::put(ui::FNT_TEXTB, 12, y, 180, 24, b, ui::FG, ui::AL_LEFT);
+      if (tw > 176) y += 26;
+      ynY = y - 1;
+    } else ui::put(ui::FNT_TEXTB, 12, y, 296, 18, b, ui::FG, ui::AL_LEFT);
+    y += last ? 0 : 19;
+  }
+  ch.items = YN_ITEMS; ch.n = 2; ch.sel = 1;                // the highlight starts on (N), the safe answer
+  drawYn();
+}
+
 const char *const ASK_ITEMS[] = { "Switch: it is in HART", "Switch: it is in Modbus", "Switch: not sure", "No, do not switch" };
 const char *const MODESET_ITEMS[] = { "Back to HART", "Back to Modbus", "Stay in RS-232" };
 const char *const FAIL_ITEMS[] = { "Try again" };
-const char *const YN_ITEMS[] = { "Yes", "No" };
 const char *passItems[3];                          // the password choices drawn under the meter's own question
 char pickKey[4]; bool pickMode = false;            // a V-style "Enter 2 to make the selection" shown as Yes / No: Yes sends pickKey, No sends ENTER
 const char *const WARM_ITEMS[] = { "Keep the meter running", "Warm reset now" };
@@ -534,16 +569,8 @@ void showReply(const Info &r) {                 // the meter said something: sho
     case K_YESNO:
       pickMode = false; dview = DV_YESNO;
       ui::clear(); ui::header(dlgTitle, "Y/N", ui::WARN);
-      {                                                       // every line the meter printed (a menu may show the current setting above its question)
-        int first = r.nLines > 5 ? r.nLines - 5 : 0; int16_t y = 34;
-        for (int i = first; i < r.nLines; i++, y += 19) {
-          char b[LINE_LEN]; strncpy(b, r.lines[i], sizeof b - 1); b[sizeof b - 1] = 0;
-          size_t l = strlen(b); if (l && b[l - 1] == '>') b[l - 1] = 0;
-          ui::put(ui::FNT_TEXTB, 12, y, 296, 18, b, ui::FG, ui::AL_LEFT);
-        }
-        setChoices(YN_ITEMS, 2, 1, y + 6 < 110 ? 110 : y + 6, 28);   // the highlight starts on No, the safe answer
-      }
-      say("Turn: choose   Push: send   Panel: cancel");
+      drawYnLines(r, 5);                                      // every line the meter printed (a menu may show the current setting above its question)
+      say("Turn: (Y)/(N)   Push: send   Panel: cancel");
       return;
     case K_PASSCODE: {                          // the meter asks for a password: show ITS question, then the known codes as highlighted choices
       static const struct { const char *code, *what; } KNOWN[2] = { { "639", "Flow set-up (Z)" }, { "357", "Command line (Y)" } };
@@ -569,16 +596,16 @@ void showReply(const Info &r) {                 // the meter said something: sho
       int pick = 0; const char *at = strstr(r.prompt, "Enter ");
       if (at && strstr(r.prompt, " to make") && sscanf(at, "Enter %d to make", &pick) == 1) {   // V: "<the option>  Enter 2 to make the selection#" (ENTER shows the next option)
         snprintf(pickKey, sizeof pickKey, "%d", pick); pickMode = true;
-        dview = DV_YESNO;                                                 // same look as every Y/N: the highlight starts on No (it changes nothing)
+        dview = DV_YESNO;                                                 // same look as every Y/N: the highlight starts on (N) (it changes nothing)
         ui::clear(); ui::header(dlgTitle, "PICK", ui::WARN);
         int16_t y = 34;
         for (int i = 0; i < r.nLines && i < 4; i++) {
           if (!strncmp(r.lines[i], "Enter ", 6)) break;
           ui::put(ui::FNT_BOLD, 12, y, 296, 24, r.lines[i], ui::FG, ui::AL_LEFT); y += 26;
         }
-        ui::put(ui::FNT_TEXTB, 12, y, 296, 20, "Use this one?", ui::DARK_YELLOW, ui::AL_LEFT);
-        setChoices(YN_ITEMS, 2, 1, y + 26 < 110 ? 110 : y + 26, 28);
-        say("Turn: yes   Push: confirm   Panel: cancel");
+        ui::put(ui::FNT_TEXTB, 12, y, 180, 24, "Use this one?", ui::FG, ui::AL_LEFT);
+        ynY = y - 1; ch.items = YN_ITEMS; ch.n = 2; ch.sel = 1; drawYn();
+        say("Turn: (Y)/(N)   Push: send   Panel: cancel");
         return;
       }
       spinV = 0; edLen = 0; ed[0] = 0; palSel = 1;
@@ -765,7 +792,7 @@ void dialogInput(board::Event e) {
       else if (e.type == board::EV_PANEL) askAbandon();
       break;
     case DV_YESNO:
-      if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
+      if (e.type == board::EV_TURN) { if (turnYn(e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) { board::beep(1500, 30); sendAnswer(pickMode ? (ch.sel == 0 ? pickKey : "") : ch.sel == 0 ? "Y" : lastReply.enterIsNo ? "" : "N"); }
       else if (e.type == board::EV_PANEL) askAbandon();
       break;
