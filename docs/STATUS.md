@@ -1,5 +1,9 @@
 # Project status (updated 2026-10-21)
 
+## Powering the board from the meter's RJ11 5 V: the DISPLAY is the load (user test, 2026-10-21)
+- With the display unplugged from J7 the meter's service-port 5 V can power the rest of the board; with the display fitted its backlight (J7 pin 8, tied to 3.3 V) overloads the pin, the meter's display fades and the meter restarts. Not measured in mA (my estimate: backlight 40-100 mA of roughly 100-150 mA total), the conclusion is the user's observation.
+- **Options if meter power is wanted:** (1) a series resistor or a transistor on the backlight (J7 pin 8) to cut it to about 15-20 mA, or PWM dimming (rev B: a backlight control transistor from a spare GPIO); (2) run the CPU slower and keep the LED and buzzer quiet in a power-saver mode; (3) a soft-start so plugging in does not surge. **DECISION (user, 2026-10-21): keep this display and do NOT power the board from the meter.** Power it from the 24 V adapter or USB; in the field a small USB power bank in the carrying case does it (the board takes 5 V on USB). Keep J5.2 empty (red and blue shorted at the RJ11 socket only).
+
 ## WHERE WE LEFT OFF (2026-10-21, end of session)
 - **Goal in progress: entering and getting calibration factors (coefficients) with the controller.** Everything below is written up in the sections that follow; all work is committed locally (last commit `4337a52`), nothing pushed. The board runs the NORMAL firmware (verified against the build; the raw-command development hook is not in it).
 - **Done:** FCI's procedure and the demo meter's data sheet read (K menu, command line, Z menu; "New Parameters" sheet = the standard file); K menu prompts recorded; command-line write syntax proven (plain `WMN 13.9`, persists, save = `WS2` then `357`); read-only Calibration data screen; saved dumps ring + PC fetch web page; CSV in the page's layout.

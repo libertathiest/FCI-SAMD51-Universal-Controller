@@ -8,6 +8,7 @@
 #   FCI-Handheld-Button_Plunger.step
 #   FCI-Handheld-Board_model.step       full-detail board model (all components)
 #   FCI-Handheld-Display_coupon.step    head of the front half only - quick display fit test
+#   FCI-Handheld-RJ12_coupon_front.step / _back.step   slice of both shells around the RJ12 jack
 #   FCI-Handheld-Board_fitcheck.step    simplified board for test prints: real outline,
 #                                      holes, edge connectors + SW2, tall parts as blocks
 
@@ -115,6 +116,26 @@ if front is not None and disp is not None:
     write_step(coupon, os.path.join(out, "FCI-Handheld-Display_coupon.step"))
     App.Console.PrintMessage(f"FCI export: display coupon {coupon.BoundBox.XLength:.0f} x "
                              f"{coupon.BoundBox.YLength:.0f} x {coupon.BoundBox.ZLength:.0f} mm\n")
+
+# RJ12 test coupon: a slice of both shells around the jack (cutout through the wall, cradle in each half).
+# Two small parts, front and back, that mate at the parting line like the real case.
+rjref = doc.getObject("RJ12_Jack_reference")
+back = doc.getObject("Back_Shell")
+if rjref is None or front is None or back is None:
+    App.Console.PrintError("WARNING: no RJ12 jack model - RJ12 coupon not written\n")
+else:
+    import Part
+    from FreeCAD import Vector as V
+    jb = rjref.Shape.BoundBox
+    mx, my_back, my_front = 9.0, 6.0, 1.0              # margins: cradle walls + stops behind, a little outside the wall
+    for nm, shp in (("front", front.Shape), ("back", back.Shape)):
+        sb = shp.BoundBox
+        cut = Part.makeBox(jb.XLength + 2 * mx, jb.YLength + my_back + my_front, sb.ZLength + 2,
+                           V(jb.XMin - mx, jb.YMin - my_back, sb.ZMin - 1))
+        piece = shp.common(cut)
+        write_step(piece, os.path.join(out, f"FCI-Handheld-RJ12_coupon_{nm}.step"))
+        App.Console.PrintMessage(f"FCI export: RJ12 coupon {nm}: {piece.BoundBox.XLength:.1f} x "
+                                 f"{piece.BoundBox.YLength:.1f} x {piece.BoundBox.ZLength:.1f} mm, {len(piece.Solids)} solid(s)\n")
 
 # read the printed parts back and run the geometry check on them
 for nm in ("Front_Shell", "Back_Shell", "Button_Plunger"):
