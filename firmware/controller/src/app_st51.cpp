@@ -593,7 +593,10 @@ void showReply(const Info &r) {                 // the meter said something: sho
       say("Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
       return;
     case K_PASSCODE: {
-      if (dlgTitle[0] == 'K' && !kAutoPass) { kAutoPass = true; sendAnswer("357"); return; }   // K: no choice to make, 357 is accepted: straight to the first question (BreakPt). If the meter asks again, the list below shows                          // the meter asks for a password: show ITS question, then the known codes as highlighted choices
+      if (!kAutoPass && (dlgTitle[0] == 'Z' || dlgTitle[0] == 'F' || dlgTitle[0] == 'S' || dlgTitle[0] == 'K' || dlgTitle[0] == 'Y')) {
+        kAutoPass = true;                                      // the command was chosen, so its password is no choice: Z F S take 639, K Y take 357 (W's is unknown: it keeps the list)
+        sendAnswer(dlgTitle[0] == 'K' || dlgTitle[0] == 'Y' ? "357" : "639"); return;
+      }
       static const struct { const char *code, *what; } KNOWN[2] = { { "639", "Flow set-up (Z)" }, { "357", "Command line (Y)" } };
       uint8_t first = dlgTitle[0] == 'Z' ? 0 : 1;                // the one that belongs to this command comes first
       for (int i = 0; i < 2; i++) {
