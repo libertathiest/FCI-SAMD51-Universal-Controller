@@ -154,6 +154,8 @@ const char *const ASK_ITEMS[] = { "Switch: it is in HART", "Switch: it is in Mod
 const char *const MODESET_ITEMS[] = { "Back to HART", "Back to Modbus", "Stay in RS-232" };
 const char *const FAIL_ITEMS[] = { "Try again" };
 const char *passItems[3];                          // the password choices drawn under the meter's own question
+void sendAnswer(const char *text);                 // defined below
+bool kAutoPass = false;                            // the K menu's password (357) has been sent for this dialog
 char pickKey[4]; bool pickMode = false;            // a V-style "Enter 2 to make the selection" shown as Yes / No: Yes sends pickKey, No sends ENTER
 const char *const WARM_ITEMS[] = { "Keep the meter running", "Warm reset now" };
 const char *const KWARN_ITEMS[] = { "Go back", "Continue to the K menu" };
@@ -590,7 +592,8 @@ void showReply(const Info &r) {                 // the meter said something: sho
       drawYnLines(r, 5);                                      // every line the meter printed (a menu may show the current setting above its question)
       say("Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
       return;
-    case K_PASSCODE: {                          // the meter asks for a password: show ITS question, then the known codes as highlighted choices
+    case K_PASSCODE: {
+      if (dlgTitle[0] == 'K' && !kAutoPass) { kAutoPass = true; sendAnswer("357"); return; }   // K: no choice to make, 357 is accepted: straight to the first question (BreakPt). If the meter asks again, the list below shows                          // the meter asks for a password: show ITS question, then the known codes as highlighted choices
       static const struct { const char *code, *what; } KNOWN[2] = { { "639", "Flow set-up (Z)" }, { "357", "Command line (Y)" } };
       uint8_t first = dlgTitle[0] == 'Z' ? 0 : 1;                // the one that belongs to this command comes first
       for (int i = 0; i < 2; i++) {
@@ -659,6 +662,7 @@ void askAbandon() {
 
 void startDialog(const char *cmd, const char *title) {
   screen = SC_DIALOG;
+  kAutoPass = false;
   strncpy(dlgTitle, title, sizeof dlgTitle - 1); dlgTitle[sizeof dlgTitle - 1] = 0;
   drawDialogWait();
   session.send(cmd);
