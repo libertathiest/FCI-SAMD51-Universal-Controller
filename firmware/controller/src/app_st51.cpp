@@ -99,15 +99,17 @@ bool turnChoices(int16_t clicks) {                          // one choice per cl
 const char *const YN_ITEMS[] = { "Yes", "No" };
 // FC88 style answer row:  "Change?   (Y)  (N)"  with the highlight on (N) by default; the pills sit at the right of the question line
 int16_t ynY = 0;
-void drawYn() {
-  for (int i = 0; i < 2; i++) {
-    int16_t x = 196 + i * 58; bool on = i == ch.sel;
-    ui::tft.fillRoundRect(x, ynY, 54, 26, 5, on ? ui::ACCENT : ui::PANEL);
-    ui::put(ui::FNT_BOLD, x, ynY, 54, 26, i == 0 ? "(Y)" : "(N)", on ? ui::FG : 0xC618, ui::AL_CENTER);
+void drawYn() {                                              // (Y) (N) (ESC) along the right edge; ESC is what the FC88's own key would send
+  static const char *const LBL[3] = { "(Y)", "(N)", "(ESC)" };
+  static const int16_t X[3] = { 140, 190, 240 }, W[3] = { 46, 46, 72 };
+  for (int i = 0; i < 3; i++) {
+    bool on = i == ch.sel;
+    ui::tft.fillRoundRect(X[i], ynY, W[i], 26, 5, on ? ui::ACCENT : ui::PANEL);
+    ui::put(ui::FNT_BOLD, X[i], ynY, W[i], 26, LBL[i], on ? ui::FG : 0xC618, ui::AL_CENTER);
   }
 }
-bool turnYn(int16_t clicks) {                                // (Y) on the left, (N) on the right
-  int s = ch.sel + clicks; if (s < 0) s = 0; if (s > 1) s = 1;
+bool turnYn(int16_t clicks) {                                // (Y) left, (N) middle, (ESC) right
+  int s = ch.sel + clicks; if (s < 0) s = 0; if (s > 2) s = 2;
   if (s == ch.sel) return false;
   ch.sel = (uint8_t)s; drawYn(); return true;
 }
@@ -122,13 +124,13 @@ void drawYnLines(const Info &r, int maxLines) {
       char *yn = strstr(b, "(Y/N)"); if (yn) *yn = 0;
       for (l = strlen(b); l && b[l - 1] == ' '; ) b[--l] = 0;
       int16_t tw = ui::textWidth(ui::FNT_TEXTB, b);
-      if (l) ui::put(ui::FNT_TEXTB, 12, y, 180, 24, b, ui::FG, ui::AL_LEFT);
-      if (tw > 176) y += 26;
+      if (l) ui::put(ui::FNT_TEXTB, 12, y, tw > 120 ? 296 : 124, 24, b, ui::FG, ui::AL_LEFT);
+      if (tw > 120) y += 26;
       ynY = y - 1;
     } else ui::put(ui::FNT_TEXTB, 12, y, 296, 18, b, ui::FG, ui::AL_LEFT);
     y += last ? 0 : 19;
   }
-  ch.items = YN_ITEMS; ch.n = 2; ch.sel = 1;                // the highlight starts on (N), the safe answer
+  ch.items = YN_ITEMS; ch.n = 3; ch.sel = 1;                // the highlight starts on (N), the safe answer
   drawYn();
 }
 
@@ -570,7 +572,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
       pickMode = false; dview = DV_YESNO;
       ui::clear(); ui::header(dlgTitle, "Y/N", ui::WARN);
       drawYnLines(r, 5);                                      // every line the meter printed (a menu may show the current setting above its question)
-      say("Turn: (Y)/(N)   Push: send   Panel: cancel");
+      say("Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
       return;
     case K_PASSCODE: {                          // the meter asks for a password: show ITS question, then the known codes as highlighted choices
       static const struct { const char *code, *what; } KNOWN[2] = { { "639", "Flow set-up (Z)" }, { "357", "Command line (Y)" } };
@@ -603,9 +605,9 @@ void showReply(const Info &r) {                 // the meter said something: sho
           if (!strncmp(r.lines[i], "Enter ", 6)) break;
           ui::put(ui::FNT_BOLD, 12, y, 296, 24, r.lines[i], ui::FG, ui::AL_LEFT); y += 26;
         }
-        ui::put(ui::FNT_TEXTB, 12, y, 180, 24, "Use this one?", ui::FG, ui::AL_LEFT);
-        ynY = y - 1; ch.items = YN_ITEMS; ch.n = 2; ch.sel = 1; drawYn();
-        say("Turn: (Y)/(N)   Push: send   Panel: cancel");
+        ui::put(ui::FNT_TEXTB, 12, y, 124, 24, "Use this one?", ui::FG, ui::AL_LEFT);
+        ynY = y - 1; ch.items = YN_ITEMS; ch.n = 3; ch.sel = 1; drawYn();
+        say("Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
         return;
       }
       spinV = 0; edLen = 0; ed[0] = 0; palSel = 1;
@@ -793,7 +795,7 @@ void dialogInput(board::Event e) {
       break;
     case DV_YESNO:
       if (e.type == board::EV_TURN) { if (turnYn(e.clicks)) board::beep(2400, 3); }
-      else if (e.type == board::EV_PRESS) { board::beep(1500, 30); sendAnswer(pickMode ? (ch.sel == 0 ? pickKey : "") : ch.sel == 0 ? "Y" : lastReply.enterIsNo ? "" : "N"); }
+      else if (e.type == board::EV_PRESS) { board::beep(1500, 30); if (ch.sel == 2) { abandon(); break; } sendAnswer(pickMode ? (ch.sel == 0 ? pickKey : "") : ch.sel == 0 ? "Y" : lastReply.enterIsNo ? "" : "N"); }
       else if (e.type == board::EV_PANEL) askAbandon();
       break;
     case DV_PASS:
