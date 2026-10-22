@@ -595,7 +595,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
       uint8_t first = dlgTitle[0] == 'Z' ? 0 : 1;                // the one that belongs to this command comes first
       for (int i = 0; i < 2; i++) {
         const auto &k = KNOWN[(first + i) % 2];
-        snprintf(optText[i], sizeof optText[i], "%s  %s", k.code, k.what);
+        snprintf(optText[i], sizeof optText[i], "%s  %s", k.code, (dlgTitle[0] == 'K' && i == 0) ? "Cal parameters (K)" : k.what);
         strcpy(optKey[i], k.code); optPtr[i] = optText[i];
       }
       strcpy(optText[2], "Type another code ..."); optKey[2][0] = 0; optPtr[2] = optText[2];
@@ -607,7 +607,8 @@ void showReply(const Info &r) {                 // the meter said something: sho
         passItems[0] = optText[0]; passItems[1] = optText[1]; passItems[2] = optText[2];
         setChoices(passItems, 3, 0, y + 6 < 84 ? 84 : y + 6, 28);
       }
-      say("Password asked.  Turn: choose  Push: send  Panel: cancel");
+      if (dlgTitle[0] == 'K') ui::status("Leaving K can reset the Z set-up", ui::WARN);   // seen on the ST75 (not on every meter): units, line size, 4-20 mA go to defaults even if every answer is No
+      else say("Password asked.  Turn: choose  Push: send  Panel: cancel");
       return;
     }
     case K_VALUE: {
@@ -940,14 +941,7 @@ void input(board::Event e) {
       else if (e.type == board::EV_PANEL) toMenu();
       else if (e.type == board::EV_PRESS && session.op() == Session::OP_IDLE) {
         board::beep(1500, 30);
-        if (MORE_KEYS[mMore.selected] == 'K') {                // the K menu resets the Z settings when it ends (seen on the ST75): warn first
-          screen = SC_WARM; warnKey = 'K';
-          ui::clear(); ui::header("Cal parameters", "WARNING", ui::WARN);
-          ui::wrap(ui::FNT_BOLD, 12, 32, 296, 22, 2, "Leaving this menu resets the flow units set-up (Z).", ui::WARN);
-          ui::wrap(ui::FNT_TEXT, 12, 78, 296, 15, 4, "Units, line size, full scale and zero return to defaults, even if every answer is No. Note them first; set them again in Flow set-up (Z).", ui::FG);
-          setChoices(KWARN_ITEMS, 2, 0, 148, 24);
-          say("Turn: choose   Push: confirm   Panel: back");
-        }
+        if (MORE_KEYS[mMore.selected] == 'K') startDialog("K", "K  Cal parameters");      // straight to the meter's own question; the Z-reset warning sits on the password screen
         else if (MORE_KEYS[mMore.selected] == '#') startSaved();
         else if (MORE_KEYS[mMore.selected] == 'C') startCal();
         else if (MORE_KEYS[mMore.selected] == 'M') { modeFromExit = false; drawModeSet(); }
