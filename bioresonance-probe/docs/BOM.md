@@ -18,7 +18,7 @@ Version 2026-10-11, tidied 2026-10-17. Sizes come from the build script (`../mec
 - [ ] **1 x vibration speaker**, Qian Yin 30 mm, 8 ohm 5 W, M5 centre stud, spiral spring. Limit the drive to under 5 W (the TPA3118 at 12 V can push about 7 to 8 W).
 - [ ] **1 x 35PRM3 3.5 mm jack** with its knurled nut.
 - [ ] **M3 self-tapping screws**: 2 x 12 mm (nose), 2 x 8 mm (ears), 4 x 20 mm (grip columns).
-- [ ] **Foam tape**, about 1.5 mm, closed cell (speaker side only).
+- [ ] **Foam tape**, 1.4 mm thick: one wrap around the speaker's side only (about 15 mm wide, ends butted, not overlapped). The 3M tape (0.36 mm with liner) is too thin and is the spare option (`SOFT` 0.6).
 - [ ] **Thin silicone wire**, two colours, 2 x 150 mm.
 - [ ] **Solder**.
 

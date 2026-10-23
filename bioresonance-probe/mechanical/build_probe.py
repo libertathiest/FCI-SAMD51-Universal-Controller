@@ -46,7 +46,7 @@ SPK_D_R, SPK_H_R = 28.0, 7.5   # rear half: diameter, height (measured); body 15
 STUD_D = 4.9                  # centre stud diameter (measured, M5)
 STUD_H = 2.65                 # stud tip above the speaker's front rim = 2.65 mm above the springs (measured) when the hub is level with the rim
 HUB_BELOW_RIM = 0.0           # spring/hub the stud stands on, below the rim - MEASURE; stud above the hub is STUD_H + this (2.65 measured)
-SOFT = 1.5                    # foam/silicone layer around the speaker
+SOFT = 1.2                    # tape around the speaker: the 1.4 mm foam tape, pocket allowance 1.2 + 0.3 fit = 1.5 mm so the foam is lightly squeezed
 SPK_BACK_PAD = 1.5            # foam behind the speaker
 BACK_T = 3.0                  # rear wall behind the pad (used when the heat-sink cap is off)
 # aluminum heat-sink cap behind the speaker (turned on the lathe); 0 removes it completely
@@ -181,7 +181,7 @@ for name in OBSOLETE:
         r = rows.pop(name)
         for col in "ABC":
             sheet.clear(f"{col}{r}")
-CHANGED = {"BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
+CHANGED = {"SOFT": ((1.5, 0.6), 1.2), "BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
            "CAP_D": ((30.0, 31.2), 28.5), "CAP_T": ((10.0,), 2.0), "CAP_LIP_T": ((2.0,), 4.5),                # Fischer pin heat sink
            "CAP_WIN_D": ((22.0,), 26.0), "SHAFT_TAP_DEPTH": ((3.5, 4.0, 4.5), 8.0),
            "R_FRONT": ((9.5, 11.5), 12.0), "HEAD_FILLET": ((5.0,), 3.0),

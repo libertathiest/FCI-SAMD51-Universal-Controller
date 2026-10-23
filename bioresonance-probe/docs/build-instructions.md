@@ -55,7 +55,7 @@ Work with the left half open on the bench.
 1. Lay one bushing in each pocket of the open half. Each has a slot for its flange, closed by a thin printed lip (1.2 mm): the front
    bushing's flange faces the nose, the rear bushing's flange faces the speaker. The lips lock each bushing in both directions, so they
    cannot creep out as the shaft slides. When the second half closes it clamps them. A drop of oil on the inside bore is not needed with nylon.
-2. **Speaker:** wrap foam tape around its side only. Leave the corner where the wires leave the pads uncovered. Put the thermal pad
+2. **Speaker:** wrap the 1.4 mm foam tape around its side only, one turn with the ends butted (the pocket allows 1.5 mm, so it is lightly squeezed). Leave the corner where the wires leave the pads uncovered. Put the thermal pad
    on its rear face. Screw the **shaft** onto the stud with one drop of blue thread-locker, until the plug's face seats on the
    hub (hold the tube by hand, do not overtighten).
 3. Lay the shaft through both bushings and the speaker in its pocket, with the pads at the bottom. Drop the **heat-sink disc** in

@@ -228,3 +228,12 @@ flange sits in a slot closed by a 1.2 mm printed lip (`BUSH_LIP`): one lip behin
 (the nose face is now the lip; the bushings sit 1.2 mm in). Shaft hole through the lips 9 mm. Both bushings are locked in both
 directions; no extra parts. Cost: the stack is longer, so the carbon tube is **54.9 mm** (shaft 55.4 overall). Checks unchanged: both
 halves single solids, no overlap, wire path clear, pilot walls 1.2 mm, grip columns anchored.
+
+## Speaker tape allowance (2026-10-22)
+The pocket allowed 1.5 mm of foam around the speaker (1.8 mm radial gap with the fit), which made the head 38.6 mm across. The user's 3M tape
+measures 0.36 mm with its liner (about 0.3 mm of tape), so `SOFT` is now 0.6 (two wraps) and the head is 36.8 mm across, speaker pocket
+31.8 mm front / 29.8 mm rear. The tape is thin: it stops rattles but does not isolate vibration. No other dimension depended on it.
+
+## Speaker tape chosen (2026-10-22)
+The user's other foam tape is 1.4 mm thick (3M, 0.36 mm with liner, is the thin spare). `SOFT` is now 1.2 (pocket gap 1.2 + 0.3 fit = 1.5 mm, tape lightly
+squeezed). Head 38.0 mm across, speaker pocket 33.0 mm front / 31.0 mm rear. Nothing else depends on it; tube still 54.9 mm.
