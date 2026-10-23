@@ -5,18 +5,19 @@ Version 2026-10-11, tidied 2026-10-17. Sizes come from the build script (`../mec
 "Have" means it's already in your stock.
 
 ## To order (checklist)
-- [ ] **2 x flanged bushing**, nylon, black: 8 mm bore x 10.6 mm OD x 12 mm long, 16 mm flange x 1.5 mm (Kozelo 12-pack, Amazon). Both go in the head.
-- [ ] **1 x carbon fibre tube**, 8 mm OD x 6 mm ID, at least 50 mm long (cut to 48 mm). Check the 8 x 6 size is in the listing.
+- [ ] **2 x flanged bushing**, nylon, black: uxcell 24pcs, 8 mm bore x 10.6 mm OD x 12 mm long (measured 12.37), 16 mm flange (measured 15.94) x 1.5 mm (Amazon, bought 2026-10-18, you have 24). Both go in the head.
+- [ ] **1 x carbon fibre tube**, 8 mm OD x 6 mm ID, at least 60 mm long (cut to 54.9 mm). Check the 8 x 6 size is in the listing.
 - [ ] **1 x round rod**, 6 mm aluminum or brass, about 100 mm (only an 8 mm piece is used, for the plug).
 - [ ] **1 x Fischer ICK S R 28,5 x 6,5 pin heat sink** (Digikey), Ø 28.5 x 6.5 mm, 2 mm plate, 4.41 g, 17.3 K/W natural convection. Replaces the 30 mm bar disc.
 - [ ] **1 x thermal conductive foil or adhesive** for the heat sink (Fischer WLFT 404 D 28,5 or the adhesive equivalent), sold separately. Check which fits the speaker pad.
+- [ ] **1 x M5 x 0.8 tap** (a taper and plug set is fine, with a tap handle) **and a 4.2 mm drill bit**, if the old tap does not turn up. The plug is tapped straight through, so no bottoming tap is needed.
 - [ ] **1 x 30-minute structural epoxy**, only if you don't have one.
 - [ ] **1 x medium (blue) thread-locker**, only if you don't have one.
 
 ## From stock (check before you order)
 - [ ] **1 x vibration speaker**, Qian Yin 30 mm, 8 ohm 5 W, M5 centre stud, spiral spring. Limit the drive to under 5 W (the TPA3118 at 12 V can push about 7 to 8 W).
 - [ ] **1 x 35PRM3 3.5 mm jack** with its knurled nut.
-- [ ] **M3 self-tapping screws**: 2 x 16 mm (nose), 2 x 8 mm (ears), 4 x 20 mm (grip columns).
+- [ ] **M3 self-tapping screws**: 2 x 12 mm (nose), 2 x 8 mm (ears), 4 x 20 mm (grip columns).
 - [ ] **Foam tape**, about 1.5 mm, closed cell (speaker side only).
 - [ ] **Thin silicone wire**, two colours, 2 x 150 mm.
 - [ ] **Solder**.

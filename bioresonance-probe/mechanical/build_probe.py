@@ -71,8 +71,9 @@ TIP_ON = 1                    # printed tip add-on for a tuning fork (0 = bare t
 TIP_LEN = 10.0                # add-on length beyond the tube end (8 mm diameter, domed)
 TIP_PLUG_L = 8.0              # plug length that glues into the tube
 SHAFT_GAP = 4.5               # rear bushing flange to the shaft's rear face: 3 mm measured travel + 1.5 mm
-BUSH_ID, BUSH_OD, BUSH_L = 8.0, 10.6, 12.0    # Kozelo nylon flanged bushing 8 x 10.6 x 12 (Amazon, 12-pack); length includes the flange
+BUSH_ID, BUSH_OD, BUSH_L = 8.0, 10.6, 12.4    # uxcell 24pcs nylon flanged bushing 8 x 10.6 x 12 (Amazon, bought 2026-10-18); length measured 12.37 (listing says 12), includes the flange
 FLANGE_D, FLANGE_T = 16.0, 1.5             # flange per the Kozelo listing
+BUSH_LIP = 1.2                # thin printed lip that closes each bushing's flange slot, so the bushings cannot creep out either way
 BUSH_FIT = 0.1                # pocket diameter = OD + this
 BUSH_SPACE = 24.0             # centre-to-centre between the two bushings
 R_FRONT = 12.0                # chamber radius in front of the speaker rim: clears the springs, leaves the 3 mm rim ring as the seat (measure the rim's inside diameter)
@@ -126,7 +127,7 @@ PARAMS = [
     ("TIP_PLUG_L", "tip add-on plug length inside the tube"),
     ("BUSH_ID", "bushing bore"), ("BUSH_OD", "bushing outside diameter"), ("BUSH_L", "bushing length"),
     ("FLANGE_D", "bushing flange diameter"), ("FLANGE_T", "bushing flange thickness"),
-    ("BUSH_FIT", "bushing pocket diameter over OD"),
+    ("BUSH_FIT", "bushing pocket diameter over OD"), ("BUSH_LIP", "printed lip that locks each bushing flange in"),
     ("BUSH_SPACE", "distance between bushing centres (more = stiffer against side force)"),
     ("R_FRONT", "chamber radius in front of the speaker rim"),
     ("NOSE_SCREW_Y", "nose screw offset above/below the bore"),
@@ -180,8 +181,12 @@ for name in OBSOLETE:
         r = rows.pop(name)
         for col in "ABC":
             sheet.clear(f"{col}{r}")
-CHANGED = {"R_FRONT": ((9.5, 11.5), 12.0), "HEAD_FILLET": ((5.0,), 3.0), "CAP_D": ((31.2,), 30.0), "CAP_WIN_D": ((22.0,), 26.0), "STUD_H": ((2.5, 3.0, 6.0), 2.65), "HUB_BELOW_RIM": ((1.0,), 0.0), "SHAFT_TAP_DEPTH": ((4.0, 4.5), 3.5), "SHAFT_GAP": ((6.0,), 4.5), "BUSH_L": ((10.0,), 8.0), "FLANGE_T": ((1.5,), 2.0), "GRIP_Z": ((-60.0,), -42.0),
-           "GRIP_TILT": ((12.0,), 6.0), "GRIP_BEND": ((14.0,), 10.0)}   # earlier defaults -> new
+CHANGED = {"BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
+           "CAP_D": ((30.0, 31.2), 28.5), "CAP_T": ((10.0,), 2.0), "CAP_LIP_T": ((2.0,), 4.5),                # Fischer pin heat sink
+           "CAP_WIN_D": ((22.0,), 26.0), "SHAFT_TAP_DEPTH": ((3.5, 4.0, 4.5), 8.0),
+           "R_FRONT": ((9.5, 11.5), 12.0), "HEAD_FILLET": ((5.0,), 3.0),
+           "STUD_H": ((2.5, 3.0, 6.0), 2.65), "HUB_BELOW_RIM": ((1.0,), 0.0), "SHAFT_GAP": ((6.0,), 4.5),
+           "GRIP_Z": ((-60.0,), -42.0), "GRIP_TILT": ((12.0,), 6.0), "GRIP_BEND": ((14.0,), 10.0)}   # earlier defaults -> new
 for name, (olds, new) in CHANGED.items():          # only rows still holding an old default
     if name in rows:
         try:
@@ -207,12 +212,15 @@ for o in list(doc.Objects):           # rebuild everything but the sheet
 
 # ---------------------------------------------------------------- layout along Z
 L = BUSH_L
-Z_FB0 = -L                                              # front bushing (flange at the nose face)
-# bushing centres: front at -L/2, rear at -L/2 - BUSH_SPACE
-Z_RB_C = -L / 2 - BUSH_SPACE
+LIP = BUSH_LIP
+Z_FB1 = -LIP                                            # front face of the front bushing: the lip is in front of it
+Z_FB0 = Z_FB1 - L                                       # back of the front bushing (its flange is at the front end)
+# bushing centres: front at Z_FB1 - L/2, rear BUSH_SPACE further back
+Z_RB_C = Z_FB1 - L / 2 - BUSH_SPACE
 Z_RB0 = Z_RB_C - L / 2 + FLANGE_T                       # wall plane; the rear flange sits behind it, in the chamber
 Z_RB1 = Z_RB_C + L / 2                                  # front end of the rear bushing
-Z_SHAFT_B = Z_RB0 - FLANGE_T - SHAFT_GAP                # shaft rear face (seated on the hub)
+Z_RC = Z_RB0 - FLANGE_T - 0.1 - LIP                      # chamber front plane = back of the rear lip
+Z_SHAFT_B = Z_RC - SHAFT_GAP                            # shaft rear face (seated on the hub)
 Z_SPK_F = Z_SHAFT_B + HUB_BELOW_RIM                     # speaker front rim
 Z_SPK_B = Z_SPK_F - SPK_H_F - SPK_H_R
 Z_SPK_STEP = Z_SPK_F - SPK_H_F                           # where 30 mm becomes 28 mm
@@ -324,7 +332,7 @@ rear_profile = ([(0, Z_BACK), (CAP_WIN_D / 2, Z_BACK), (CAP_WIN_D / 2, Z_CAP_B),
                 if HEATSINK_ON else [(0, Z_CAV_B), (R_POCKET_R, Z_CAV_B)])
 cav_head = revolve(rear_profile + [(R_POCKET_R, Z_SPK_STEP), (R_POCKET, Z_SPK_STEP),
                                    (R_POCKET, Z_SPK_F), (R_FRONT, Z_SPK_F),
-                                   (R_FRONT, Z_RB0), (0, Z_RB0)])
+                                   (R_FRONT, Z_RC), (0, Z_RC)])
 S_CAV0 = GRIP_EMBED + WALL
 S_CAV1 = GRIP_L - (BUTT_PANEL_T + JACK_RECESS)          # solid butt (wall + flange recess)
 cav_grip = grip_solid(WALL, S_CAV0, S_CAV1)
@@ -340,11 +348,11 @@ def zcyl(z0, z1, d, x=0.0, y=0.0):
 
 
 bp = BUSH_OD + BUSH_FIT
-shell = shell.cut(zcyl(Z_FB0, 0.0, bp))
-shell = shell.cut(zcyl(-FLANGE_T, 0.0 + 0.001, FLANGE_D + 0.2))          # front flange recess
+shell = shell.cut(zcyl(Z_FB0, Z_FB1, bp))
+shell = shell.cut(zcyl(Z_FB1 - FLANGE_T - 0.1, Z_FB1, FLANGE_D + 0.2))   # front flange slot, closed in front by the nose lip
 shell = shell.cut(zcyl(Z_RB0, Z_RB1, bp))
-shell = shell.cut(zcyl(Z_RB0 - FLANGE_T - 0.01, Z_RB0 + 0.01, FLANGE_D + 0.2))   # rear flange sits in the chamber
-shell = shell.cut(zcyl(Z_RB0 - 1.0, 1.0, SHAFT_D + 1.0))                  # shaft bore through the nose plug
+shell = shell.cut(zcyl(Z_RB0 - FLANGE_T - 0.1, Z_RB0, FLANGE_D + 0.2))   # rear flange slot, closed behind by the rear lip
+shell = shell.cut(zcyl(Z_RC - 1.0, 1.0, SHAFT_D + 1.0))                  # shaft bore through both lips and the plug
 
 # jack in the butt: along the grip centre line (local z = along T, 0 = butt end face)
 Tb = tangent(GRIP_L)
@@ -366,6 +374,7 @@ base_right = shell.common(Part.makeBox(big, big, big, V(0, -big / 2, -big / 2)))
 
 
 SCREWS = []
+EMBED = []                             # (old, new) volume of each column that sits inside the wall
 MIN_WALL = 1.2                         # least wall left outside a blind pilot hole
 skin = outer.Shells[0]                 # the body's outer surface
 PILOT_END = {}
@@ -430,7 +439,10 @@ def build_half(base, sg):
             c = centre(s_) + normal(s_) * d
             xw = ax_i * math.sqrt(max(1 - (d / an_i) ** 2, 0.0)) + 0.8      # into the side wall
             xo = ax_o * math.sqrt(max(1 - (d / an_o) ** 2, 0.0))             # outer surface
-            half = half.fuse(stub(BOSS_D / 2, c.y, c.z, xw))
+            col_old = stub(BOSS_D / 2, c.y, c.z, xw)                         # old: stops 0.8 mm into the wall
+            col = stub(BOSS_D / 2, c.y, c.z, xo + 1.0).common(outer)         # new: runs through the whole wall to the outer skin
+            EMBED.append((base.common(col_old).Volume, base.common(col).Volume))
+            half = half.fuse(col)
             hole(c.y, c.z, xo)
     for c in cuts:
         half = half.cut(c)
@@ -479,7 +491,7 @@ def tube(z0, z1, od, idia):
     return zcyl(z0, z1, od).cut(zcyl(z0 - 1, z1 + 1, idia))
 
 
-bush_f = tube(Z_FB0, 0.0, BUSH_OD, BUSH_ID).fuse(tube(-FLANGE_T, 0.0, FLANGE_D, BUSH_ID))
+bush_f = tube(Z_FB0, Z_FB1, BUSH_OD, BUSH_ID).fuse(tube(Z_FB1 - FLANGE_T, Z_FB1, FLANGE_D, BUSH_ID))
 bush_r = tube(Z_RB0, Z_RB1, BUSH_OD, BUSH_ID).fuse(tube(Z_RB0 - FLANGE_T, Z_RB0, FLANGE_D, BUSH_ID))
 shaft = zcyl(Z_SHAFT_B, SHAFT_OUT, SHAFT_D).cut(zcyl(Z_SHAFT_B - 1.0, Z_SHAFT_B + SHAFT_TAP_DEPTH, STUD_D))
 shaft_len = SHAFT_OUT - Z_SHAFT_B                       # plug face to the tube's front end
@@ -632,6 +644,9 @@ for y_, z_, xo_, end_, chk_ in SCREWS:
     for ang in range(0, 360, 90):
         pt = V(end_, y_ + 1.35 * math.cos(math.radians(ang)), z_ + 1.35 * math.sin(math.radians(ang)))
         worst = min(worst, skin.distToShape(Part.Vertex(pt))[0])
+if EMBED:
+    print(f"Grip columns anchored in the wall: {min(n for _o, n in EMBED):.0f} mm^3 least (the old stub-in design had {min(o for o, _n in EMBED):.0f}); "
+          f"each now runs through the full wall thickness")
 print(f"Pilot holes: closest approach to the outside {worst:.2f} mm {'(ok)' if worst >= MIN_WALL - 0.01 else '(THIN: lengthen the wall or shorten the pilot)'}")
 # ---------------------------------------------------------------- build list (from the current sheet)
 def std_screw(room):
@@ -642,7 +657,7 @@ kinds = ["nose"] * 2 + (["ear"] * 2 if EAR_ON else []) + ["grip column"] * 4
 print("BUILD LIST")
 print(f"  print:    Probe_Half_L, Probe_Half_R, Tip_Overlay_8mm ({SHAFT_D:.0f} mm tip, {TIP_LEN:.0f} mm past the tube)" if TIP_ON
       else "  print:    Probe_Half_L, Probe_Half_R")
-print(f"  bushings: 2 x {BUSH_ID:.0f} x {BUSH_OD:.0f} x {BUSH_L:.0f} mm flanged ({FLANGE_D:.0f} x {FLANGE_T:.0f} mm flange)")
+print(f"  bushings: 2 x {BUSH_ID:.0f} x {BUSH_OD:.1f} x {BUSH_L:.1f} mm flanged ({FLANGE_D:.0f} x {FLANGE_T:.1f} mm flange)")
 if SHAFT_BORE_D > 0:
     print(f"  tube:     {SHAFT_D:.0f} x {SHAFT_BORE_D:.0f} x {SHAFT_OUT - Z_SHAFT_B - PLUG_PROUD:.1f} mm carbon fibre")
     print(f"  plug:     {SHAFT_BORE_D - 0.05:.2f} mm rod, {PLUG_PROUD + PLUG_IN:.1f} mm long ({PLUG_PROUD:.1f} proud), drill 4.2, tap M5 x {SHAFT_TAP_DEPTH:.1f}")

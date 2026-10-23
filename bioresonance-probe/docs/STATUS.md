@@ -101,7 +101,7 @@ clear a cell to restore the default). Preview: `docs/probe-preview-cutaway.png`.
   the speaker's actual height, the stroke (SHAFT_GAP, 6 mm room).
 - Speaker label on the unit photographed: 4 ohm 8 W. TPA3118 min load is 4 ohm, so limit the drive.
 
-## Bushings (2026-10-18: nylon, Kozelo 8 x 10.6 x 12 mm, chosen for quiet running; earlier bronze choice superseded)
+## Bushings (2026-10-18: nylon, uxcell 24pcs 8 x 10.6 x 12 mm, chosen for quiet running; earlier bronze choice superseded)
 Uxcell flanged sintered-bronze bushings, 8 mm bore x 12 mm OD x 8 mm long (flange 16 x 2 mm,
 length includes the flange), 2 per probe. Model: BUSH_L 8, FLANGE_T 2; the front flange
 sits in a recess in the nose face, the rear flange sits behind the wall in the chamber.
@@ -202,3 +202,29 @@ M3 x 16 (nose), x 8 (ears) and x 20 (grip columns).
 the build package; `docs/shaft-build.md` has the shaft details. `mechanical/build_probe.py` header and report now describe
 the final design and end with a BUILD LIST (print parts, bushings, tube, plug, heat sink, screws, jack/wire) taken from the
 current sheet, so the numbers in the BOM can be re-checked after any parameter change.
+
+## Bushing measured, sheet migration fixed (2026-10-22)
+Parts arrived. The nylon bushing (uxcell 24pcs, 8 x 10.6 x 12, bought 2026-10-18): length measured 12.37 mm (listing 12), flange
+15.94 mm (model 16). `BUSH_L` is now 12.4. The saved model file was still from 2026-10-11 with the bronze-bushing and 30 mm
+disc values, and its migration list pointed the wrong way for some rows, so re-running the macro would have kept old values.
+The migration now maps every old default to the current design (bushing OD 10.6, flange 1.5, heat sink 28.5 x 2 mm with a
+4.5 mm lip, plug tapped through, `R_FRONT` 12, `HEAD_FILLET` 3, stud 2.65). With the longer bushings the carbon tube is
+52.4 mm (was 48) and the overall shaft 52.9 mm; the nose screws are M3 x 12. BOM, instructions and shaft guide updated.
+
+2026-10-22 fit checks on the real parts: carbon tube slides perfectly in the nylon bushing; the 6 mm aluminum rod is 0.01 mm too big for the tube bore, so it is sanded down (light, round, leave 0.02-0.05 mm for the epoxy). Bushing barrel OD 10.59 (model 10.6), flange 15.94 (16), length 12.37 (12.4).
+
+## Boss anchoring (2026-10-22)
+The ATmega32U4 enclosures lost bosses. In this design the grip screw columns used to stop 0.8 mm inside the side wall (stub
+joined only at the middle of its end, as little as 37 mm^3 of column inside the wall). They now run through the whole wall to the
+outer skin (clipped to the outer surface, nothing pokes out): at least 106 mm^3 inside the wall, about three times as much. The nose
+screws go through the solid nose plug (no boss at all). Only the two ears on top are lugs on the outside. Both halves are still single
+solids. Print: 4 wall loops, 40-50 percent infill; test one column with a screw in and out three times and a pull. Also on the BOM:
+the M5 x 0.8 tap and 4.2 mm drill, if the old tap is not found.
+
+## Bushing retention fixed (2026-10-22)
+Found by the user in the FreeCAD view: a flange only stops a bushing going further IN, so the rear bushing could slide back into the
+chamber and the front one forward out of the nose (held by friction only, with the shaft dragging them 3 mm each way). Now each
+flange sits in a slot closed by a 1.2 mm printed lip (`BUSH_LIP`): one lip behind the rear flange and one in front of the front flange
+(the nose face is now the lip; the bushings sit 1.2 mm in). Shaft hole through the lips 9 mm. Both bushings are locked in both
+directions; no extra parts. Cost: the stack is longer, so the carbon tube is **54.9 mm** (shaft 55.4 overall). Checks unchanged: both
+halves single solids, no overlap, wire path clear, pilot walls 1.2 mm, grip columns anchored.

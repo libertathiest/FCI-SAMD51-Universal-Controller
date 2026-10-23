@@ -21,6 +21,12 @@ Open `BioResonance-Probe.FCStd` in FreeCAD, run the `build_probe.py` macro once,
 - Parts: `Probe_Half_L`, `Probe_Half_R`, `Tip_Overlay_8mm`. Export each as STEP, or print from the macro's output.
 - Material: ABS, ASA or PETG. Not PLA.
 - Lay each half flat on its split face (the open side up). No supports.
+- **Slicer settings for strong bosses:** 4 wall loops (perimeters), 3 or more top and bottom layers, 40 to 50 percent infill (gyroid or cubic),
+  and no "thin wall" shortcuts. The screw columns in the grip run through the whole wall, so they print as solid columns standing up
+  from the bed. Slow the first layers if the bed grip is poor.
+- **Test the bosses before you trust them:** on the first half, run an M3 screw into a grip column and out again three times, then pull on the
+  screw with pliers. The column should not move or crack. If a column or a thread gives way, raise the wall loops, lower `PILOT_D` to 2.6 or
+  use a longer screw.
 - First print one half only, and check the bushings press into their pockets (10.7 mm) and the speaker sits in its pocket
   with the foam on, before you print the second.
 
@@ -28,7 +34,7 @@ Open `BioResonance-Probe.FCStd` in FreeCAD, run the `build_probe.py` macro once,
 Full detail is in [shaft-build.md](shaft-build.md). In short:
 1. **Plug:** clamp the 6 mm rod in a vise. Drill 4.2 mm straight through, tap M5 x 0.8 straight through, then hacksaw off an 8 mm piece and file
    it flat. Sand the rod if needed so it slides into the tube.
-2. **Tube:** cut the carbon tube to 48 mm (mask on), deburr, sand both ends square. Check it slides freely in a bushing.
+2. **Tube:** cut the carbon tube to 54.9 mm (mask on), deburr, sand both ends square. Check it slides freely in a bushing.
 3. **Glue the plug in** with structural epoxy so it stands 0.5 mm out of the tube's rear end (use a shim). Keep epoxy out of the thread.
 4. Let it cure fully. Then glue the **tip add-on's** 5.9 mm plug into the tube's front end the same way.
 
@@ -46,15 +52,16 @@ Full detail is in [shaft-build.md](shaft-build.md). In short:
 
 ## 5. Assemble
 Work with the left half open on the bench.
-1. Press one bushing into each pocket (the flange of the front one goes in the recess at the nose, the rear one's flange goes behind
-   the wall, toward the speaker). A drop of oil on the inside bore helps the tube slide.
+1. Lay one bushing in each pocket of the open half. Each has a slot for its flange, closed by a thin printed lip (1.2 mm): the front
+   bushing's flange faces the nose, the rear bushing's flange faces the speaker. The lips lock each bushing in both directions, so they
+   cannot creep out as the shaft slides. When the second half closes it clamps them. A drop of oil on the inside bore is not needed with nylon.
 2. **Speaker:** wrap foam tape around its side only. Leave the corner where the wires leave the pads uncovered. Put the thermal pad
    on its rear face. Screw the **shaft** onto the stud with one drop of blue thread-locker, until the plug's face seats on the
    hub (hold the tube by hand, do not overtighten).
 3. Lay the shaft through both bushings and the speaker in its pocket, with the pads at the bottom. Drop the **heat-sink disc** in
    behind it, with its notch at the bottom.
 4. Route the wires down the 6 mm hole into the grip, so they lie loose inside it. Leave a little slack.
-5. Close the right half. The nose screws go in first (the two M3 x 16), then the ears (M3 x 8), then the four grip screws (M3 x 20).
+5. Close the right half. The nose screws go in first (the two M3 x 12), then the ears (M3 x 8), then the four grip screws (M3 x 20).
    The self-tappers cut their own thread in the right half: screw them in snugly, no force. Do not overtighten.
 
 ## 6. Test
