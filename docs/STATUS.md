@@ -19,6 +19,14 @@
 - **Demo meter 650634 state:** customer (Z) settings at defaults (SCFM, line size 5, 4-20 mA 0.7..8.1) after the K walk, left on purpose; minflow restored to 13.884269; its own segment 1 coefficients differ from its data sheet.
 - **Other open items:** RJ11 socket soldering and recheck, BT1 RTC cell not fitted, ST51A test of the HART/Modbus leave feature, W Totalizer password unknown, filament and enclosure work, display tearing (rev B TE pin), splash "compiled" stamp stale, repo is public: passwords 357/639 and a demo serial are in committed files (decide before any push).
 
+## RJ12 mount redone: the wall goes into the jack's groove (2026-10-23)
+The cradle design failed on the coupon, so it was removed from `build_handheld.py` and rebuilt panel-mount style around the jack's real groove
+(Kobiconn 623K6): the groove runs all round the jack, so the end wall gets a pad 4.0 mm thick (the groove is 4.2) and a slot 12.24 + 2 x 0.15 wide
+(the jack's width at the bottom of the groove); the front of the jack stands about 6.85 mm out of the wall. Measured by the user: groove 4.2 mm wide, 12.24 mm
+across at its floor, 6.75 mm from the front face (taken as the NEAR edge), nose 12.4 x 11.6, body 14.7 wide. GUESSES to measure and tune in the sheet:
+`RJ_GROOVE_FLOOR_H` 11.4 (jack height at the groove floor), `RJ_NOSE_LEN` 3.0, `RJ_BACK_LEN` 5.5, body height 12.0. All in the RJ_ rows of the Parameters sheet.
+Scratch build clean (no interference). `export_handheld.py` still writes the RJ12 coupon halves around the jack: reprint those to test before the whole case.
+
 ## RJ12 coupon (2026-10-20)
 - `export_handheld.py` now also writes `FCI-Handheld-RJ12_coupon_front.step` and `_back.step`: a slice of both shells around the jack (33 x 25 mm, front 19.5 mm tall, back 16.5 mm), cut from the finished model, so it follows the measured RJ12 numbers (face 12.4 x 11.6, body 14.7 wide, 14.14 deep, fit 0.15) and the 3.25 mm face. The main STEP exports in the folder are still the Oct 12 ones: re-run the macro before printing the case. A headless scratch run of the whole export was clean (0 bad faces).
 

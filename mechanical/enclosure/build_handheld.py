@@ -164,16 +164,24 @@ AUX_PANEL_T = 1.4                      # wall left at the jack (thread 3.5 - nut
 AUX_SPOT_D = 10.5                      # inside recess for the 9.5 mm flange
 
 # 6P6C (RJ12) jack with wire leads for the ST51 serial link (FCI cable 025859-01
-# uses positions 1, 2, 3, 6).  623K-style jack: the front face passes through the
-# wall flush with the outside, the slightly larger body stops against the inside,
-# and printed cradles in both halves capture it.  Sizes are GUESSES - measure.
+# uses positions 1, 2, 3, 6).  Kobiconn KC-300612 / 623K6.  PANEL-MOUNT STYLE: the jack's
+# groove runs all the way round it, so the end wall is thickened by a pad to the width of the
+# groove and the slot in it is the width of the jack at the bottom of the groove: the wall
+# edges sit in the groove.  The front of the jack stands out of the wall.  Both halves
+# have half the slot; the jack is laid in at the parting line.  Edit these rows in the sheet.
 RJ_X = -25.0                           # across (- = left of the M12 held face-up)
 RJ_Z_OFFSET = 0.0                      # jack centre from the parting line
-RJ_FACE_W, RJ_FACE_H = 12.4, 11.6      # front face through the wall (measured: width 12.4, height 11.6)
-RJ_BODY_W, RJ_BODY_H = 14.7, 12.0      # body behind the wall (width 14.7 measured)
-RJ_DEPTH = 14.14                       # body depth into the shell behind the wall (measured; wires exit the back)
-RJ_FIT = 0.15                          # clearance per side, cutout and cradle
-RJ_CRADLE_T = 1.6                      # cradle wall thickness
+RJ_FACE_W, RJ_FACE_H = 12.5, 11.5      # the nose at the very front (user, 2026-10-23: edge 12 = width 12.5, edge 3 = height 11.5)
+RJ_NOSE_LEN = 3.0                      # nose length from the front face (GUESS: only the picture of the jack)
+RJ_BODY_W, RJ_BODY_H = 14.8, 12.0      # ridge in front of the groove and the body behind it (width 14.8: user, edge 32; height a guess)
+RJ_GROOVE_POS = 6.75                   # front face to the NEAR edge of the groove (measured; tune if it was the far edge)
+RJ_GROOVE_W = 4.2                      # groove width along the jack (measured)
+RJ_GROOVE_FLOOR_W = 12.24              # jack width at the bottom of the groove (measured)
+RJ_GROOVE_FLOOR_H = 11.4               # jack height at the bottom of the groove (GUESS: measure and enter)
+RJ_BACK_LEN = 5.5                      # housing length behind the groove, inside the case (GUESS)
+RJ_FIT = 0.15                          # slot clearance per side
+RJ_FIT_Y = 0.1                         # play along the groove, per side (the pad is the groove width minus twice this)
+RJ_PAD_MARGIN = 2.5                    # wall pad beyond the slot, each side
 
 # board parts shown in highlight colours
 HIGHLIGHT = {"USB-B-TH_USB-109C-B-CU": (0.10, 0.45, 1.00),
@@ -280,13 +288,17 @@ PARAMS = [
     ("AUX_SPOT_D", "inside recess diameter for the jack flange"),
     ("RJ_X", "RJ12 jack position across (- = left held face-up)"),
     ("RJ_Z_OFFSET", "RJ12 jack centre from the parting line"),
-    ("RJ_FACE_W", "RJ12 jack front face width (through the wall)"),
-    ("RJ_FACE_H", "RJ12 jack front face height"),
-    ("RJ_BODY_W", "RJ12 jack body width behind the wall"),
-    ("RJ_BODY_H", "RJ12 jack body height behind the wall"),
-    ("RJ_DEPTH", "RJ12 jack body depth behind the wall"),
-    ("RJ_FIT", "RJ12 clearance per side (cutout and cradle)"),
-    ("RJ_CRADLE_T", "RJ12 cradle wall thickness"),
+    ("RJ_FACE_W", "RJ12 nose width (very front)"), ("RJ_FACE_H", "RJ12 nose height"),
+    ("RJ_NOSE_LEN", "RJ12 nose length from the front face (guess)"),
+    ("RJ_BODY_W", "RJ12 ridge/body width (14.7 measured)"), ("RJ_BODY_H", "RJ12 ridge/body height"),
+    ("RJ_GROOVE_POS", "RJ12 front face to the near edge of the groove (6.75 measured)"),
+    ("RJ_GROOVE_W", "RJ12 groove width along the jack (4.2 measured)"),
+    ("RJ_GROOVE_FLOOR_W", "RJ12 width at the bottom of the groove (12.24 measured)"),
+    ("RJ_GROOVE_FLOOR_H", "RJ12 height at the bottom of the groove (guess: measure)"),
+    ("RJ_BACK_LEN", "RJ12 housing length behind the groove (guess)"),
+    ("RJ_FIT", "RJ12 slot clearance per side"),
+    ("RJ_FIT_Y", "RJ12 play along the groove per side"),
+    ("RJ_PAD_MARGIN", "RJ12 wall pad beyond the slot, each side"),
 ]
 
 # ---------------------------------------------------------------- document
@@ -326,13 +338,15 @@ for r in range(2, 400):
 OBSOLETE = ("PCB_SKIP_HOLE",
             "STANDOFF_HOLE_D", "SO_BASE_W", "SO_POCKET_DEPTH", "SO_POCKET_FIT",
             "AUX_NUT_AF", "AUX_BODY_W", "AUX_BODY_H", "AUX_DEPTH_IN",
-            "KEY_X", "KEY_Z_OFFSET", "KEY_CUT_W", "KEY_CUT_H", "KEY_PANEL_T", "KEY_DEPTH")
+            "KEY_X", "KEY_Z_OFFSET", "KEY_CUT_W", "KEY_CUT_H", "KEY_PANEL_T", "KEY_DEPTH",
+            "RJ_DEPTH", "RJ_CRADLE_T")
 for name in OBSOLETE:                 # rows from an older version of this script
     if name in rows:
         r = rows.pop(name)
         for col in "ABC":
             sheet.clear(f"{col}{r}")
-CHANGED = {"PCB_SCREW_L": ((8.0,), 6.0), "PILOT_D": ((2.5,), 2.7), "BOSS_INSET": ((3.5,), 3.0),   # earlier defaults -> new
+CHANGED = {"RJ_FACE_W": ((12.4,), 12.5), "RJ_FACE_H": ((11.6,), 11.5), "RJ_BODY_W": ((14.7,), 14.8),
+           "PCB_SCREW_L": ((8.0,), 6.0), "PILOT_D": ((2.5,), 2.7), "BOSS_INSET": ((3.5,), 3.0),   # earlier defaults -> new
            # the user's measurements and decisions from 2026-10-06/07, still holding old defaults
            "DISP_GLASS_T": ((2.7,), 3.37), "DISP_AA_OFFSET_X": ((4.85,), 4.40),
            "AMP_L": ((46.0,), 47.0), "AMP_W": ((35.0,), 35.5), "AMP_Y": ((70.0,), 72.0),
@@ -359,6 +373,10 @@ for name, desc in PARAMS:
 doc.recompute()
 
 # derived values
+RJ_SLOT_W = RJ_GROOVE_FLOOR_W + 2 * RJ_FIT                 # slot = jack width at the bottom of the groove, plus clearance
+RJ_SLOT_H = RJ_GROOVE_FLOOR_H + 2 * RJ_FIT
+RJ_PAD_T = RJ_GROOVE_W - 2 * RJ_FIT_Y                      # wall thickness at the jack: fills the groove
+RJ_PROTRUDE = RJ_GROOVE_POS + RJ_GROOVE_W / 2 - RJ_PAD_T / 2   # the front face stands this far out of the wall
 EDGE_PARTS = edge_parts()             # with the spreadsheet's clearances
 HEAD_BOSSES = [(sx * (HEAD_HW - BOSS_INSET), y) for y in (FLARE_Y1 + 4.0, HEAD_TOP - BOSS_INSET)
                for sx in (-1, 1)]
@@ -572,10 +590,15 @@ shell = shell.cut(ycyl(MDC_X, mdc_z, y_wall_in - 1, y_wall_out + 1, MDC_HOLE_D))
 # 3.5 mm audio jack hole, also split by the parting line
 aux_z = SPLIT_Z + AUX_Z_OFFSET
 shell = shell.cut(ycyl(AUX_X, aux_z, y_wall_in - 1, y_wall_out + 1, AUX_HOLE_D))
-# RJ12 jack: cutout the size of its front face (no gap), split by the parting line
+# RJ12 jack, panel-mount style: a pad thickens the end wall to the groove width and the slot in it is the
+# jack's width at the bottom of the groove, so the wall edges sit in the groove all the way round
+# (split by the parting line: each half has half the slot)
 rj_z = SPLIT_Z + RJ_Z_OFFSET
-shell = shell.cut(box(RJ_X - RJ_FACE_W / 2 - RJ_FIT, y_wall_in - 1, rj_z - RJ_FACE_H / 2 - RJ_FIT,
-                      RJ_X + RJ_FACE_W / 2 + RJ_FIT, y_wall_out + 1, rj_z + RJ_FACE_H / 2 + RJ_FIT))
+pad_w, pad_h = RJ_SLOT_W + 2 * RJ_PAD_MARGIN, RJ_SLOT_H + 2 * RJ_PAD_MARGIN
+shell = shell.fuse(box(RJ_X - pad_w / 2, y_wall_out - RJ_PAD_T, rj_z - pad_h / 2,
+                       RJ_X + pad_w / 2, y_wall_in + 0.01, rj_z + pad_h / 2))
+shell = shell.cut(box(RJ_X - RJ_SLOT_W / 2, y_wall_out - RJ_PAD_T - 1, rj_z - RJ_SLOT_H / 2,
+                      RJ_X + RJ_SLOT_W / 2, y_wall_out + 1, rj_z + RJ_SLOT_H / 2))
 aux_seat = y_wall_in + max(0.0, WALL - AUX_PANEL_T)        # where the flange sits
 if aux_seat > y_wall_in:
     shell = shell.cut(ycyl(AUX_X, aux_z, y_wall_in - 1, aux_seat, AUX_SPOT_D))
@@ -641,26 +664,11 @@ for name, c in cutters:
 # clear the lip where the connector's jam nut sits on the wall
 lip = lip.cut(ycyl(MDC_X, mdc_z, y_wall_in - 8, y_wall_in + 1, MDC_NUT_AF * 2 / 3 ** 0.5 + 2))
 lip = lip.cut(ycyl(AUX_X, aux_z, y_wall_in - 8, y_wall_in + 1, AUX_SPOT_D + 2))
-lip = lip.cut(box(RJ_X - RJ_BODY_W / 2 - RJ_CRADLE_T - 1, y_wall_in - 8, rj_z - RJ_BODY_H / 2 - RJ_CRADLE_T - 1,
-                  RJ_X + RJ_BODY_W / 2 + RJ_CRADLE_T + 1, y_wall_in + 1, rj_z + RJ_BODY_H / 2 + RJ_CRADLE_T + 1))
+lip = lip.cut(box(RJ_X - pad_w / 2 - 1, y_wall_in - 8, rj_z - max(pad_h, RJ_BODY_H + 3.2) / 2 - 1,
+                  RJ_X + pad_w / 2 + 1, y_wall_in + 1, rj_z + max(pad_h, RJ_BODY_H + 3.2) / 2 + 1))
 front = front.fuse(lip)
 
-# RJ12 cradles.  Back half: pedestal + side walls + two rear stops (gap between
-# them for the wires).  Front half: clamp block from the face down onto the
-# jack, kept to the strip behind the display (y >= display edge + rails).
-bw, bh = RJ_BODY_W / 2 + RJ_FIT, RJ_BODY_H / 2 + RJ_FIT
-ct = RJ_CRADLE_T
-y_rj_back = y_wall_in - RJ_DEPTH - RJ_FIT
-pocket = box(RJ_X - bw, y_rj_back, rj_z - bh, RJ_X + bw, y_wall_in + 0.01, rj_z + bh)
-cr_back = box(RJ_X - bw - ct, y_rj_back - ct, Z_IN_BOT - 0.01, RJ_X + bw + ct, y_wall_in + 0.01, SPLIT_Z)
-cr_back = cr_back.cut(pocket)
-cr_back = cr_back.cut(box(RJ_X - bw + 3.0, y_rj_back - ct - 1, rj_z - bh + 2.0,   # wire exit between the stops
-                          RJ_X + bw - 3.0, y_rj_back + 0.01, SPLIT_Z + 1))
-back = back.fuse(cr_back)
-y_front_cr = max(y_rj_back - ct, DISP_Y0 + DISP_H + FIT + 1.6 + 1.0)   # clear the display + rails
-if y_front_cr < y_wall_in - 2.0:
-    cr_front = box(RJ_X - bw - ct, y_front_cr, SPLIT_Z, RJ_X + bw + ct, y_wall_in + 0.01, Z_IN_TOP + 0.01)
-    front = front.fuse(cr_front.cut(pocket))
+# (the old RJ12 cradles were removed: the jack is held by the wall pad in its groove, see above)
 
 # display window + pocket rails + snap clips
 dcx = SCREEN_X - DISP_AA_OFFSET_X       # module centre so the screen lands on SCREEN_X
@@ -1021,10 +1029,20 @@ aux = aux.fuse(box(AUX_X - 2.0, y_fl - 14.2 - 6.3, aux_z - 3.9,                 
                    AUX_X + 2.0, y_fl - 14.2, aux_z + 3.9))
 aux = aux.fuse(ycyl(AUX_X, aux_z, y_wall_out, y_wall_out + 2.0, 9.5))            # knurled nut
 
-# RJ12 jack (623K style, guessed): face through the wall, body behind it
-rj = box(RJ_X - RJ_FACE_W / 2, y_wall_in, rj_z - RJ_FACE_H / 2, RJ_X + RJ_FACE_W / 2, y_wall_out, rj_z + RJ_FACE_H / 2)
-rj = rj.fuse(box(RJ_X - RJ_BODY_W / 2, y_wall_in - RJ_DEPTH, rj_z - RJ_BODY_H / 2,
-                 RJ_X + RJ_BODY_W / 2, y_wall_in, rj_z + RJ_BODY_H / 2))
+# RJ12 jack (Kobiconn 623K6) in its panel-mount position: the front stands RJ_PROTRUDE out of the wall,
+# the groove sits in the wall pad.  t = distance back from the front face.
+y_face = y_wall_out + RJ_PROTRUDE
+t_g0, t_g1 = RJ_GROOVE_POS, RJ_GROOVE_POS + RJ_GROOVE_W
+
+
+def jbox(t0, t1, w, h):
+    return box(RJ_X - w / 2, y_face - t1, rj_z - h / 2, RJ_X + w / 2, y_face - t0, rj_z + h / 2)
+
+
+rj = jbox(0, RJ_NOSE_LEN, RJ_FACE_W, RJ_FACE_H)                              # nose
+rj = rj.fuse(jbox(RJ_NOSE_LEN, t_g0, RJ_BODY_W, RJ_BODY_H))                   # ridge in front of the groove
+rj = rj.fuse(jbox(t_g0, t_g1, RJ_GROOVE_FLOOR_W, RJ_GROOVE_FLOOR_H))          # the groove (the wall sits here)
+rj = rj.fuse(jbox(t_g1, t_g1 + RJ_BACK_LEN, RJ_BODY_W, RJ_BODY_H))            # body behind it, inside the case
 
 # ---- connector face details (looks only) ----
 import math
@@ -1058,16 +1076,16 @@ for dx, dz in sockets:
 
 # RJ12 keystone: 6-position plug opening with latch slot, 6 gold contact springs
 RJ_W, RJ_H, RJ_D = 9.7, 6.6, 12.0
-RJ_D = min(RJ_D, RJ_DEPTH + WALL - 2.0)
-rj = rj.cut(box(RJ_X - RJ_W / 2, y_wall_out - RJ_D, rj_z - RJ_H / 2,
-                RJ_X + RJ_W / 2, y_wall_out + 1, rj_z + RJ_H / 2))
-rj = rj.cut(box(RJ_X - 1.7, y_wall_out - RJ_D, rj_z - RJ_H / 2 - 1.4,         # latch slot (back side)
-                RJ_X + 1.7, y_wall_out + 1, rj_z - RJ_H / 2 + 0.1))
+RJ_D = min(RJ_D, t_g1 + RJ_BACK_LEN - 2.0)
+rj = rj.cut(box(RJ_X - RJ_W / 2, y_face - RJ_D, rj_z - RJ_H / 2,
+                RJ_X + RJ_W / 2, y_face + 1, rj_z + RJ_H / 2))
+rj = rj.cut(box(RJ_X - 1.7, y_face - RJ_D, rj_z - RJ_H / 2 - 1.4,         # latch slot (back side)
+                RJ_X + 1.7, y_face + 1, rj_z - RJ_H / 2 + 0.1))
 rj_pins = Part.Shape()
 for i in range(6):
     x = RJ_X + (i - 2.5) * 1.02
-    spring = box(x - 0.18, y_wall_out - RJ_D + 1.0, rj_z + RJ_H / 2 - 0.45,
-                 x + 0.18, y_wall_out - 3.0, rj_z + RJ_H / 2)
+    spring = box(x - 0.18, y_face - RJ_D + 1.0, rj_z + RJ_H / 2 - 0.45,
+                 x + 0.18, y_face - 3.0, rj_z + RJ_H / 2)
     rj_pins = spring if rj_pins.isNull() else rj_pins.fuse(spring)
 
 
@@ -1181,6 +1199,8 @@ v = front.common(back).Volume
 if v > 0.01:
     msg = f"INTERFERENCE Front_Shell x Back_Shell: {v:.2f} mm^3"
     print(msg); App.Console.PrintWarning(msg + "\n")
+print(f"RJ12 jack: front face stands {RJ_PROTRUDE:.2f} mm out of the end wall; wall pad {RJ_PAD_T:.2f} mm thick fills the {RJ_GROOVE_W:.1f} mm groove; "
+      f"slot {RJ_SLOT_W:.2f} x {RJ_SLOT_H:.2f} mm (jack at the groove floor {RJ_GROOVE_FLOOR_W:.2f} x {RJ_GROOVE_FLOOR_H:.2f})")
 summary = (f"FCI handheld: done - {ob.XLength:.1f} x {ob.YLength:.1f} x {Z_OUT_TOP - Z_OUT_BOT:.1f} mm, "
            f"grip {2 * (gx + WALL):.1f} mm, saved {doc.FileName}")
 App.Console.PrintMessage(summary + "\n")

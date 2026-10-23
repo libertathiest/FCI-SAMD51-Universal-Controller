@@ -117,7 +117,7 @@ if front is not None and disp is not None:
     App.Console.PrintMessage(f"FCI export: display coupon {coupon.BoundBox.XLength:.0f} x "
                              f"{coupon.BoundBox.YLength:.0f} x {coupon.BoundBox.ZLength:.0f} mm\n")
 
-# RJ12 test coupon: a slice of both shells around the jack (cutout through the wall, cradle in each half).
+# RJ12 test coupon: a slice of both shells around the jack (the wall pad and slot that sit in the jack's groove, half in each shell).
 # Two small parts, front and back, that mate at the parting line like the real case.
 rjref = doc.getObject("RJ12_Jack_reference")
 back = doc.getObject("Back_Shell")
