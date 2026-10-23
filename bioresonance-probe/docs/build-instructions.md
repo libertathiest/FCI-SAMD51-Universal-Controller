@@ -18,7 +18,7 @@ Open `BioResonance-Probe.FCStd` in FreeCAD, run the `build_probe.py` macro once,
    the thread and is fine), the wire path is CLEAR, and the pilot holes keep their wall.
 
 ## 1. Print
-- Parts: `Probe_Half_L`, `Probe_Half_R`, `Tip_Overlay_8mm`. Export each as STEP, or print from the macro's output.
+- Parts, as STEP files in `mechanical/`, already laid flat for printing: `BioResonance-Probe_Half_L_print.step`, `BioResonance-Probe_Half_R_print.step`, `BioResonance-Probe_Tip_8mm_print.step`. The halves sit on their split face (about 81 x 144 x 24 mm); the tip stands on its plug end. `BioResonance-Probe_assembly.step` is every part in place, for looking only. After any change run `build_probe.py`, then `export_probe.py` to make them again.
 - Material: ABS, ASA or PETG. Not PLA.
 - Lay each half flat on its split face (the open side up). No supports.
 - **Slicer settings for strong bosses:** 4 wall loops (perimeters), 3 or more top and bottom layers, 40 to 50 percent infill (gyroid or cubic),

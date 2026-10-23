@@ -8,7 +8,7 @@ Version 2026-10-11, tidied 2026-10-17. Sizes come from the build script (`../mec
 - [ ] **2 x flanged bushing**, nylon, black: uxcell 24pcs, 8 mm bore x 10.6 mm OD x 12 mm long (measured 12.37), 16 mm flange (measured 15.94) x 1.5 mm (Amazon, bought 2026-10-18, you have 24). Both go in the head.
 - [ ] **1 x carbon fibre tube**, 8 mm OD x 6 mm ID, at least 60 mm long (cut to 54.9 mm). Check the 8 x 6 size is in the listing.
 - [ ] **1 x round rod**, 6 mm aluminum or brass, about 100 mm (only an 8 mm piece is used, for the plug).
-- [ ] **1 x Fischer ICK S R 28,5 x 6,5 pin heat sink** (Digikey), Ø 28.5 x 6.5 mm, 2 mm plate, 4.41 g, 17.3 K/W natural convection. Replaces the 30 mm bar disc.
+- [ ] **1 x Fischer ICK S R 28,5 x 6,5 pin heat sink**, Digikey part number **5496-ICKSR28,5x6,5-ND** ([listing](https://www.digikey.co.uk/en/products/detail/fischer-elektronik/ICK-S-R-28-5-x-6-5/26281969), confirmed the 6,5 version): Ø 28.5 mm, pins 4.5 mm high on a 2 mm plate (6.5 mm overall), 17.3 K/W natural convection, 5 K/W with forced air, 3.46 W at 60 °C, fixed with thermal foil or adhesive. Replaces the 30 mm bar disc. [Fischer datasheet](https://www.fischerelektronik.de/web_fischer/en_GB/VA/ICKSR28.5x6.5/datasheet.xhtml) (pin layout; download the PDF).
 - [ ] **1 x thermal conductive foil or adhesive** for the heat sink (Fischer WLFT 404 D 28,5 or the adhesive equivalent), sold separately. Check which fits the speaker pad.
 - [ ] **1 x M5 x 0.8 tap** (a taper and plug set is fine, with a tap handle) **and a 4.2 mm drill bit**, if the old tap does not turn up. The plug is tapped straight through, so no bottoming tap is needed.
 - [ ] **1 x 30-minute structural epoxy**, only if you don't have one.

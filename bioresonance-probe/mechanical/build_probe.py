@@ -93,7 +93,7 @@ GRIP_MID = 0.45               # where the palm swell sits (0 top .. 1 butt)
 BUTT_PANEL_T = 1.5            # wall left at the jack (35PRM3: max 1.5)
 JACK_HOLE_D = 6.2
 JACK_SPOT_D = 10.5
-JACK_RECESS = 2.3             # flange recess depth inside the butt (35PRM3 flange is 2.1 thick)
+JACK_RECESS = 2.5             # flange recess depth inside the butt (35PRM3 flange is 2.1 thick; extra depth absorbs the tilt of the end plane)
 # Switchcraft 35PRM3 (datasheet): M6x0.75 thread 3.5 long, flange 9.5 x 2.1, body 7.9 x 14.2,
 # solder lugs 6.3 past the body, knurled nut 9.5 x 2.0, plug bore 3.6 - reference part only
 # screws (M3 self-tappers)
@@ -181,7 +181,7 @@ for name in OBSOLETE:
         r = rows.pop(name)
         for col in "ABC":
             sheet.clear(f"{col}{r}")
-CHANGED = {"SOFT": ((1.5, 0.6), 1.2), "BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
+CHANGED = {"JACK_RECESS": ((2.3,), 2.5), "SOFT": ((1.5, 0.6), 1.2), "BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
            "CAP_D": ((30.0, 31.2), 28.5), "CAP_T": ((10.0,), 2.0), "CAP_LIP_T": ((2.0,), 4.5),                # Fischer pin heat sink
            "CAP_WIN_D": ((22.0,), 26.0), "SHAFT_TAP_DEPTH": ((3.5, 4.0, 4.5), 8.0),
            "R_FRONT": ((9.5, 11.5), 12.0), "HEAD_FILLET": ((5.0,), 3.0),
@@ -365,7 +365,7 @@ def tcyl(radius, z0, z1):
 
 butt_total = BUTT_PANEL_T + JACK_RECESS
 shell = shell.cut(tcyl(JACK_HOLE_D / 2, -butt_total - 1.0, 1.0))
-shell = shell.cut(tcyl(JACK_SPOT_D / 2, -butt_total, -BUTT_PANEL_T))
+shell = shell.cut(tcyl(JACK_SPOT_D / 2, -butt_total - 0.6, -BUTT_PANEL_T))        # runs 0.6 past the cavity end plane so its tilt leaves no sliver
 
 # ---------------------------------------------------------------- split
 big = 400.0
@@ -491,8 +491,9 @@ def tube(z0, z1, od, idia):
     return zcyl(z0, z1, od).cut(zcyl(z0 - 1, z1 + 1, idia))
 
 
-bush_f = tube(Z_FB0, Z_FB1, BUSH_OD, BUSH_ID).fuse(tube(Z_FB1 - FLANGE_T, Z_FB1, FLANGE_D, BUSH_ID))
-bush_r = tube(Z_RB0, Z_RB1, BUSH_OD, BUSH_ID).fuse(tube(Z_RB0 - FLANGE_T, Z_RB0, FLANGE_D, BUSH_ID))
+BORE_MODEL = BUSH_ID + 0.05                              # drawn 0.05 larger than the shaft so nothing is exactly coincident (real running clearance)
+bush_f = tube(Z_FB0, Z_FB1, BUSH_OD, BORE_MODEL).fuse(tube(Z_FB1 - FLANGE_T, Z_FB1, FLANGE_D, BORE_MODEL))
+bush_r = tube(Z_RB0, Z_RB1, BUSH_OD, BORE_MODEL).fuse(tube(Z_RB0 - FLANGE_T, Z_RB0, FLANGE_D, BORE_MODEL))
 shaft = zcyl(Z_SHAFT_B, SHAFT_OUT, SHAFT_D).cut(zcyl(Z_SHAFT_B - 1.0, Z_SHAFT_B + SHAFT_TAP_DEPTH, STUD_D))
 shaft_len = SHAFT_OUT - Z_SHAFT_B                       # plug face to the tube's front end
 if SHAFT_BORE_D > 0:
@@ -555,7 +556,7 @@ if SHAFT_BORE_D > 0:
     z_tube0 = Z_SHAFT_B + PLUG_PROUD                             # the tube's rear end
     shaft_tube = zcyl(z_tube0, SHAFT_OUT, SHAFT_D).cut(zcyl(z_tube0 - 1.0, SHAFT_OUT + 1.0, SHAFT_BORE_D))
     PLUG_D = SHAFT_BORE_D - 0.05                                 # slides into the tube with a 0.025 mm glue line
-    shaft_plug = zcyl(Z_SHAFT_B, z_tube0 + PLUG_IN, PLUG_D).cut(zcyl(Z_SHAFT_B - 1.0, Z_SHAFT_B + SHAFT_TAP_DEPTH, 4.2))
+    shaft_plug = zcyl(Z_SHAFT_B, z_tube0 + PLUG_IN, PLUG_D).cut(zcyl(Z_SHAFT_B - 1.0, Z_SHAFT_B + SHAFT_TAP_DEPTH, STUD_D + 0.05))   # drawn at the M5 thread size so the stud does not show as an overlap; you drill 4.2 and tap
     print(f"Plug: {PLUG_D:.2f} mm dia x {PLUG_PROUD + PLUG_IN:.1f} mm long ({PLUG_IN:.1f} in the tube, {PLUG_PROUD:.1f} proud), "
           f"tap drill 4.2 then M5 x {SHAFT_TAP_DEPTH:.1f} through (no glue grooves)")
     shaft_parts = [("Shaft_Tube_CF", shaft_tube), ("Shaft_Plug_Al", shaft_plug)]
@@ -616,7 +617,7 @@ for pn, ps in (("Left", left), ("Right", right)):
 for rn, rs in refs:
     for sn, ss in (("Half_L", left), ("Half_R", right)):
         v = rs.common(ss).Volume
-        if v > 0.5:
+        if v > 0.01:
             msg = f"INTERFERENCE {rn} x {sn}: {v:.2f} mm^3"
             print(msg); App.Console.PrintWarning(msg + "\n")
 print("Screw room (M3, head recessed 3 mm, pilot blind): " +
@@ -630,7 +631,7 @@ for i_ in range(len(refs)):
         if not si.BoundBox.intersect(sj.BoundBox):
             continue
         v = si.common(sj).Volume
-        if v > 0.5:
+        if v > 0.01:
             msg = f"INTERFERENCE {ni} x {nj}: {v:.2f} mm^3"
             print(msg); App.Console.PrintWarning(msg + "\n")
 # the two halves must only touch

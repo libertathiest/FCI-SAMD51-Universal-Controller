@@ -237,3 +237,17 @@ measures 0.36 mm with its liner (about 0.3 mm of tape), so `SOFT` is now 0.6 (tw
 ## Speaker tape chosen (2026-10-22)
 The user's other foam tape is 1.4 mm thick (3M, 0.36 mm with liner, is the thin spare). `SOFT` is now 1.2 (pocket gap 1.2 + 0.3 fit = 1.5 mm, tape lightly
 squeezed). Head 38.0 mm across, speaker pocket 33.0 mm front / 31.0 mm rear. Nothing else depends on it; tube still 54.9 mm.
+
+## Interference sweep (2026-10-22)
+Every pair of parts checked at 0.000001 mm^3 on a clean build and on a copy of the saved file: no overlaps left. Found and removed: the M5 stud
+showing as 13.3 mm^3 inside the plug's hole (the plug is now drawn with the 4.9 mm thread size; you still drill 4.2 and tap), the tube and
+the bushing bore drawn at exactly the same size (bushing bore drawn 0.05 larger, real running clearance), and a 0.07 mm^3 sliver between the jack
+flange and the butt (the recess now runs 0.6 mm past the cavity end plane; `JACK_RECESS` 2.5). Surfaces that only TOUCH on purpose: the two halves at
+the split plane, bushing ends on their pocket shoulders, the speaker rim on its shoulder, the heat sink against its lip, the tip against the tube end,
+the plug face on the hub. The macro now reports any overlap above 0.01 mm^3.
+
+## STEP export (2026-10-22)
+`mechanical/export_probe.py` (STEP only) writes `BioResonance-Probe_Half_L_print.step`, `_Half_R_print.step`, `_Tip_8mm_print.step` (each laid flat on its split
+face / plug end, checked as one valid closed solid and read back from the file) and `BioResonance-Probe_assembly.step`. First export made from the final model
+(script on a copy of the saved file, so it matches what the macro gives): halves 81.3 x 143.5 x 23.7 mm, 36.5 and 37.5 cm^3; tip 8 x 8 x 18 mm, 0.65 cm^3.
+Run it in FreeCAD after `build_probe.py`; re-export after any parameter change.
