@@ -251,3 +251,11 @@ the plug face on the hub. The macro now reports any overlap above 0.01 mm^3.
 face / plug end, checked as one valid closed solid and read back from the file) and `BioResonance-Probe_assembly.step`. First export made from the final model
 (script on a copy of the saved file, so it matches what the macro gives): halves 81.3 x 143.5 x 23.7 mm, 36.5 and 37.5 cm^3; tip 8 x 8 x 18 mm, 0.65 cm^3.
 Run it in FreeCAD after `build_probe.py`; re-export after any parameter change.
+
+## Weak pillars fixed, with triangle fins (2026-10-22)
+The user's first printed half showed a grip pillar cracking away at its base. Cause (my error): the screw-head recess was cut 3.0 mm deep from the outside but the
+wall is only 2.5 mm, so it cut 0.5 mm into the pillar and left a ring only 0.4 mm thick (8.3 mm^2) joining the pillar to the wall. Fixed two ways:
+(1) `CB_DEPTH` 2.0 mm (recess stays inside the wall; the script warns if it is deeper than the wall); (2) three triangular fins per grip pillar (along the grip both
+ways and outward, never toward the wires and jack): `GUSSET_L` 6, `GUSSET_H` 8, `GUSSET_T` 1.2 (slope under 45 degrees, so no supports). Pillar neck at the wall is now
+51 mm^2 (was 8.3). Screws: nose M3 x 12, ears M3 x 10 (8 ok), grip M3 x 25 (20 ok). Checked: single solids, no overlaps, wire path clear. STEP files re-exported.
+The user's tree(auto) supports looked like barnacles (about 30 hollow towers under the arched ceiling): see the print notes.

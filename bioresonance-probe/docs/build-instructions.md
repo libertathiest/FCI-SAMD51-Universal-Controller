@@ -24,6 +24,9 @@ Open `BioResonance-Probe.FCStd` in FreeCAD, run the `build_probe.py` macro once,
 - **Slicer settings for strong bosses:** 4 wall loops (perimeters), 3 or more top and bottom layers, 40 to 50 percent infill (gyroid or cubic),
   and no "thin wall" shortcuts. The screw columns in the grip run through the whole wall, so they print as solid columns standing up
   from the bed. Slow the first layers if the bed grip is poor.
+- **Bambu Studio (A1) settings that worked on the ATmega32U4 case:** printer Bambu Lab A1 with the **0.4** nozzle, process `0.20mm Standard @BBL A1`, filament
+  PLA Basic for a fit test (PETG for the finished probe), Strength tab: wall loops 6 and sparse infill 15%, Support tab: enable support, type tree(auto).
+  Import the `_print.step` files, do not auto-orient, slice, and check the layer slider: supports inside the cavity, nothing floating.
 - **Test the bosses before you trust them:** on the first half, run an M3 screw into a grip column and out again three times, then pull on the
   screw with pliers. The column should not move or crack. If a column or a thread gives way, raise the wall loops, lower `PILOT_D` to 2.6 or
   use a longer screw.
@@ -61,7 +64,7 @@ Work with the left half open on the bench.
 3. Lay the shaft through both bushings and the speaker in its pocket, with the pads at the bottom. Drop the **heat-sink disc** in
    behind it, with its notch at the bottom.
 4. Route the wires down the 6 mm hole into the grip, so they lie loose inside it. Leave a little slack.
-5. Close the right half. The nose screws go in first (the two M3 x 12), then the ears (M3 x 8), then the four grip screws (M3 x 20).
+5. Close the right half. The nose screws go in first (the two M3 x 12), then the ears (M3 x 10), then the four grip screws (M3 x 25).
    The self-tappers cut their own thread in the right half: screw them in snugly, no force. Do not overtighten.
 
 ## 6. Test

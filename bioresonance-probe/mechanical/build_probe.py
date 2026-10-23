@@ -98,6 +98,11 @@ JACK_RECESS = 2.5             # flange recess depth inside the butt (35PRM3 flan
 # solder lugs 6.3 past the body, knurled nut 9.5 x 2.0, plug bore 3.6 - reference part only
 # screws (M3 self-tappers)
 BOSS_D, PILOT_D, CLEAR_D, HEAD_D = 7.0, 2.7, 3.4, 6.2
+CB_DEPTH = 2.0                # screw-head recess depth from the outside: must stay under the wall (2.5), or the pillar is cut off at its base
+GUSSET_ON = 1                 # triangular fins joining each grip pillar to the wall
+GUSSET_L = 6.0                # fin length out from the pillar, along the wall
+GUSSET_H = 8.0                # fin height along the pillar (L < H keeps the slope under 45 degrees: no supports)
+GUSSET_T = 1.2                # fin thickness (3 wall loops)
 NOSE_SCREW_Y = 9.5            # nose screws above and below the shaft bore
 EAR_ON = 1                    # two screw ears on top of the head (0 = none)
 EAR_D = 7.0
@@ -145,7 +150,9 @@ PARAMS = [
     ("BUTT_PANEL_T", "wall left at the 3.5 mm jack"),
     ("JACK_HOLE_D", "3.5 mm jack bushing hole"), ("JACK_SPOT_D", "jack flange recess"),
     ("BOSS_D", "screw column diameter"), ("PILOT_D", "M3 pilot hole"), ("CLEAR_D", "M3 clearance hole"),
-    ("HEAD_D", "M3 screw head counterbore"),
+    ("HEAD_D", "M3 screw head counterbore"), ("CB_DEPTH", "screw-head recess depth (keep under the wall)"),
+    ("GUSSET_ON", "triangle fins on the grip pillars (0/1)"), ("GUSSET_L", "fin length along the wall"),
+    ("GUSSET_H", "fin height along the pillar"), ("GUSSET_T", "fin thickness"),
     ("EAR_ON", "screw ears on top of the head (0/1)"), ("EAR_D", "ear diameter"),
     ("WIRE_D", "wire hole speaker chamber to grip"),
     ("WIRE_Z", "wire hole position from the speaker back face (- = behind)"),
@@ -409,7 +416,7 @@ def build_half(base, sg):
         if sg < 0:                    # clearance + counterbore from the outside
             SCREWS.append((y, z, x_out, end, check_skin))
             c = Part.makeCylinder(CLEAR_D / 2, x_out + 2.5, V(-(x_out + 2.0), y, z), V(1, 0, 0))
-            cb = Part.makeCylinder(HEAD_D / 2, 5.0, V(-(x_out + 2.0), y, z), V(1, 0, 0))
+            cb = Part.makeCylinder(HEAD_D / 2, 2.0 + CB_DEPTH, V(-(x_out + 2.0), y, z), V(1, 0, 0))
             cuts.append(c.fuse(cb))
         else:                         # blind pilot
             cuts.append(Part.makeCylinder(PILOT_D / 2, max(end, 1.0) + 0.5, V(-0.5, y, z), V(1, 0, 0)))
@@ -443,6 +450,19 @@ def build_half(base, sg):
             col = stub(BOSS_D / 2, c.y, c.z, xo + 1.0).common(outer)         # new: runs through the whole wall to the outer skin
             EMBED.append((base.common(col_old).Volume, base.common(col).Volume))
             half = half.fuse(col)
+            if GUSSET_ON:                                                    # triangle fins: pillar to wall
+                x_in = xw - 0.8                                              # wall's inner surface at the pillar
+                sx = -1.0 if sg < 0 else 1.0
+                Tn, Nn = tangent(s_), normal(s_)
+                for u in (Tn, Tn * -1.0, Nn * (1.0 if d > 0 else -1.0)):     # along the grip both ways, and away from the centre line
+                    w = u.cross(V(1, 0, 0)); w.normalize()
+                    r0, r1 = BOSS_D / 2 - 0.3, BOSS_D / 2 + GUSSET_L
+                    base_pt = V(0, c.y, c.z)
+                    pts = [base_pt + u * r0 + V(sx * (x_in + 1.0), 0, 0), base_pt + u * r1 + V(sx * (x_in + 1.0), 0, 0),
+                           base_pt + u * r0 + V(sx * (x_in - GUSSET_H), 0, 0)]
+                    fin = Part.Face(Part.makePolygon(pts + [pts[0]])).extrude(w * GUSSET_T)
+                    fin.translate(w * (-GUSSET_T / 2))
+                    half = half.fuse(fin.common(outer))                      # never past the outside
             hole(c.y, c.z, xo)
     for c in cuts:
         half = half.cut(c)
@@ -621,7 +641,7 @@ for rn, rs in refs:
             msg = f"INTERFERENCE {rn} x {sn}: {v:.2f} mm^3"
             print(msg); App.Console.PrintWarning(msg + "\n")
 print("Screw room (M3, head recessed 3 mm, pilot blind): " +
-      ", ".join(f"{end + xo - 3.0:.1f}" for _, _, xo, end, _c in SCREWS) + " mm  (nose, nose, ears, columns)")
+      ", ".join(f"{end + xo - CB_DEPTH:.1f}" for _, _, xo, end, _c in SCREWS) + " mm  (nose, nose, ears, columns)")
 print(f"Shaft position: rear face at Z {Z_SHAFT_B:.1f} (seated on the hub), M5 tapped {SHAFT_TAP_DEPTH:.1f} deep in the plug")
 # loose parts against each other (touching is fine, overlapping is not)
 names_ = [n for n, _ in refs]
@@ -645,6 +665,10 @@ for y_, z_, xo_, end_, chk_ in SCREWS:
     for ang in range(0, 360, 90):
         pt = V(end_, y_ + 1.35 * math.cos(math.radians(ang)), z_ + 1.35 * math.sin(math.radians(ang)))
         worst = min(worst, skin.distToShape(Part.Vertex(pt))[0])
+neck_old = math.pi * ((BOSS_D / 2) ** 2 - (HEAD_D / 2) ** 2)           # the old 3 mm recess left only this ring at the pillar base
+neck_new = math.pi * ((BOSS_D / 2) ** 2 - (CLEAR_D / 2) ** 2) + (3 * GUSSET_L * GUSSET_T if GUSSET_ON else 0.0)
+print(f"Pillar neck at the wall: {neck_new:.0f} mm^2 now ({'with 3 fins' if GUSSET_ON else 'no fins'}), the old recess left {neck_old:.1f} mm^2; "
+      f"recess depth {CB_DEPTH:.1f} against a {WALL:.1f} mm wall {'(ok)' if CB_DEPTH <= WALL - 0.4 else '(TOO DEEP: it cuts into the pillar)'}")
 if EMBED:
     print(f"Grip columns anchored in the wall: {min(n for _o, n in EMBED):.0f} mm^3 least (the old stub-in design had {min(o for o, _n in EMBED):.0f}); "
           f"each now runs through the full wall thickness")
@@ -666,7 +690,7 @@ if HEATSINK_ON:
     print(f"  heat sink: Fischer ICK S R 28,5 x 6,5 (plate {CAP_D:.1f} x {CAP_T:.1f} mm, pins {PIN_H:.1f} mm) + {SPK_BACK_PAD:.1f} mm thermal pad")
 rooms = {}
 for kind, (_y, _z, xo, end, _c) in zip(kinds, SCREWS):                # one length per kind: the shortest room
-    rooms.setdefault(kind, []).append(end + xo - 3.0)
+    rooms.setdefault(kind, []).append(end + xo - CB_DEPTH)
 counts = {}
 for kind, rl in rooms.items():
     counts[(kind, std_screw(min(rl)))] = len(rl)
