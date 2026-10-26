@@ -59,9 +59,11 @@ uint32_t lastDraw = 0;
 bool csvSent = false;
 
 // ---------------------------------------------------------------- full-screen menus (ui::Menu)
-const char *const MAIN_ITEMS[] = { "Live flow (T)", "Diagnostics dump (D)", "Flow set-up (Z)", "Delta R (B)", "Calibration Data (C)", "Saved dumps",
-                                  "Output Config (V)", "Meter mode", "Warm Reset (N)", "Totalizer Menu (S)", "Totalizer (W)", "K-factor (F)", "Cal Parameters (K)", "Advanced (Y)" };
-const char MAIN_KEYS[] = { 'L', 'D', 'Z', 'B', 'C', '#', 'V', 'M', 'N', 'S', 'W', 'F', 'K', 'Y' };     // the letter in each label is the meter's own command (Saved dumps and Meter mode are ours)   // K is the meter's own factory-level menu (password 357 or 639); M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data)
+// Read-only items first. Then the items that can write, by risk: no password, then 639, then the calibration items.
+const char *const MAIN_ITEMS[] = { "Live flow (T)", "Diagnostics dump (D)", "Delta R (B)", "Calibration Data (C)", "Saved dumps",
+                                  "Output Config (V)", "Meter mode", "Warm Reset (N)", "Flow set-up (Z)", "Totalizer Menu (S)", "Totalizer (W)",
+                                  "K-factor (F)", "Cal Parameters (K)", "Advanced (Y)" };
+const char MAIN_KEYS[] = { 'L', 'D', 'B', 'C', '#', 'V', 'M', 'N', 'Z', 'S', 'W', 'F', 'K', 'Y' };     // the letter in each label is the meter's own command (Saved dumps and Meter mode are ours)   // K is the meter's own factory-level menu (password 357 or 639); M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data)
 ui::Menu mMain = { MAIN_ITEMS, 14, 0, 0, true, 0 };
 
 
@@ -100,9 +102,11 @@ char dlgCmd = 0;                            // the meter command of the running 
 
 // The banner colour says how risky the command is: blue = no password or read only, orange = the 639 password
 // (Z, S, W), red = calibration changes (F K-factor, K coefficients).
+// Banner colour by the password the command needs: none = blue, 639 = orange, 357 = darker orange.
+constexpr uint16_t DARK_ORANGE = 0xC280;
 uint16_t riskBar(char cmd) {
-  if (cmd == 'F' || cmd == 'K' || cmd == 'Y') return ui::BAD;
-  if (cmd == 'Z' || cmd == 'S' || cmd == 'W') return ui::WARN;
+  if (cmd == 'K' || cmd == 'Y') return DARK_ORANGE;                 // 357
+  if (cmd == 'Z' || cmd == 'S' || cmd == 'W' || cmd == 'F') return ui::WARN;   // 639
   return ui::ACCENT;
 }
 uint16_t dlgBar = ui::ACCENT;                // banner of the open dialog
@@ -221,8 +225,12 @@ void drawList(ui::Menu &m, const char *title, const char *tag, const char *hint)
   say(hint);
 }
 
+// The highlighted row takes the banner colour of the item it lands on: blue, orange (639) or darker orange (357).
+void mainMenuColour() { mMain.selColour = riskBar(MAIN_KEYS[mMain.selected]); }
+
 void toMenu() {
   screen = SC_MENU;
+  mainMenuColour();
   drawList(mMain, "ST51 / FC88", "", "Turn: choose   Push: open   Panel: products");
 }
 
@@ -951,7 +959,7 @@ void drawTechList() {
 void drawTechValue() {
   const TechVar &v = TECH[techIdx];
   screen = SC_TECH_VALUE;
-  ui::clear(); ui::header(v.name, "VALUE", ui::FG, ui::BAD);
+  ui::clear(); ui::header(v.name, "VALUE", ui::FG, ui::WARN);
   char b[24];
   // the current value: dim, no box (it is not being changed)
   ui::put(ui::FNT_TEXTB, 12, 34, 150, 22, "Now", ui::DIM, ui::AL_LEFT, ui::BG);
@@ -967,7 +975,7 @@ void drawTechValue() {
 
 void drawTechType() {
   screen = SC_TECH_TYPE;
-  ui::clear(); ui::header(TECH[techIdx].name, "TYPE", ui::FG, ui::BAD);
+  ui::clear(); ui::header(TECH[techIdx].name, "TYPE", ui::FG, ui::WARN);
   edLen = 0; ed[0] = 0; palSel = 1;                                      // start empty, on the first digit
   drawEditValue();
   say("Turn: pick   Push: add or SEND   Panel: cancel");
@@ -976,7 +984,7 @@ void drawTechType() {
 void drawTechConfirm() {
   const TechVar &v = TECH[techIdx];
   screen = SC_TECH_CONFIRM;
-  ui::clear(); ui::header(v.name, "CONFIRM", ui::FG, ui::BAD);
+  ui::clear(); ui::header(v.name, "CONFIRM", ui::FG, ui::WARN);
   char b[64]; snprintf(b, sizeof b, "Write %.5f to the meter? It was %.5f.", techNew, techCur);
   ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 2, b, ui::FG);
   setChoices(TECH_YN, 2, 1, 110, 28);                  // (No) is the highlight: the safe answer
@@ -985,7 +993,7 @@ void drawTechConfirm() {
 
 void drawTechResult() {
   screen = SC_TECH_RESULT;
-  ui::clear(); ui::header(TECH[techIdx].name, techOk ? "DONE" : "CHECK", ui::FG, ui::BAD);
+  ui::clear(); ui::header(TECH[techIdx].name, techOk ? "DONE" : "CHECK", ui::FG, ui::WARN);
   ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 3, techMsg, techOk ? ui::OK : ui::WARN);
   setChoices(TECH_BACK, 1, 0, 150, 28);
   say("Push: back to the list");
@@ -998,7 +1006,7 @@ void techFail(const char *msg) {
 
 void techStart(int i) {
   techIdx = i; techOp = TO_READ; screen = SC_TECH_BUSY;
-  ui::clear(); ui::header(TECH[i].name, "READ", ui::FG, ui::BAD);
+  ui::clear(); ui::header(TECH[i].name, "READ", ui::FG, ui::WARN);
   say("Reading the meter ...");
   session.cliCommand(TECH[i].read);
 }
@@ -1006,7 +1014,7 @@ void techStart(int i) {
 void techWrite() {
   char cmd[32]; snprintf(cmd, sizeof cmd, "%s %.7f", TECH[techIdx].write, techNew);   // 7 decimals: a read value written back is not changed
   techOp = TO_WRITE; screen = SC_TECH_BUSY;
-  ui::clear(); ui::header(TECH[techIdx].name, "WRITE", ui::FG, ui::BAD);
+  ui::clear(); ui::header(TECH[techIdx].name, "WRITE", ui::FG, ui::WARN);
   say("Writing to the meter ...");
   session.cliWriteWithPassword(cmd, "639");                    // the meter asks a password before a write; 639 is tried first
 }
@@ -1025,7 +1033,7 @@ void techDone() {
     if (session.result() != Session::R_OK) { techFail("The meter did not answer the write. Nothing was confirmed."); return; }
     if (session.cliPasswordRefused()) { techFail("The meter refused password 639 for the write. Nothing was written."); return; }   // a read-back would only show the old value
     techOp = TO_VERIFY; screen = SC_TECH_BUSY;
-    ui::clear(); ui::header(v.name, "CHECK", ui::FG, ui::BAD);
+    ui::clear(); ui::header(v.name, "CHECK", ui::FG, ui::WARN);
     say("Reading it back ...");
     session.cliCommand(v.read);
     return;
@@ -1120,7 +1128,7 @@ void input(board::Event e) {
       break;
     case SC_MENU:
       if (e.type == board::EV_PANEL) { modeFromExit = true; drawModeSet(); }   // only reaches here when the meter was switched to RS-232 (atTop is false then): offer to put it back
-      else if (e.type == board::EV_TURN) { if (ui::menuTurn(mMain, e.clicks)) board::beep(2400, 3); }
+      else if (e.type == board::EV_TURN) { if (ui::menuTurn(mMain, e.clicks)) { mainMenuColour(); ui::menuDraw(mMain, true); board::beep(2400, 3); } }
       else if (e.type == board::EV_PRESS && session.op() == Session::OP_IDLE) {
         board::beep(1500, 30);
         pressMenuKey(MAIN_KEYS[mMain.selected], MAIN_ITEMS[mMain.selected]);
