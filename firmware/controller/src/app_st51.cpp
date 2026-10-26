@@ -106,6 +106,14 @@ uint16_t riskBar(char cmd) {
   return ui::ACCENT;
 }
 uint16_t dlgBar = ui::ACCENT;                // banner of the open dialog
+// The meter ignores ESC on V, K and Z: every question must be answered to the end. The screens say so instead of offering ESC or abandon.
+bool noEsc() { return dlgCmd == 'V' || dlgCmd == 'K' || dlgCmd == 'Z'; }
+// The note sits in the body of the screen (not the status bar at the bottom), bold, two lines.
+void noEscNote() {
+  ui::tft.fillRect(0, 150, 320, 52, ui::BG);
+  ui::wrap(ui::FNT_BOLD, 12, 150, 296, 22, 2, "Meter has no ESC here: answer every question.", ui::WARN);
+}
+
 // FC88 style answer row:  "Change?   (Y)  (N)"  with the highlight on (N) by default; the pills sit at the right of the question line
 int16_t ynY = 0;
 void drawYn() {                                              // (Y) (N) (ESC) along the right edge; ESC is what the FC88's own key would send
@@ -127,21 +135,18 @@ int16_t contY = 150;
 void drawCont() {
   static const char *const LBL[2] = { "(Continue)", "(ESC)" };
   static const int16_t X[2] = { 96, 240 }, W[2] = { 138, 72 };
-  for (int i = 0; i < 2; i++) {
+  for (int i = 0; i < (noEsc() ? 1 : 2); i++) {
     bool on = i == ch.sel;
     ui::tft.fillRoundRect(X[i], contY, W[i], 26, 5, on ? ui::ACCENT : ui::PANEL);
     ui::put(ui::FNT_BOLD, X[i], contY, W[i], 26, LBL[i], on ? ui::FG : 0xC618, ui::AL_CENTER);
   }
 }
 bool turnCont(int16_t clicks) {
-  int s = ch.sel + clicks; if (s < 0) s = 0; if (s > 1) s = 1;
+  int s = ch.sel + clicks; if (s < 0) s = 0; if (s > (noEsc() ? 0 : 1)) s = noEsc() ? 0 : 1;
   if (s == ch.sel) return false;
   ch.sel = (uint8_t)s; drawCont(); return true;
 }
 // the meter's lines, then the last one with "(Y/N)>" cut off and the (Y) (N) pills beside it (below it when it is long)
-// The meter ignores ESC on V and on K (K must be answered to its end, so the note says so instead of offering ESC).
-bool noEsc() { return dlgCmd == 'V' || dlgCmd == 'K'; }
-
 void drawYnLines(const Info &r, int maxLines) {
   int first = r.nLines > maxLines ? r.nLines - maxLines : 0; int16_t y = 34;
   for (int i = first; i < r.nLines; i++) {
@@ -174,8 +179,9 @@ const char *const WARM_ITEMS[] = { "Keep the meter running", "Warm reset now" };
 const char *const KWARN_ITEMS[] = { "Go back", "Continue to the K menu" };
 char warnKey = 0;                               // which command the SC_WARM confirmation is for: 'N' warm reset, 'K' cal parameters
 const char *const TEXT_ITEMS[] = { "Send ENTER", "Back to meter menu (ESC)" };
-const char *const READING_ITEMS[] = { "Back to meter menu" };      // the meter is streaming live flow: only ENTER leaves it, ESC leaves it silent until a power cycle
-const char *const ABANDON_ITEMS[] = { "Keep going", "Abandon and go back" };
+const char *const READING_ITEMS[] = { "Back to meter menu" };
+const char *const Z_BACK_ITEMS[] = { "Back to main menu" };   // Z finished: the meter keeps streaming; this button ends the stream and goes to the main menu      // the meter is streaming live flow: only ENTER leaves it, ESC leaves it silent until a power cycle
+const char *const ABANDON_ITEMS[] = { "Keep going", "(ESC)  Leave the dialog" };   // the same as the (ESC) choice on the Y/N rows
 
 // ---------------------------------------------------------------- dialog state
 bool passMenu = false;                         // the menu on screen is the password pick-list (its last row types a code)
@@ -194,7 +200,11 @@ constexpr int CH_N = 60;                        // chart history
 float hist[CH_N]; uint8_t histN = 0; uint32_t lastGroups = 0;
 constexpr int16_t CX = 8, CY = 158, CW = 304, CHH = 44;
 
-void say(const char *s, uint16_t c = ui::DIM) { ui::status(s, c); }
+// On a dialog where the meter has no ESC, Panel does nothing, so no hint may promise it: the status line keeps the note instead.
+void say(const char *s, uint16_t c = ui::DIM) {
+  if (screen == SC_DIALOG && noEsc() && strstr(s, "Panel")) { s = "No ESC here: answer each question."; c = ui::WARN; }
+  ui::status(s, c);
+}
 
 // ---------------------------------------------------------------- screens
 void drawConnect(const char *line = "Connecting to the meter ...") {
@@ -552,6 +562,13 @@ void drawDialogDigits() {
   say(lastReply.kind == K_PASSCODE ? "Turn: pick   Push: add or SEND   Panel: cancel" : "Turn pick  Push add/SEND  Hold spin  Panel cancel");
 }
 
+void askAbandon();
+// Panel on a dialog: the leave question, unless the meter has no ESC there (V, K, Z); then the note.
+void leaveOrNote() {
+  if (!noEsc()) { askAbandon(); return; }
+  if (dview == DV_YESNO) noEscNote(); else ui::status("No ESC here: answer each question.", ui::WARN);
+}
+
 void drawDialogWait() {
   dview = DV_WAIT;
   ui::clear();
@@ -602,7 +619,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
       }
       ui::clear(); ui::header(dlgTitle, "Y/N", ui::FG, dlgBar);
       drawYnLines(r, 5);                                      // every line the meter printed (a menu may show the current setting above its question)
-      say(dlgCmd == 'K' ? "Meter has no ESC here: answer every question to the end" : noEsc() ? "Turn: (Y) (N)  Push: send  Panel: cancel" : "Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
+      if (noEsc()) { noEscNote(); say("Turn: (Y) (N)  Push: send"); } else say("Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
       return;
     case K_PASSCODE: {
       if (!kAutoPass && (dlgCmd == 'Z' || dlgCmd == 'F' || dlgCmd == 'S' || dlgCmd == 'W' || dlgCmd == 'K' || dlgCmd == 'Y')) {
@@ -642,7 +659,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
         }
         ui::put(ui::FNT_TEXTB, 12, y, 124, 24, "Use this one?", ui::FG, ui::AL_LEFT);
         ynY = y - 1; ch.items = YN_ITEMS; ch.n = noEsc() ? 2 : 3; ch.sel = 1; drawYn();
-        say(dlgCmd == 'K' ? "Meter has no ESC here: answer every question to the end" : noEsc() ? "Turn: (Y) (N)  Push: send  Panel: cancel" : "Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
+        if (noEsc()) { noEscNote(); say("Turn: (Y) (N)  Push: send"); } else say("Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
         return;
       }
       spinV = 0; edLen = 0; ed[0] = 0; palSel = 1;
@@ -655,14 +672,19 @@ void showReply(const Info &r) {                 // the meter said something: sho
       ui::header(dlgTitle, r.kind == K_EMPTY ? "NO REPLY" : "TEXT", ui::FG, dlgBar);
       if (r.kind == K_EMPTY) ui::put(ui::FNT_BOLD, 12, 34, 296, 24, "No reply from the meter.", ui::BAD, ui::AL_LEFT);
       else if (r.kind == K_READING) {              // the meter went back to live flow: the dialog is over
-        ui::put(ui::FNT_BOLD, 12, 34, 296, 24, "Done: live flow again", ui::FG, ui::AL_LEFT);
-        for (int i = 0; i < r.nReadings && i < 3; i++) { char b[40]; snprintf(b, sizeof b, "%.3f %s", r.readings[i].value, r.readings[i].unit); ui::put(ui::FNT_TEXTB, 12, 84 + i * 20, 296, 20, b, ui::DIM, ui::AL_LEFT); }
+        ui::put(ui::FNT_BOLD, 12, 34, 296, 24, dlgCmd == 'Z' ? "Completed Z entry." : "Done: live flow again", ui::FG, ui::AL_LEFT);
+        if (dlgCmd == 'Z') {                                  // the live stream the meter goes to after Z: boxed and labelled
+          ui::put(ui::FNT_TEXTB, 12, 62, 296, 16, "Live stream", ui::DARK_YELLOW, ui::AL_LEFT);
+          ui::tft.drawRoundRect(8, 80, 304, 66, 6, ui::ACCENT);
+        }
+        for (int i = 0; i < r.nReadings && i < 3; i++) { char b[40]; snprintf(b, sizeof b, "%.3f %s", r.readings[i].value, r.readings[i].unit); ui::put(ui::FNT_TEXTB, 12, (dlgCmd == 'Z' ? 88 : 84) + i * 20, 296, 20, b, ui::DIM, ui::AL_LEFT); }
       }
       else if (r.kind == K_CONTINUE) ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 3, r.prompt, ui::FG);
       else for (int i = 0; i < r.nLines && i < 5; i++) ui::put(ui::FNT_TEXTB, 12, 34 + i * 20, 296, 20, r.lines[i], ui::FG, ui::AL_LEFT);
-      if (r.kind == K_READING) setChoices(READING_ITEMS, 1, 0, 150, 24);
-      else { ch.items = TEXT_ITEMS; ch.n = 2; ch.sel = 0; contY = 160; drawCont(); }
-      say(r.kind == K_READING ? "Push: back to the meter menu" : "Turn: (Continue) (ESC)  Push: send  Panel: cancel");
+      if (r.kind == K_READING && dlgCmd == 'Z') setChoices(Z_BACK_ITEMS, 1, 0, 150, 24);
+      else if (r.kind == K_READING) setChoices(READING_ITEMS, 1, 0, 150, 24);
+      else { ch.items = TEXT_ITEMS; ch.n = noEsc() ? 1 : 2; ch.sel = 0; contY = 160; drawCont(); }
+      say(r.kind == K_READING && dlgCmd == 'Z' ? "Push: back to main menu" : r.kind == K_READING ? "Push: back to the meter menu" : "Turn: (Continue) (ESC)  Push: send  Panel: cancel");
       return;
   }
 }
@@ -831,12 +853,12 @@ void dialogInput(board::Event e) {
         if (passMenu && mDlg.selected == mDlg.count - 1) { passMenu = false; edLen = 0; ed[0] = 0; palSel = 1; drawDialogDigits(); }   // type another code
         else sendAnswer(optKey[mDlg.selected]);
       }
-      else if (e.type == board::EV_PANEL) askAbandon();
+      else if (e.type == board::EV_PANEL) leaveOrNote();
       break;
     case DV_YESNO:
       if (e.type == board::EV_TURN) { if (turnYn(e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) { board::beep(1500, 30); if (ch.sel == 2) { abandon(); break; } sendAnswer(pickMode ? (ch.sel == 0 ? pickKey : "") : ch.sel == 0 ? "Y" : lastReply.enterIsNo ? "" : "N"); }
-      else if (e.type == board::EV_PANEL) { if (dlgCmd == 'K') ui::status("Meter has no ESC here: answer every question to the end", ui::WARN); else askAbandon(); }
+      else if (e.type == board::EV_PANEL) leaveOrNote();
       break;
     case DV_PASS:
       if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
@@ -845,12 +867,12 @@ void dialogInput(board::Event e) {
         if (ch.sel == 2) { edLen = 0; ed[0] = 0; palSel = 1; drawDialogDigits(); }       // type another code
         else sendAnswer(optKey[ch.sel]);
       }
-      else if (e.type == board::EV_PANEL) askAbandon();
+      else if (e.type == board::EV_PANEL) leaveOrNote();
       break;
     case DV_CHOOSE:
       if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) { board::beep(1500, 30); sendAnswer(optKey[ch.sel]); }
-      else if (e.type == board::EV_PANEL) askAbandon();
+      else if (e.type == board::EV_PANEL) leaveOrNote();
       break;
     case DV_EDIT:
       if (spinMode) {
@@ -863,7 +885,7 @@ void dialogInput(board::Event e) {
           spinV = v; drawSpinValue();
         } else if (e.type == board::EV_PRESS) { char b[16]; spinText(b, sizeof b); board::beep(1500, 30); sendAnswer(b); }
         else if (e.type == board::EV_LONG) { spinText(ed, sizeof ed); edLen = (uint8_t)strlen(ed); palSel = 0; board::beep(1800, 20); drawDialogDigits(); }
-        else if (e.type == board::EV_PANEL) askAbandon();
+        else if (e.type == board::EV_PANEL) leaveOrNote();
         break;
       }
       if (e.type == board::EV_LONG && lastReply.kind == K_VALUE) {                          // back to spinning
@@ -876,12 +898,12 @@ void dialogInput(board::Event e) {
         if (!strcmp(it, "SEND")) { if (edLen) { board::beep(1500, 30); sendAnswer(ed); } else board::beep(300, 100); }
         else if (!strcmp(it, "DEL")) { if (edLen) ed[--edLen] = 0; drawEditValue(); }
         else if (edLen < sizeof ed - 1) { ed[edLen++] = it[0]; ed[edLen] = 0; drawEditValue(); board::beep(1800, 10); }
-      } else if (e.type == board::EV_PANEL) askAbandon();
+      } else if (e.type == board::EV_PANEL) leaveOrNote();
       break;
     case DV_TEXT:
       if (e.type == board::EV_TURN) { if (lastReply.kind == K_READING ? turnChoices(e.clicks) : turnCont(e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) { board::beep(1500, 30); if (ch.sel == 0) sendAnswer(""); else abandon(); }
-      else if (e.type == board::EV_PANEL) { if (lastReply.kind == K_READING) sendAnswer(""); else askAbandon(); }   // live flow: ENTER, never ESC
+      else if (e.type == board::EV_PANEL) { if (lastReply.kind == K_READING) sendAnswer(""); else leaveOrNote(); }   // live flow: ENTER, never ESC
       break;
     case DV_ABANDON:
       if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
@@ -1126,7 +1148,7 @@ void input(board::Event e) {
       if (e.type == board::EV_TURN) {
         const TechVar &v = TECH[techIdx];
         int boost = e.clicks ? e.delta / e.clicks : 1; if (boost < 1) boost = 1;   // 1, 2, 4 or 8 from the turning speed
-        techNew += e.clicks * boost * boost * TECH_LSD;
+        techNew += e.clicks * boost * boost * boost * TECH_LSD;                     // 1, 8, 64 or 512 digits per click
         techNew = roundf(techNew * 100000.0f) / 100000.0f;               // stay on the 0.00001 grid
         if (!v.negative && techNew < 0) techNew = 0;
         if (techNew > 9999.0f) techNew = 9999.0f;

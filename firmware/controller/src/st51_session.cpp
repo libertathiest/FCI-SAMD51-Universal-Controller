@@ -135,7 +135,7 @@ void Session::cancelDump() {
 void Session::abort() { op_ = OP_IDLE; result_ = R_FAILED; deadline_ = 0; waitingEsc_ = false; rxLen_ = 0; lateUntil_ = 0; }
 
 void Session::send(const char *text) {
-  begin(OP_DIALOG, REPLY_MS);
+  begin(OP_DIALOG, 4000);                 // the meter can pause for a moment before it starts its live stream
   txLine(text);
 }
 

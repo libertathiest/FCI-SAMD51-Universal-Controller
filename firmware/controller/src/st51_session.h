@@ -63,7 +63,7 @@ class Session {
   void startDump();                // D, then ENTER for each parameter
   void cancelDump();
   void abort();                    // give up the current operation at once (the meter may still be inside a command: reconnect afterwards)
-  void send(const char *text);     // dialog: text + CR; the classified reply lands in reply()
+  void send(const char *text);     // dialog: text + CR; the classified reply lands in reply() (waits 4 s for it)
   void sendEsc();
   void sendEnter() { send(""); }
 
