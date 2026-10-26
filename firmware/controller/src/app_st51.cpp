@@ -42,7 +42,7 @@ uint32_t portNow(void *) { return millis(); }
 Session session(Io{ nullptr, portRead, portWrite, portNow });
 
 // ---------------------------------------------------------------- state
-enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MORE, SC_INFO, SC_MONITOR, SC_STOPPING,
+enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MORE, SC_INFO, SC_MONITOR, SC_DELTA, SC_STOPPING,
                         SC_DUMP_RUN, SC_DUMP_VIEW, SC_DIALOG, SC_WARM, SC_MODE_SET, SC_LEFT, SC_CAL, SC_SAVED };
 enum DView : uint8_t { DV_WAIT, DV_MENU, DV_YESNO, DV_EDIT, DV_TEXT, DV_ABANDON, DV_PASS, DV_CHOOSE };
 
@@ -63,9 +63,9 @@ bool csvSent = false;
 const char *const MAIN_ITEMS[] = { "Live flow", "Diagnostics dump", "Flow set-up (Z)", "Meter info", "More commands" };
 ui::Menu mMain = { MAIN_ITEMS, 5, 0, 0, true, 0 };
 
-const char *const MORE_ITEMS[] = { "V  Output config", "F  K-factor", "S  Totalizer menu", "W  Totalizer", "N  Warm reset", "M  Meter mode", "C  Calibration data", "#  Saved dumps", "K  Cal parameters" };
-const char MORE_KEYS[] = { 'V', 'F', 'S', 'W', 'N', 'M', 'C', '#', 'K' };     // K is the meter's own factory-level menu (password 357 or 639)     // M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data), not meter commands
-ui::Menu mMore = { MORE_ITEMS, 9, 0, 0, true, 0 };
+const char *const MORE_ITEMS[] = { "V  Output config", "F  K-factor", "S  Totalizer menu", "W  Totalizer", "N  Warm reset", "M  Meter mode", "C  Calibration data", "B  Delta R", "#  Saved dumps", "K  Cal parameters" };
+const char MORE_KEYS[] = { 'V', 'F', 'S', 'W', 'N', 'M', 'C', 'B', '#', 'K' };     // K is the meter's own factory-level menu (password 357 or 639)     // M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data), not meter commands
+ui::Menu mMore = { MORE_ITEMS, 10, 0, 0, true, 0 };
 
 char optText[MAX_OPTIONS][30];                  // the meter's own numbered menu
 const char *optPtr[MAX_OPTIONS];
@@ -342,6 +342,26 @@ void updateMonitor() {
     drawChart();
   }
   if (session.monitorStale(4000)) say("No data from the meter for 4 s", ui::WARN);
+  else say("Panel: stop and go back");
+}
+
+// ---- Delta R (B): its own screen, because the meter streams this instead of the live flow
+void drawDelta() {
+  screen = SC_DELTA;
+  ui::clear();
+  ui::header("Delta R", "B", ui::OK);
+  ui::put(ui::FNT_TEXTB, 12, 40, 200, 22, "Delta_r", ui::DARK_YELLOW, ui::AL_LEFT, ui::BG);
+  ui::put(ui::FNT_TEXTB, 12, 120, 200, 22, "Ref_r", ui::DARK_YELLOW, ui::AL_LEFT, ui::BG);
+  say("Panel: stop and go back");
+}
+
+void updateDelta() {
+  const Delta &d = session.delta();
+  char b[24];
+  if (!d.rows) { ui::put(ui::FNT_BOLD, 12, 66, 296, 30, "waiting for the meter ...", ui::DIM, ui::AL_LEFT, ui::BG); return; }
+  snprintf(b, sizeof b, "%.2f", d.delta); ui::put(ui::FNT_BOLD, 12, 66, 296, 40, b, ui::FG, ui::AL_LEFT, ui::BG);
+  snprintf(b, sizeof b, "%.2f", d.ref);   ui::put(ui::FNT_BOLD, 12, 146, 296, 40, b, ui::FG, ui::AL_LEFT, ui::BG);
+  if (millis() - d.lastMs > 4000) say("No data from the meter for 4 s", ui::WARN);
   else say("Panel: stop and go back");
 }
 
@@ -777,6 +797,9 @@ void run() {
     case SC_MONITOR:
       if (now - lastDraw >= 200) { lastDraw = now; updateMonitor(); }
       break;
+    case SC_DELTA:
+      if (now - lastDraw >= 200) { lastDraw = now; updateDelta(); }
+      break;
     case SC_STOPPING:
       if (session.op() == Session::OP_IDLE) toMenu();
       break;
@@ -962,6 +985,7 @@ void input(board::Event e) {
         if (MORE_KEYS[mMore.selected] == 'K') startDialog("K", "K  Cal parameters");      // straight to the meter's own question; the Z-reset warning sits on the password screen
         else if (MORE_KEYS[mMore.selected] == '#') startSaved();
         else if (MORE_KEYS[mMore.selected] == 'C') startCal();
+        else if (MORE_KEYS[mMore.selected] == 'B') { drawDelta(); session.startDelta(); }
         else if (MORE_KEYS[mMore.selected] == 'M') { modeFromExit = false; drawModeSet(); }
         else if (MORE_KEYS[mMore.selected] == 'N') {                // warm reset: confirm first, the meter may not ask
           screen = SC_WARM; warnKey = 'N';
@@ -982,6 +1006,9 @@ void input(board::Event e) {
       break;
     case SC_MONITOR:
       if (e.type == board::EV_PANEL) { screen = SC_STOPPING; ui::banner("Stopping ...", ui::DIM); session.stopMonitor(); }
+      break;
+    case SC_DELTA:
+      if (e.type == board::EV_PANEL) { screen = SC_STOPPING; ui::banner("Stopping ...", ui::DIM); session.stopDelta(); }
       break;
     case SC_STOPPING:
       break;

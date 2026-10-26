@@ -103,6 +103,12 @@ void Session::startMonitor() {
   txLine("T");
 }
 
+void Session::startDelta() {
+  begin(OP_DELTA, 0);
+  deadline_ = 0; dLen_ = 0; delta_ = Delta();
+  txLine("B");
+}
+
 void Session::stopMonitor() {
   begin(OP_LEAVE_MONITOR, REPLY_MS);
   tx("\r", 1);
@@ -131,6 +137,30 @@ void Session::send(const char *text) {
 void Session::sendEsc() {
   begin(OP_DIALOG, 600);
   tx("\x1b", 1);
+}
+
+// ---------------------------------------------------------------- Delta R stream (B)
+// Rows are "216.56, 1123.09" (Delta_r, Ref_r), one per line, after the heading "B: Delta_r, Ref_r". Anything else is ignored.
+void Session::feedDelta(const char *b, size_t n) {
+  uint32_t now = io_.now(io_.ctx);
+  for (size_t i = 0; i < n; i++) {
+    unsigned char c = (unsigned char)b[i];
+    if (c == '\r' || c == '\n') {
+      if (!dLen_) continue;
+      dLine_[dLen_] = 0; dLen_ = 0;
+      char *e; const char *p = dLine_;
+      while (*p == ' ') p++;
+      float d = strtof(p, &e);
+      if (e == p) continue;                                   // the heading or an echo
+      const char *q = e; while (*q == ' ' || *q == ',') q++;
+      if (q == e) continue;
+      char *f; float r = strtof(q, &f);
+      if (f == q) continue;
+      delta_.delta = d; delta_.ref = r; delta_.rows++; delta_.lastMs = now;
+      continue;
+    }
+    if (c >= 0x20 && c < 0x7F && dLen_ < sizeof dLine_ - 1) dLine_[dLen_++] = (char)c;   // ESC and control bytes are dropped
+  }
 }
 
 // ---------------------------------------------------------------- monitor stream (T)
@@ -185,6 +215,7 @@ void Session::service() {
   if (waitingEsc_ && now >= escAt_) { tx("\r", 1); waitingEsc_ = false; deadline_ = now + MODE_MS; }
   char b[64]; size_t n = io_.read(io_.ctx, b, sizeof b);
   if (op_ == OP_MONITOR) { if (n) feedMonitor(b, n); return; }
+  if (op_ == OP_DELTA) { if (n) feedDelta(b, n); return; }
   if (n) {
     if (rxLen_ + n > sizeof rx_) {                             // keep the newest bytes
       size_t drop = rxLen_ + n - sizeof rx_;

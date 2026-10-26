@@ -30,6 +30,10 @@ struct Monitor {
   uint32_t lastMs;                                         // time of the last complete group
 };
 
+struct Delta {                                             // B: the Delta R balance the meter streams (Delta_r, Ref_r)
+  float delta, ref; uint32_t rows; uint32_t lastMs;
+};
+
 struct DumpEntry { char name[20]; char value[24]; };
 constexpr int DUMP_MAX = 128;
 
@@ -38,7 +42,7 @@ class Session {
   explicit Session(const Io &p) : io_(p) {}
   void service();                                          // call as often as possible
 
-  enum Op : uint8_t { OP_IDLE, OP_CONNECT, OP_RS232, OP_IDENTITY, OP_MONITOR, OP_LEAVE_MONITOR, OP_DUMP, OP_DIALOG, OP_CAL, OP_CLI };
+  enum Op : uint8_t { OP_IDLE, OP_CONNECT, OP_RS232, OP_IDENTITY, OP_MONITOR, OP_DELTA, OP_LEAVE_MONITOR, OP_DUMP, OP_DIALOG, OP_CAL, OP_CLI };
   enum Conn : uint8_t { C_UNKNOWN, C_READY, C_MODE_MENU, C_NO_REPLY, C_ODD, C_STUCK };   // C_STUCK: the meter answers "ESC 04 @@@"; any operation ends R_FAILED with it
   enum Result : uint8_t { R_NONE, R_OK, R_FAILED };
 
@@ -50,6 +54,9 @@ class Session {
   const char *cliText() const { return cliOut_; }
   void readCal();                  // Y, 357, then the read-only reads of the Cal Flow Data fields (MinFlow ... C2[5]); no write is ever sent
   void startMonitor();             // T
+  void startDelta();               // B: the meter streams Delta_r, Ref_r rows until ENTER
+  const Delta &delta() const { return delta_; }
+  void stopDelta() { stopMonitor(); }   // one ENTER, expect "menu: >"
   void stopMonitor();              // one ENTER, expect "menu: >"
   void startDump();                // D, then ENTER for each parameter
   void cancelDump();
@@ -102,6 +109,8 @@ class Session {
   Info reply_; bool replyFresh_ = false;
   Identity id_ = {};
   Monitor mon_ = {};
+  Delta delta_ = {}; char dLine_[32]; uint8_t dLen_ = 0;
+  void feedDelta(const char *b, size_t n);
   uint8_t gIdx_ = 0; bool gActive_ = false; char gLine_[32]; uint8_t gLen_ = 0; float gv_[3]; char gunit_[12]; char tunit_[12];
   DumpEntry dump_[DUMP_MAX]; int nDump_ = 0; bool dumpDone_ = false; char dumpNote_[40];
   char sent_[24] = "";                                    // the last text sent: the meter echoes it
