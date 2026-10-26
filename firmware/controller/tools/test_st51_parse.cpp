@@ -58,6 +58,8 @@ int main() {
   T("K RTD question",        "RTD_SLP_385 is\r\nON, turn OFF ?>", K_YESNO);
   T("empty",                 "\x1b[2J", K_EMPTY);
   T("reading is not a menu", "0.000 SCFM\n-12.5 SCFM", K_READING);
+  T("F: 7 lines, the question is last", "639\r\nChanging KFactor\r\nresets Totalizer\r\nand Rollover\r\nKFactor1: \r\n 0.0000\r\nChange? (Y/N)>", K_YESNO);
+  T("six-line reply (no spare slot)", "alpha one\r\nbravo two\r\ncharlie 3\r\ndelta 4\r\necho five\r\nfoxtrot six>", K_UNKNOWN);
 
   // endsWithPrompt: reply complete?
   const char *a = "Refr Offset:  \n -14.77272>"; printf("%s endsWithPrompt D-reply\n", endsWithPrompt(a, strlen(a)) ? "ok  " : "FAIL"); if (!endsWithPrompt(a, strlen(a))) fails++;

@@ -166,12 +166,29 @@ int main() {
     p.write = [](void *, const char *, size_t) {};
     p.now = [](void *c) -> uint32_t { return ((Script *)c)->clock; };
     Session s(p); s.send("639");
-    for (uint32_t t = 0; t < 1500; t++) { sc.clock++; s.service(); }
+    for (uint32_t t = 0; t < 2000; t++) { sc.clock++; s.service(); }      // a dialog reply without a prompt waits 1.5 s of silence
     CHECK(s.op() == Session::OP_IDLE && s.reply().kind == K_UNKNOWN && s.reply().nLines == 3, "Z warning arrives first (%s, %d lines)", kindName(s.reply().kind), s.reply().nLines);
     s.clearReplyFlag();
     for (uint32_t t = 0; t < 4000; t++) { sc.clock++; s.service(); }
     CHECK(s.replyFresh() && s.reply().kind == K_MENU && s.reply().nOptions == 2 && !strcmp(s.reply().options[0].key, "E") && !strcmp(s.reply().options[1].key, "M"),
           "  the question 4 s later shows as a menu: E=%s M=%s", s.reply().options[0].label, s.reply().options[1].label); }
+
+  // 15. recorded 2026-10-26 (F, K-factor, password 639): the warning, then the first question 0.8 s later. Both must be one reply,
+  //     so Continue (ENTER) can never answer KFactor1 before it is on screen.
+  { struct Script { uint32_t clock; size_t pos; } sc = { 0, 0 };
+    static const struct { uint32_t at; const char *text; } feed[] = {
+      { 20, "639\r\nChanging KFactor\r\nresets Totalizer\r\nand Rollover\r\n" }, { 800, "KFactor1: \r\n 0.0000\r\nChange? (Y/N)>" } };
+    static size_t fi, fo; fi = 0; fo = 0;
+    Io p; p.ctx = &sc;
+    p.read = [](void *c, char *b, size_t) -> size_t { Script *x = (Script *)c;
+      if (fi < 2 && x->clock >= feed[fi].at) { if (fo < strlen(feed[fi].text)) { b[0] = feed[fi].text[fo++]; return 1; } fi++; fo = 0; } return 0; };
+    p.write = [](void *, const char *, size_t) {};
+    p.now = [](void *c) -> uint32_t { return ((Script *)c)->clock; };
+    Session s(p); s.send("639");
+    for (uint32_t t = 0; t < 3000; t++) { sc.clock++; s.service(); }
+    CHECK(s.op() == Session::OP_IDLE && s.reply().kind == K_YESNO && !strcmp(s.reply().name, "") && strstr(s.reply().prompt, "KFactor1") != nullptr,
+          "F: warning and KFactor1 are one reply, first question is KFactor1 (%s)", s.reply().prompt);
+    CHECK(s.reply().nLines >= 2 && !strncmp(s.reply().lines[0], "Changing KFactor", 16), "  the warning stays above the question (%d lines)", s.reply().nLines); }
 
   printf("\n%d failure(s)\n", fails);
   return fails ? 1 : 0;

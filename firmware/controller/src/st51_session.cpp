@@ -10,6 +10,11 @@ namespace st51 {
 static const uint16_t REPLY_MS = 1500;      // wait for a reply
 static const uint16_t MODE_MS = 900;        // wait when probing for the letter menu / mode menu
 static const uint16_t ESC_GAP_MS = 150;     // between ESC and the ENTER that follows it
+static const uint16_t QUIET_MS = 300;       // silence that ends a reply without a prompt
+// A dialog reply that ends without a prompt may be a warning the meter follows with its first question after a pause
+// (F: "Changing KFactor ..." then "KFactor1 ... Change? (Y/N)>"). Finishing it early shows a Continue that sends ENTER,
+// and the meter reads that ENTER as No to the question, so the question is skipped. Wait longer before finishing.
+static const uint16_t DIALOG_QUIET_MS = 1500;
 
 const char *unitsName(int code) {
   static const char *const n[13] = { "SFPS", "SCFM", "SCFH", "LB/H", "GPM", "SMPS", "NCMH", "NCMM", "KG/H", "LPM", "SCMH", "NMPS", "SCMM" };   // 0..12: the ST75's own Z menu (2026-10-21); 11 = NMPS also seen in REU
@@ -197,7 +202,11 @@ void Session::service() {
   }
   if (waitingEsc_) return;
   uint32_t settle = op_ == OP_DUMP ? 0 : 5;                    // dump rows always end in '>': answer at once, the fastest the 9600 baud link allows
-  bool complete = rxLen_ && ((now - lastRx_ >= settle && endsWithPrompt(rx_, rxLen_)) || now - lastRx_ >= 300);
+  bool complete = rxLen_ && ((now - lastRx_ >= settle && endsWithPrompt(rx_, rxLen_)) || now - lastRx_ >= QUIET_MS);
+  if (complete && op_ == OP_DIALOG && !endsWithPrompt(rx_, rxLen_) && now - lastRx_ < DIALOG_QUIET_MS) {
+    Info probe; classify(rx_, rxLen_, probe, sent_);                  // plain text (a warning) waits for the meter's next question; readings do not
+    complete = probe.kind != K_UNKNOWN;
+  }
   if (complete) {
     classify(rx_, rxLen_, reply_, sent_); replyFresh_ = true;
     escT_ = false; for (size_t i = 0; i + 1 < rxLen_; i++) if (rx_[i] == 0x1B && rx_[i + 1] == 'T') { escT_ = true; break; }

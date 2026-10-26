@@ -150,15 +150,24 @@ void classify(const char *text, size_t n, Info &info, const char *echo) {
   size_t m = clean(text, n, buf);
   buf[m] = 0;
 
-  // split into trimmed, non-empty lines
-  char *p = buf;
-  while (*p && info.nLines < MAX_LINES) {
-    char *e = p; while (*e && *e != '\r' && *e != '\n') e++;
-    char save = *e; *e = 0;
-    char *t = ltrim(p); rtrim(t);
-    if (*t) { cpy(info.lines[info.nLines], LINE_LEN, t); info.nLines++; }
-    if (!save) break;
-    p = e + 1;
+  // split into trimmed, non-empty lines. A reply longer than MAX_LINES keeps its LAST lines: the question is at the end
+  // (the F menu: the echo, a warning, then "KFactor1: / 0.0000 / Change? (Y/N)>" is seven lines).
+  size_t total = 0, skip = 0;
+  for (int pass = 0; pass < 2; pass++) {
+    char *p = buf; size_t seen = 0;
+    while (*p) {
+      char *e = p; while (*e && *e != '\r' && *e != '\n') e++;
+      char line[LINE_LEN]; size_t ll = (size_t)(e - p); if (ll >= sizeof line) ll = sizeof line - 1;
+      memcpy(line, p, ll); line[ll] = 0;                               // a copy: the buffer keeps its text for the next pass
+      char *t = ltrim(line); rtrim(t);
+      if (*t) {
+        if (pass == 0) total++;
+        else if (seen++ >= skip && info.nLines < MAX_LINES) { cpy(info.lines[info.nLines], LINE_LEN, t); info.nLines++; }
+      }
+      if (!*e) break;
+      p = e + 1;
+    }
+    if (pass == 0) skip = total > MAX_LINES ? total - MAX_LINES : 0;
   }
   if (!info.nLines) return;
 
@@ -177,7 +186,7 @@ void classify(const char *text, size_t n, Info &info, const char *echo) {
     memmove(info.lines[0], info.lines[1], (size_t)(info.nLines - 1) * LINE_LEN);
     info.nLines--;
   }
-  memset(info.lines[info.nLines], 0, LINE_LEN);
+  if (info.nLines < MAX_LINES) memset(info.lines[info.nLines], 0, LINE_LEN);   // a full six-line reply has no spare slot
 
   char joined[LINE_LEN * MAX_LINES + MAX_LINES]; joined[0] = 0;       // all lines, not cut to the prompt size: "Y/N" may sit on the last line of a long menu
   for (uint8_t i = 0; i < info.nLines; i++) {
