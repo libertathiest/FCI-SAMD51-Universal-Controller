@@ -2,12 +2,11 @@
 //
 // All protocol work is in st51_session.* (tested on a PC against a simulated meter); this file is the screens:
 //   connect   finds the mode: ENTER, else ESC then ENTER for the mode menu; asks before switching to RS-232
-//   Live flow         T stream: flow, temperature, totalizer, strip chart with the 4-20 mA range
+//   Live flow         T stream: flow, temperature, totalizer, strip chart. The serial number (read once) is in the banner
 //   Diagnostics dump  D menu read into RAM, scroll it, push to send the CSV over USB
 //   Flow set-up (Z), More commands   a meter-driven dialog: whatever the meter prints is classified (menu / Y-N /
 //                     value / passcode / continue) and shown with the matching control. The user supplies every
 //                     answer; the controller never answers for them (a passcode is only pre-filled).
-//   Meter info        serial, units, line size, 4-20 mA range, read through the command line
 // Panel button = up one level.
 
 #include "app.h"
@@ -42,7 +41,7 @@ uint32_t portNow(void *) { return millis(); }
 Session session(Io{ nullptr, portRead, portWrite, portNow });
 
 // ---------------------------------------------------------------- state
-enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MORE, SC_INFO, SC_MONITOR, SC_DELTA, SC_STOPPING,
+enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MORE, SC_MONITOR, SC_DELTA, SC_LIVE_WAIT, SC_STOPPING,
                         SC_DUMP_RUN, SC_DUMP_VIEW, SC_DIALOG, SC_WARM, SC_MODE_SET, SC_LEFT, SC_CAL, SC_SAVED };
 enum DView : uint8_t { DV_WAIT, DV_MENU, DV_YESNO, DV_EDIT, DV_TEXT, DV_ABANDON, DV_PASS, DV_CHOOSE };
 
@@ -60,8 +59,8 @@ uint32_t lastDraw = 0;
 bool csvSent = false;
 
 // ---------------------------------------------------------------- full-screen menus (ui::Menu)
-const char *const MAIN_ITEMS[] = { "Live flow", "Diagnostics dump", "Flow set-up (Z)", "Meter info", "More commands" };
-ui::Menu mMain = { MAIN_ITEMS, 5, 0, 0, true, 0 };
+const char *const MAIN_ITEMS[] = { "Live flow", "Diagnostics dump", "Flow set-up (Z)", "More commands" };
+ui::Menu mMain = { MAIN_ITEMS, 4, 0, 0, true, 0 };
 
 const char *const MORE_ITEMS[] = { "V  Output config", "F  K-factor", "S  Totalizer menu", "W  Totalizer", "N  Warm reset", "M  Meter mode", "C  Calibration data", "B  Delta R", "#  Saved dumps", "K  Cal parameters" };
 const char MORE_KEYS[] = { 'V', 'F', 'S', 'W', 'N', 'M', 'C', 'B', '#', 'K' };     // K is the meter's own factory-level menu (password 357 or 639)     // M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data), not meter commands
@@ -293,16 +292,17 @@ void drawLeft(const char *l1, const char *l2, bool canTalk) {
 }
 
 // ---- live flow
+void drawMonitorStatic();
+void startLive() { screen = SC_MONITOR; drawMonitorStatic(); histN = 0; lastGroups = 0; session.startMonitor(); }
+
 void drawMonitorStatic() {
   ui::clear();
-  ui::header("Live flow", "T", ui::OK);
+  const Identity &id = session.identity();
+  char title[40];                                                          // the serial number, once read, sits in the banner next to the title
+  if (id.haveSerial) snprintf(title, sizeof title, "Live flow  %s", id.serial); else strcpy(title, "Live flow");
+  ui::header(title, "", ui::OK);
   ui::fieldReset(fFlow); ui::fieldReset(fTemp); ui::fieldReset(fTotal);
   ui::tft.drawRect(CX - 1, CY - 1, CW + 2, CHH + 2, ui::PANEL);
-  const Identity &id = session.identity();
-  if (id.haveCmin && id.haveCmax) {
-    char b[48]; snprintf(b, sizeof b, "4-20 mA range %.1f .. %.1f %s", id.cmin, id.cmax, id.haveUnits ? unitsName(id.unitsCode) : "");
-    ui::label(8, 142, b, 1, ui::DIM);
-  }
   say("Panel: stop and go back");
 }
 
@@ -501,33 +501,6 @@ void startSaved() {
   ui::clear(); ui::header("Saved dumps", tag, ui::OK);
   if (!nSaved) { ui::banner("No saved dumps yet", ui::DIM); say("Run a Diagnostics dump to save one.  Panel: back"); }
   else { drawSavedRows(); say("Turn: choose   Push: send over USB   Panel: back"); }
-}
-
-// ---- meter info
-constexpr int16_t INFO_Y0 = 34, INFO_DY = 34;                    // four rows: label on the left, its value on the same line at the right
-void drawInfo() {
-  screen = SC_INFO;
-  ui::clear();
-  ui::header("Meter info", "CLI", ui::OK);
-  static const char *const LABEL[5] = { "Serial", "Units", "Line size", "4 mA point", "20 mA point" };
-  for (int i = 0; i < 5; i++)
-    ui::put(ui::FNT_TEXTB, 8, INFO_Y0 + i * INFO_DY, 140, 28, LABEL[i], ui::DARK_YELLOW, ui::AL_LEFT, ui::BG);
-  say("Reading the meter ...");
-}
-
-void infoRow(int16_t y, const char *text) { ui::put(ui::FNT_BOLD, 150, y, 162, 28, text, ui::FG, ui::AL_RIGHT, ui::BG); }
-
-void updateInfo() {
-  const Identity &id = session.identity();
-  char b[40];
-  infoRow(INFO_Y0, id.haveSerial ? id.serial : "--");
-  infoRow(INFO_Y0 + INFO_DY, id.haveUnits ? unitsName(id.unitsCode) : "--");
-  if (id.haveLine) snprintf(b, sizeof b, "%.6f", id.lineSize); else strcpy(b, "--");
-  infoRow(INFO_Y0 + 2 * INFO_DY, b);
-  if (id.haveCmin) snprintf(b, sizeof b, "%.7f", id.cmin); else strcpy(b, "--");
-  infoRow(INFO_Y0 + 3 * INFO_DY, b);
-  if (id.haveCmax) snprintf(b, sizeof b, "%.7f", id.cmax); else strcpy(b, "--");
-  infoRow(INFO_Y0 + 4 * INFO_DY, b);
 }
 
 // ---- dialog
@@ -810,13 +783,8 @@ void run() {
         else say("No answer to the command line.  Panel: back", ui::WARN);
       }
       break;
-    case SC_INFO:
-      if (now - lastDraw >= 250) { lastDraw = now; updateInfo(); }
-      if (session.op() == Session::OP_IDLE && session.result() != Session::R_NONE && session.replyFresh()) {
-        session.clearReplyFlag(); updateInfo();
-        say(session.result() == Session::R_OK ? "Panel: back" : "No answer to the command line.  Panel: back",
-            session.result() == Session::R_OK ? ui::DIM : ui::WARN);
-      }
+    case SC_LIVE_WAIT:                                                    // the serial is read once, before the first Live flow
+      if (session.op() == Session::OP_IDLE && session.result() != Session::R_NONE) startLive();
       break;
     case SC_DUMP_RUN:
       if (now - lastDraw >= 150) { lastDraw = now; updateDumpRun(); }
@@ -969,11 +937,13 @@ void input(board::Event e) {
       else if (e.type == board::EV_PRESS && session.op() == Session::OP_IDLE) {
         board::beep(1500, 30);
         switch (mMain.selected) {
-          case 0: screen = SC_MONITOR; drawMonitorStatic(); histN = 0; lastGroups = 0; session.startMonitor(); break;
+          case 0:
+            if (session.identity().haveSerial) startLive();
+            else { screen = SC_LIVE_WAIT; drawConnect("Reading the serial number ..."); session.readIdentity(); }
+            break;
           case 1: screen = SC_DUMP_RUN; drawDumpRun(); session.startDump(); break;
           case 2: startDialog("Z", "Z  Flow set-up"); break;
-          case 3: drawInfo(); session.readIdentity(); break;
-          case 4: toMore(); break;
+          case 3: toMore(); break;
         }
       }
       break;
@@ -1001,8 +971,8 @@ void input(board::Event e) {
       else if (e.type == board::EV_PANEL) toMore();
       else if (e.type == board::EV_PRESS) { if (ch.sel == 1) { if (warnKey == 'K') startDialog("K", "K  Cal parameters"); else startDialog("N", "N  Warm reset"); } else toMore(); }
       break;
-    case SC_INFO:
-      if (e.type == board::EV_PANEL) { if (session.op() == Session::OP_IDLE) toMenu(); else { backPending = true; backAt = millis(); say("Leaving ...", ui::DIM); } }
+    case SC_LIVE_WAIT:
+      if (e.type == board::EV_PANEL && session.op() == Session::OP_IDLE) toMenu();
       break;
     case SC_MONITOR:
       if (e.type == board::EV_PANEL) { screen = SC_STOPPING; ui::banner("Stopping ...", ui::DIM); session.stopMonitor(); }
