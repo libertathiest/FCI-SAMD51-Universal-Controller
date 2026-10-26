@@ -41,7 +41,7 @@ uint32_t portNow(void *) { return millis(); }
 Session session(Io{ nullptr, portRead, portWrite, portNow });
 
 // ---------------------------------------------------------------- state
-enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MONITOR, SC_DELTA, SC_LIVE_WAIT, SC_TECH_LIST, SC_TECH_BUSY, SC_TECH_VALUE, SC_TECH_CONFIRM, SC_TECH_RESULT, SC_STOPPING,
+enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MONITOR, SC_DELTA, SC_LIVE_WAIT, SC_TECH_LIST, SC_TECH_BUSY, SC_TECH_VALUE, SC_TECH_CONFIRM, SC_TECH_RESULT, SC_TECH_TYPE, SC_STOPPING,
                         SC_DUMP_RUN, SC_DUMP_VIEW, SC_DIALOG, SC_WARM, SC_MODE_SET, SC_LEFT, SC_CAL, SC_SAVED };
 enum DView : uint8_t { DV_WAIT, DV_MENU, DV_YESNO, DV_EDIT, DV_TEXT, DV_ABANDON, DV_PASS, DV_CHOOSE };
 
@@ -893,13 +893,14 @@ void dialogInput(board::Event e) {
 
 // ---- Advanced (Y): the flow factor and the Delta R slope and offset, written through the command line
 // (Y, 357, then one command). Read the value, set it with the knob (it accelerates), confirm Yes, write it, read it back.
-const char *const TECH_ITEMS[] = { "Flow factor (FF)", "DeltaR slope (DS)", "DeltaR offset (DF)", "Command line (Y)" };
-ui::Menu mTech = { TECH_ITEMS, 4, 0, 0, true, 0 };
-struct TechVar { const char *name, *read, *write; float step; bool negative; };
+const char *const TECH_ITEMS[] = { "Flow factor (FF)", "DeltaR slope (DS)", "DeltaR offset (DF)" };
+ui::Menu mTech = { TECH_ITEMS, 3, 0, 0, true, 0 };
+struct TechVar { const char *name, *read, *write; bool negative; };
 const TechVar TECH[3] = {
-  { "Flow factor",    "RFF", "WFF", 0.001f, false },     // never negative
-  { "DeltaR slope",   "RDS", "WDS", 0.001f, true },
-  { "DeltaR offset",  "RDF", "WDF", 0.01f,  true } };
+  { "Flow factor",    "RFF", "WFF", false },             // never negative
+  { "DeltaR slope",   "RDS", "WDS", true },
+  { "DeltaR offset",  "RDF", "WDF", true } };
+constexpr float TECH_LSD = 0.00001f;                    // one click moves the last digit shown (5 decimals)
 const char *const TECH_YN[] = { "Yes, write it", "No, go back" };
 const char *const TECH_BACK[] = { "Back to the list" };
 enum TechOp : uint8_t { TO_READ, TO_WRITE, TO_VERIFY };
@@ -930,11 +931,24 @@ void drawTechValue() {
   screen = SC_TECH_VALUE;
   ui::clear(); ui::header(v.name, "VALUE", ui::FG, ui::BAD);
   char b[24];
-  ui::put(ui::FNT_TEXTB, 12, 40, 150, 22, "Now", ui::DARK_YELLOW, ui::AL_LEFT, ui::BG);
-  snprintf(b, sizeof b, "%.5f", techCur); ui::put(ui::FNT_BOLD, 150, 36, 158, 30, b, ui::DIM, ui::AL_RIGHT, ui::BG);
-  ui::put(ui::FNT_TEXTB, 12, 96, 150, 22, "New", ui::DARK_YELLOW, ui::AL_LEFT, ui::BG);
-  snprintf(b, sizeof b, "%.5f", techNew); ui::put(ui::FNT_BOLD, 150, 92, 158, 34, b, ui::FG, ui::AL_RIGHT, ui::BG);
+  // the current value: dim, no box (it is not being changed)
+  ui::put(ui::FNT_TEXTB, 12, 34, 150, 22, "Now", ui::DIM, ui::AL_LEFT, ui::BG);
+  snprintf(b, sizeof b, "%.5f", techCur); ui::put(ui::FNT_BOLD, 150, 30, 158, 30, b, ui::DIM, ui::AL_RIGHT, ui::BG);
+  // the new value: the field being changed, boxed with the active border, like the number editor
+  ui::put(ui::FNT_TEXTB, 12, 78, 296, 20, "New value:", ui::DARK_YELLOW, ui::AL_LEFT, ui::BG);
+  ui::tft.fillRoundRect(8, 100, 304, 60, 8, ui::PANEL);
+  ui::tft.drawRoundRect(8, 100, 304, 60, 8, ui::ACCENT);
+  ui::tft.drawRoundRect(9, 101, 302, 58, 7, ui::ACCENT);
+  snprintf(b, sizeof b, "%.5f", techNew); ui::put(ui::FNT_HUGE, 8, 100, 304, 60, b, ui::FG, ui::AL_CENTER);
   say("Turn: change (faster turns go further)   Push: next   Panel: back");
+}
+
+void drawTechType() {
+  screen = SC_TECH_TYPE;
+  ui::clear(); ui::header(TECH[techIdx].name, "TYPE", ui::FG, ui::BAD);
+  edLen = 0; ed[0] = 0; palSel = 1;                                      // start empty, on the first digit
+  drawEditValue();
+  say("Turn: pick   Push: add or SEND   Panel: cancel");
 }
 
 void drawTechConfirm() {
@@ -1103,8 +1117,7 @@ void input(board::Event e) {
       else if (e.type == board::EV_PANEL) toMenu();
       else if (e.type == board::EV_PRESS && session.op() == Session::OP_IDLE) {
         board::beep(1500, 30);
-        if (mTech.selected < 3) techStart(mTech.selected);
-        else startDialog("Y", "Command line (Y)");
+        techStart(mTech.selected);
       }
       break;
     case SC_TECH_BUSY:
@@ -1112,7 +1125,8 @@ void input(board::Event e) {
     case SC_TECH_VALUE:
       if (e.type == board::EV_TURN) {
         const TechVar &v = TECH[techIdx];
-        techNew += e.delta * v.step;
+        int boost = e.clicks ? e.delta / e.clicks : 1; if (boost < 1) boost = 1;   // 1, 2, 4 or 8 from the turning speed
+        techNew += e.clicks * boost * boost * TECH_LSD;
         techNew = roundf(techNew * 100000.0f) / 100000.0f;               // stay on the 0.00001 grid
         if (!v.negative && techNew < 0) techNew = 0;
         if (techNew > 9999.0f) techNew = 9999.0f;
@@ -1120,7 +1134,25 @@ void input(board::Event e) {
         drawTechValue(); board::beep(2400, 2);
       }
       else if (e.type == board::EV_PRESS) { board::beep(1500, 30); drawTechConfirm(); }
+      else if (e.type == board::EV_LONG) { board::beep(1800, 20); drawTechType(); }
       else if (e.type == board::EV_PANEL) drawTechList();
+      break;
+    case SC_TECH_TYPE:
+      if (e.type == board::EV_TURN) { int p = ((int)palSel + e.clicks) % NPAL; if (p < 0) p += NPAL; palSel = (uint8_t)p; drawEditValue(); board::beep(2400, 2); }
+      else if (e.type == board::EV_PRESS) {
+        const char *it = PAL[palSel];
+        if (!strcmp(it, "SEND")) {
+          char *end; float v = strtof(ed, &end);
+          if (!edLen || end == ed) { board::beep(300, 100); return; }
+          if (!TECH[techIdx].negative && v < 0) v = 0;
+          if (v > 9999.0f) v = 9999.0f; if (v < -9999.0f) v = -9999.0f;
+          techNew = roundf(v * 100000.0f) / 100000.0f;
+          board::beep(1500, 30); drawTechValue();
+        }
+        else if (!strcmp(it, "DEL")) { if (edLen) ed[--edLen] = 0; drawEditValue(); }
+        else if (edLen < sizeof ed - 1) { ed[edLen++] = it[0]; ed[edLen] = 0; drawEditValue(); board::beep(1800, 10); }
+      }
+      else if (e.type == board::EV_PANEL) drawTechValue();                  // leave the typed value unchanged
       break;
     case SC_TECH_CONFIRM:
       if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
