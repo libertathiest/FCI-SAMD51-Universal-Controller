@@ -4,7 +4,7 @@
 //   connect   finds the mode: ENTER, else ESC then ENTER for the mode menu; asks before switching to RS-232
 //   Live flow         T stream: flow, temperature, totalizer, strip chart. The serial number (read once) is in the banner
 //   Diagnostics dump  D menu read into RAM, scroll it, push to send the CSV over USB
-//   Flow set-up (Z), More commands   a meter-driven dialog: whatever the meter prints is classified (menu / Y-N /
+//   Flow set-up (Z) and the commands below it   a meter-driven dialog: whatever the meter prints is classified (menu / Y-N /
 //                     value / passcode / continue) and shown with the matching control. The user supplies every
 //                     answer; the controller never answers for them (a passcode is only pre-filled).
 // Panel button = up one level.
@@ -41,7 +41,7 @@ uint32_t portNow(void *) { return millis(); }
 Session session(Io{ nullptr, portRead, portWrite, portNow });
 
 // ---------------------------------------------------------------- state
-enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MORE, SC_MONITOR, SC_DELTA, SC_LIVE_WAIT, SC_STOPPING,
+enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MONITOR, SC_DELTA, SC_LIVE_WAIT, SC_STOPPING,
                         SC_DUMP_RUN, SC_DUMP_VIEW, SC_DIALOG, SC_WARM, SC_MODE_SET, SC_LEFT, SC_CAL, SC_SAVED };
 enum DView : uint8_t { DV_WAIT, DV_MENU, DV_YESNO, DV_EDIT, DV_TEXT, DV_ABANDON, DV_PASS, DV_CHOOSE };
 
@@ -50,7 +50,7 @@ DView dview = DV_WAIT;
 bool rs232Agreed = false;                       // the user agreed to switch to RS-232 this session
 char origMode = 0;                              // what the meter was in before we switched it: 'H' HART, 'M' Modbus, 0 not sure
 bool modeChanged = false;                       // we switched the meter to RS-232: offer to put it back when the user leaves
-bool modeFromExit = false;                      // the "leave the meter in" screen came from the panel button (not from More commands)
+bool modeFromExit = false;                      // the "leave the meter in" screen came from the panel button (not from the menu)
 char setModeKey = 0;                            // '2' Modbus / '3' HART while the controller walks to the meter's mode menu
 bool backPending = false; uint32_t backAt = 0;     // Panel pressed while a read was still running: go back as soon as it ends (or give up after 6 s)
 bool leftCanTalk = false;                       // SC_LEFT: the meter still answers (push goes back to the menu)
@@ -59,12 +59,11 @@ uint32_t lastDraw = 0;
 bool csvSent = false;
 
 // ---------------------------------------------------------------- full-screen menus (ui::Menu)
-const char *const MAIN_ITEMS[] = { "Live flow", "Diagnostics dump", "Flow set-up (Z)", "More commands" };
-ui::Menu mMain = { MAIN_ITEMS, 4, 0, 0, true, 0 };
+const char *const MAIN_ITEMS[] = { "Live flow (T)", "Diagnostics dump (D)", "Flow set-up (Z)", "Delta R (B)", "Calibration Data (C)", "Saved dumps",
+                                  "Output Config (V)", "Meter mode", "Warm Reset (N)", "Totalizer Menu (S)", "Totalizer (W)", "K-factor (F)", "Cal Parameters (K)" };
+const char MAIN_KEYS[] = { 'L', 'D', 'Z', 'B', 'C', '#', 'V', 'M', 'N', 'S', 'W', 'F', 'K' };     // the letter in each label is the meter's own command (Saved dumps and Meter mode are ours)   // K is the meter's own factory-level menu (password 357 or 639); M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data)
+ui::Menu mMain = { MAIN_ITEMS, 13, 0, 0, true, 0 };
 
-const char *const MORE_ITEMS[] = { "V  Output config", "F  K-factor", "S  Totalizer menu", "W  Totalizer", "N  Warm reset", "M  Meter mode", "C  Calibration data", "B  Delta R", "#  Saved dumps", "K  Cal parameters" };
-const char MORE_KEYS[] = { 'V', 'F', 'S', 'W', 'N', 'M', 'C', 'B', '#', 'K' };     // K is the meter's own factory-level menu (password 357 or 639)     // M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data), not meter commands
-ui::Menu mMore = { MORE_ITEMS, 10, 0, 0, true, 0 };
 
 char optText[MAX_OPTIONS][30];                  // the meter's own numbered menu
 const char *optPtr[MAX_OPTIONS];
@@ -96,7 +95,17 @@ bool turnChoices(int16_t clicks) {                          // one choice per cl
 }
 
 const char *const YN_ITEMS[] = { "Yes", "No" };
-char dlgTitle[24] = "";                            // the running dialog's title, first letter = the meter command
+char dlgTitle[24] = "";
+char dlgCmd = 0;                            // the meter command of the running dialog (its letter)                            // the running dialog's title
+
+// The banner colour says how risky the command is: blue = no password or read only, orange = the 639 password
+// (Z, S, W), red = calibration changes (F K-factor, K coefficients).
+uint16_t riskBar(char cmd) {
+  if (cmd == 'F' || cmd == 'K') return ui::BAD;
+  if (cmd == 'Z' || cmd == 'S' || cmd == 'W') return ui::WARN;
+  return ui::ACCENT;
+}
+uint16_t dlgBar = ui::ACCENT;                // banner of the open dialog
 // FC88 style answer row:  "Change?   (Y)  (N)"  with the highlight on (N) by default; the pills sit at the right of the question line
 int16_t ynY = 0;
 void drawYn() {                                              // (Y) (N) (ESC) along the right edge; ESC is what the FC88's own key would send
@@ -146,7 +155,7 @@ void drawYnLines(const Info &r, int maxLines) {
     } else ui::put(ui::FNT_TEXTB, 12, y, 296, 18, b, ui::FG, ui::AL_LEFT);
     y += last ? 0 : 19;
   }
-  ch.items = YN_ITEMS; ch.n = dlgTitle[0] == 'V' ? 2 : 3; ch.sel = 1;   // the highlight starts on (N), the safe answer; V has no ESC (the meter ignores it there)
+  ch.items = YN_ITEMS; ch.n = dlgCmd == 'V' ? 2 : 3; ch.sel = 1;   // the highlight starts on (N), the safe answer; V has no ESC (the meter ignores it there)
   drawYn();
 }
 
@@ -204,10 +213,6 @@ void toMenu() {
   drawList(mMain, "ST51 / FC88", "", "Turn: choose   Push: open   Panel: products");
 }
 
-void toMore() {
-  screen = SC_MORE;
-  drawList(mMore, "More commands", "MENU", "Turn: choose   Push: open   Panel: back");
-}
 
 void failScreen(const char *l1, const char *l2) {
   screen = SC_FAIL;
@@ -271,7 +276,7 @@ void startCal() {
   session.readCal();
 }
 
-// ---- leave the meter in another mode (after a switch to RS-232, or any time from More commands)
+// ---- leave the meter in another mode (after a switch to RS-232, or any time from the menu)
 void drawModeSet() {
   screen = SC_MODE_SET;
   ui::clear();
@@ -525,7 +530,7 @@ void drawSpinValue() {
 
 void drawDialogSpin() {
   dview = DV_EDIT; spinMode = true;
-  ui::clear(); ui::header(dlgTitle, "VALUE", ui::WARN);
+  ui::clear(); ui::header(dlgTitle, "VALUE", ui::FG, dlgBar);
   if (ynCtx[0]) {                                            // what the value is now, then the label for the number below
     ui::put(ui::FNT_BOLD, 12, 28, 296, 24, ynCtx, ui::FG, ui::AL_LEFT);
     ui::put(ui::FNT_TEXTB, 12, 54, 296, 20, "New value:", ui::DARK_YELLOW, ui::AL_LEFT);
@@ -537,7 +542,7 @@ void drawDialogSpin() {
 
 void drawDialogDigits() {
   dview = DV_EDIT; spinMode = false;
-  ui::clear(); ui::header(dlgTitle, lastReply.kind == K_PASSCODE ? "CODE" : "DIGITS", ui::WARN);
+  ui::clear(); ui::header(dlgTitle, lastReply.kind == K_PASSCODE ? "CODE" : "DIGITS", ui::FG, dlgBar);
   if (ynCtx[0] && lastReply.kind == K_VALUE) ui::put(ui::FNT_BOLD, 12, 28, 296, 24, ynCtx, ui::FG, ui::AL_LEFT);
   else ui::wrap(ui::FNT_BOLD, 12, 32, 296, 22, 1, lastReply.prompt, ui::FG);
   drawEditValue();
@@ -547,7 +552,7 @@ void drawDialogDigits() {
 void drawDialogWait() {
   dview = DV_WAIT;
   ui::clear();
-  ui::header(dlgTitle, "WAIT", ui::DIM);
+  ui::header(dlgTitle, "WAIT", ui::FG, dlgBar);
   ui::banner("Waiting for the meter ...", ui::DIM);
   say("Panel: abandon");
 }
@@ -565,7 +570,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
           strcpy(optKey[i], r.options[i].key); passItems[i] = optText[i];
         }
         dview = DV_CHOOSE;
-        ui::clear(); ui::header(dlgTitle, "MENU", ui::WARN);
+        ui::clear(); ui::header(dlgTitle, "MENU", ui::FG, dlgBar);
         int first_ = r.nLines > 4 ? r.nLines - 4 : 0; int16_t y = 34;
         for (int i = first_; i < r.nLines; i++, y += 22) {
           char b[LINE_LEN]; strncpy(b, r.lines[i], sizeof b - 1); b[sizeof b - 1] = 0;
@@ -582,7 +587,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
       }
       mDlg.count = r.nOptions; mDlg.selected = 0; mDlg.top = 0;
       dview = DV_MENU;
-      ui::clear(); ui::header(dlgTitle, "MENU", ui::WARN); ui::menuDraw(mDlg, true);
+      ui::clear(); ui::header(dlgTitle, "MENU", ui::FG, dlgBar); ui::menuDraw(mDlg, true);
       say(r.prompt[0] ? r.prompt : "Turn: choose   Push: send   Panel: cancel");
       return;
     case K_YESNO:
@@ -592,32 +597,32 @@ void showReply(const Info &r) {                 // the meter said something: sho
         if (i) strncat(ynCtx, " ", sizeof ynCtx - strlen(ynCtx) - 1);
         strncat(ynCtx, r.lines[i], sizeof ynCtx - strlen(ynCtx) - 1);
       }
-      ui::clear(); ui::header(dlgTitle, "Y/N", ui::WARN);
+      ui::clear(); ui::header(dlgTitle, "Y/N", ui::FG, dlgBar);
       drawYnLines(r, 5);                                      // every line the meter printed (a menu may show the current setting above its question)
-      say(dlgTitle[0] == 'V' ? "Turn: (Y) (N)  Push: send  Panel: cancel" : "Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
+      say(dlgCmd == 'V' ? "Turn: (Y) (N)  Push: send  Panel: cancel" : "Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
       return;
     case K_PASSCODE: {
-      if (!kAutoPass && (dlgTitle[0] == 'Z' || dlgTitle[0] == 'F' || dlgTitle[0] == 'S' || dlgTitle[0] == 'K' || dlgTitle[0] == 'Y')) {
-        kAutoPass = true;                                      // the command was chosen, so its password is no choice: Z F S take 639, K Y take 357 (W's is unknown: it keeps the list)
-        sendAnswer(dlgTitle[0] == 'K' || dlgTitle[0] == 'Y' ? "357" : "639"); return;
+      if (!kAutoPass && (dlgCmd == 'Z' || dlgCmd == 'F' || dlgCmd == 'S' || dlgCmd == 'W' || dlgCmd == 'K' || dlgCmd == 'Y')) {
+        kAutoPass = true;                                      // the command was chosen, so its password is no choice: Z F S W take 639, K Y take 357
+        sendAnswer(dlgCmd == 'K' || dlgCmd == 'Y' ? "357" : "639"); return;
       }
       static const struct { const char *code, *what; } KNOWN[2] = { { "639", "Flow set-up (Z)" }, { "357", "Command line (Y)" } };
-      uint8_t first = dlgTitle[0] == 'Z' ? 0 : 1;                // the one that belongs to this command comes first
+      uint8_t first = dlgCmd == 'Z' ? 0 : 1;                // the one that belongs to this command comes first
       for (int i = 0; i < 2; i++) {
         const auto &k = KNOWN[(first + i) % 2];
-        snprintf(optText[i], sizeof optText[i], "%s  %s", k.code, (dlgTitle[0] == 'K' && i == 0) ? "Cal parameters (K)" : k.what);
+        snprintf(optText[i], sizeof optText[i], "%s  %s", k.code, (dlgCmd == 'K' && i == 0) ? "Cal parameters (K)" : k.what);
         strcpy(optKey[i], k.code); optPtr[i] = optText[i];
       }
       strcpy(optText[2], "Type another code ..."); optKey[2][0] = 0; optPtr[2] = optText[2];
       dview = DV_PASS;
-      ui::clear(); ui::header(dlgTitle, "CODE", ui::WARN);
+      ui::clear(); ui::header(dlgTitle, "CODE", ui::FG, dlgBar);
       {                                                       // what the meter printed, as it printed it
         int first_ = r.nLines > 3 ? r.nLines - 3 : 0; int16_t y = 34;
         for (int i = first_; i < r.nLines; i++, y += 22) ui::put(ui::FNT_BOLD, 12, y, 296, 22, r.lines[i], ui::FG, ui::AL_LEFT);
         passItems[0] = optText[0]; passItems[1] = optText[1]; passItems[2] = optText[2];
         setChoices(passItems, 3, 0, y + 6 < 84 ? 84 : y + 6, 28);
       }
-      if (dlgTitle[0] == 'K') ui::status("Leaving K can reset the Z set-up", ui::WARN);   // seen on the ST75 (not on every meter): units, line size, 4-20 mA go to defaults even if every answer is No
+      if (dlgCmd == 'K') ui::status("Leaving K can reset the Z set-up", ui::WARN);   // seen on the ST75 (not on every meter): units, line size, 4-20 mA go to defaults even if every answer is No
       else say("Password asked.  Turn: choose  Push: send  Panel: cancel");
       return;
     }
@@ -626,15 +631,15 @@ void showReply(const Info &r) {                 // the meter said something: sho
       if (at && strstr(r.prompt, " to make") && sscanf(at, "Enter %d to make", &pick) == 1) {   // V: "<the option>  Enter 2 to make the selection#" (ENTER shows the next option)
         snprintf(pickKey, sizeof pickKey, "%d", pick); pickMode = true;
         dview = DV_YESNO;                                                 // same look as every Y/N: the highlight starts on (N) (it changes nothing)
-        ui::clear(); ui::header(dlgTitle, "PICK", ui::WARN);
+        ui::clear(); ui::header(dlgTitle, "PICK", ui::FG, dlgBar);
         int16_t y = 34;
         for (int i = 0; i < r.nLines && i < 4; i++) {
           if (!strncmp(r.lines[i], "Enter ", 6)) break;
           ui::put(ui::FNT_BOLD, 12, y, 296, 24, r.lines[i], ui::FG, ui::AL_LEFT); y += 26;
         }
         ui::put(ui::FNT_TEXTB, 12, y, 124, 24, "Use this one?", ui::FG, ui::AL_LEFT);
-        ynY = y - 1; ch.items = YN_ITEMS; ch.n = dlgTitle[0] == 'V' ? 2 : 3; ch.sel = 1; drawYn();
-        say(dlgTitle[0] == 'V' ? "Turn: (Y) (N)  Push: send  Panel: cancel" : "Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
+        ynY = y - 1; ch.items = YN_ITEMS; ch.n = dlgCmd == 'V' ? 2 : 3; ch.sel = 1; drawYn();
+        say(dlgCmd == 'V' ? "Turn: (Y) (N)  Push: send  Panel: cancel" : "Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
         return;
       }
       spinV = 0; edLen = 0; ed[0] = 0; palSel = 1;
@@ -644,7 +649,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
     default:                                    // continue / reading / pair / unknown / empty: show the text and actions
       dview = DV_TEXT;
       ui::clear();
-      ui::header(dlgTitle, r.kind == K_EMPTY ? "NO REPLY" : "TEXT", r.kind == K_EMPTY ? ui::BAD : ui::WARN);
+      ui::header(dlgTitle, r.kind == K_EMPTY ? "NO REPLY" : "TEXT", ui::FG, dlgBar);
       if (r.kind == K_EMPTY) ui::put(ui::FNT_BOLD, 12, 34, 296, 24, "No reply from the meter.", ui::BAD, ui::AL_LEFT);
       else if (r.kind == K_READING) {              // the meter went back to live flow: the dialog is over
         ui::put(ui::FNT_BOLD, 12, 34, 296, 24, "Done: live flow again", ui::FG, ui::AL_LEFT);
@@ -661,7 +666,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
 
 void askAbandon() {
   dview = DV_ABANDON;
-  ui::clear(); ui::header("Leave this dialog?", "ASK", ui::WARN);
+  ui::clear(); ui::header("Leave this dialog?", "ASK", ui::FG, dlgBar);
   ui::wrap(ui::FNT_TEXTB, 12, 34, 296, 20, 4, "The meter keeps the settings it already has. Nothing more is sent except ESC.", ui::FG);
   setChoices(ABANDON_ITEMS, 2, 0, 130, 28);
   say("Turn: choose   Push: confirm");
@@ -671,6 +676,7 @@ void startDialog(const char *cmd, const char *title) {
   screen = SC_DIALOG;
   kAutoPass = false; ynCtx[0] = 0;
   strncpy(dlgTitle, title, sizeof dlgTitle - 1); dlgTitle[sizeof dlgTitle - 1] = 0;
+  dlgCmd = cmd[0]; dlgBar = riskBar(cmd[0]);
   drawDialogWait();
   session.send(cmd);
 }
@@ -728,7 +734,7 @@ void enter() {
   fetch_proto::setExtra(devExtra);
 #endif
   backPending = false;
-  mMain.selected = mMain.top = 0; mMore.selected = mMore.top = 0;      // every visit starts at the top of the menus
+  mMain.selected = mMain.top = 0;      // every visit starts at the top of the menus
   startConnect();
 }
 
@@ -758,7 +764,7 @@ void run() {
   uint32_t now = millis();
   if (session.conn() == Session::C_STUCK && session.op() == Session::OP_IDLE && screen != SC_FAIL) { stuckScreen(); return; }   // from any screen
   if (backPending) {                                                                           // Panel pressed during a read
-    if (session.op() == Session::OP_IDLE) { backPending = false; if (screen == SC_CAL) toMore(); else toMenu(); return; }
+    if (session.op() == Session::OP_IDLE) { backPending = false; if (screen == SC_CAL) toMenu(); else toMenu(); return; }
     if (millis() - backAt > 6000) { backPending = false; session.abort(); startConnect(); return; }   // the meter never finished: reconnect (ENTER leaves the command line)
   }
   switch (screen) {
@@ -878,6 +884,30 @@ void dialogInput(board::Event e) {
   }
 }
 
+// One menu key. L Live flow, D Diagnostics dump, Z Flow set-up; the rest are the meter's own commands or ours (see MAIN_KEYS).
+void pressMenuKey(char k, const char *title) {
+  switch (k) {
+    case 'L':
+      if (session.identity().haveSerial) startLive();
+      else { screen = SC_LIVE_WAIT; drawConnect("Reading the serial number ..."); session.readIdentity(); }
+      break;
+    case 'D': screen = SC_DUMP_RUN; drawDumpRun(); session.startDump(); break;
+    case 'K': startDialog("K", "Cal Parameters (K)"); break;                // straight to the meter's own question; the Z-reset warning sits on the password screen
+    case '#': startSaved(); break;
+    case 'C': startCal(); break;
+    case 'B': drawDelta(); session.startDelta(); break;
+    case 'M': modeFromExit = false; drawModeSet(); break;
+    case 'N':                                                              // warm reset: confirm first, the meter may not ask
+      screen = SC_WARM; warnKey = 'N';
+      ui::clear(); ui::header("Warm reset", "CONFIRM", ui::WARN);
+      ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 2, "Re-initialises the meter.", ui::FG);
+      setChoices(WARM_ITEMS, 2, 0, 110, 28);
+      say("Turn: choose   Push: confirm   Panel: back");
+      break;
+    default: { char key[2] = { k, 0 }; startDialog(key, title); } break;   // Z, S, W, V, F
+  }
+}
+
 void input(board::Event e) {
   switch (screen) {
     case SC_CONNECT:
@@ -897,12 +927,12 @@ void input(board::Event e) {
       break;
     case SC_MODE_SET:
       if (e.type == board::EV_TURN) turnChoices(e.clicks);
-      else if (e.type == board::EV_PANEL) { if (modeFromExit) toMenu(); else toMore(); }
+      else if (e.type == board::EV_PANEL) { if (modeFromExit) toMenu(); else toMenu(); }
       else if (e.type == board::EV_PRESS) {
         board::beep(1500, 30);
         if (ch.sel == 2) {                                                  // stay in RS-232
           modeChanged = false;
-          if (modeFromExit) drawLeft("Meter left in RS-232", "It keeps answering here.", false); else toMore();
+          if (modeFromExit) drawLeft("Meter left in RS-232", "It keeps answering here.", false); else toMenu();
         } else {
           setModeKey = ch.sel == 0 ? '3' : '2';
           escSent = true; screen = SC_CONNECT; drawConnect("Setting the meter mode ..."); session.sendEsc();
@@ -923,53 +953,26 @@ void input(board::Event e) {
         dump_store::read(saved[savedSel], serialSink, nullptr);
         board::beep2(1200, 1800, 80, 30);
         char m[56]; snprintf(m, sizeof m, "Sent #%u over USB.  Panel: back", (unsigned)saved[savedSel].seq); say(m, ui::OK);
-      } else if (e.type == board::EV_PANEL) toMore();
+      } else if (e.type == board::EV_PANEL) toMenu();
       break;
     case SC_CAL:
       if (e.type == board::EV_TURN) {
         int t = calTop + e.clicks; if (t < 0) t = 0; if (t > Session::CAL_N - CAL_ROWS) t = Session::CAL_N - CAL_ROWS;
         if (t != calTop && session.op() == Session::OP_IDLE) { calTop = t; drawCalRows(); board::beep(2400, 3); }
-      } else if (e.type == board::EV_PANEL) { if (session.op() == Session::OP_IDLE) toMore(); else { backPending = true; backAt = millis(); say("Leaving ...", ui::DIM); } }
+      } else if (e.type == board::EV_PANEL) { if (session.op() == Session::OP_IDLE) toMenu(); else { backPending = true; backAt = millis(); say("Leaving ...", ui::DIM); } }
       break;
     case SC_MENU:
       if (e.type == board::EV_PANEL) { modeFromExit = true; drawModeSet(); }   // only reaches here when the meter was switched to RS-232 (atTop is false then): offer to put it back
       else if (e.type == board::EV_TURN) { if (ui::menuTurn(mMain, e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS && session.op() == Session::OP_IDLE) {
         board::beep(1500, 30);
-        switch (mMain.selected) {
-          case 0:
-            if (session.identity().haveSerial) startLive();
-            else { screen = SC_LIVE_WAIT; drawConnect("Reading the serial number ..."); session.readIdentity(); }
-            break;
-          case 1: screen = SC_DUMP_RUN; drawDumpRun(); session.startDump(); break;
-          case 2: startDialog("Z", "Z  Flow set-up"); break;
-          case 3: toMore(); break;
-        }
-      }
-      break;
-    case SC_MORE:
-      if (e.type == board::EV_TURN) { if (ui::menuTurn(mMore, e.clicks)) board::beep(2400, 3); }
-      else if (e.type == board::EV_PANEL) toMenu();
-      else if (e.type == board::EV_PRESS && session.op() == Session::OP_IDLE) {
-        board::beep(1500, 30);
-        if (MORE_KEYS[mMore.selected] == 'K') startDialog("K", "K  Cal parameters");      // straight to the meter's own question; the Z-reset warning sits on the password screen
-        else if (MORE_KEYS[mMore.selected] == '#') startSaved();
-        else if (MORE_KEYS[mMore.selected] == 'C') startCal();
-        else if (MORE_KEYS[mMore.selected] == 'B') { drawDelta(); session.startDelta(); }
-        else if (MORE_KEYS[mMore.selected] == 'M') { modeFromExit = false; drawModeSet(); }
-        else if (MORE_KEYS[mMore.selected] == 'N') {                // warm reset: confirm first, the meter may not ask
-          screen = SC_WARM; warnKey = 'N';
-          ui::clear(); ui::header("Warm reset", "CONFIRM", ui::WARN);
-          ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 2, "Re-initialises the meter.", ui::FG);
-          setChoices(WARM_ITEMS, 2, 0, 110, 28);
-          say("Turn: choose   Push: confirm   Panel: back");
-        } else { char key[2] = { MORE_KEYS[mMore.selected], 0 }; startDialog(key, MORE_ITEMS[mMore.selected]); }
+        pressMenuKey(MAIN_KEYS[mMain.selected], MAIN_ITEMS[mMain.selected]);
       }
       break;
     case SC_WARM:
       if (e.type == board::EV_TURN) turnChoices(e.clicks);
-      else if (e.type == board::EV_PANEL) toMore();
-      else if (e.type == board::EV_PRESS) { if (ch.sel == 1) { if (warnKey == 'K') startDialog("K", "K  Cal parameters"); else startDialog("N", "N  Warm reset"); } else toMore(); }
+      else if (e.type == board::EV_PANEL) toMenu();
+      else if (e.type == board::EV_PRESS) { if (ch.sel == 1) { if (warnKey == 'K') startDialog("K", "Cal Parameters (K)"); else startDialog("N", "Warm Reset (N)"); } else toMenu(); }
       break;
     case SC_LIVE_WAIT:
       if (e.type == board::EV_PANEL && session.op() == Session::OP_IDLE) toMenu();
