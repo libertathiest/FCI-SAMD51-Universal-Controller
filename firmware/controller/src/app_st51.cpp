@@ -61,7 +61,7 @@ bool csvSent = false;
 // ---------------------------------------------------------------- full-screen menus (ui::Menu)
 // Read-only items first. Then the items that can write, by risk: no password, then 639, then the calibration items.
 const char *const MAIN_ITEMS[] = { "Live flow (T)", "Diagnostics dump (D)", "Delta R (B)", "Calibration Data (C)", "Saved dumps",
-                                  "Output Config (V)", "Meter mode", "Warm Reset (N)", "Flow set-up (Z)", "Totalizer Menu (S)", "Totalizer (W)",
+                                  "Output Config (V)", "Meter comms mode", "Warm Reset (N)", "Flow set-up (Z)", "Totalizer Menu (S)", "Totalizer (W)",
                                   "K-factor (F)", "Cal Parameters (K)", "Advanced (Y)" };
 const char MAIN_KEYS[] = { 'L', 'D', 'B', 'C', '#', 'V', 'M', 'N', 'Z', 'S', 'W', 'F', 'K', 'Y' };     // the letter in each label is the meter's own command (Saved dumps and Meter mode are ours)   // K is the meter's own factory-level menu (password 357 or 639); M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data)
 ui::Menu mMain = { MAIN_ITEMS, 14, 0, 0, true, 0 };
@@ -266,7 +266,7 @@ void stuckScreen() {
 void drawModeAsk() {
   screen = SC_MODE_ASK;
   ui::clear();
-  ui::header("Meter mode", "ASK", ui::WARN);
+  ui::header("Meter comms mode", "ASK", ui::WARN);
   int y = 32 + ui::wrap(ui::FNT_BOLD, 12, 32, 296, 22, 2, "The meter is not in RS-232 mode.", ui::FG) * 22 + 2;
   y += ui::wrap(ui::FNT_TEXTB, 12, y, 296, 18, 1, "Switch it for this session? It is in:", ui::WARN) * 18 + 4;
   setChoices(ASK_ITEMS, 4, 0, y, 22);
@@ -301,7 +301,7 @@ void startCal() {
 void drawModeSet() {
   screen = SC_MODE_SET;
   ui::clear();
-  ui::header("Meter mode", "LEAVE", ui::WARN);
+  ui::header("Meter comms mode", "LEAVE", ui::WARN);
   ui::put(ui::FNT_BOLD, 12, 32, 296, 22, "Leave the meter in:", ui::FG, ui::AL_LEFT);
   setChoices(MODESET_ITEMS, 3, origMode == 'H' ? 0 : origMode == 'M' ? 1 : 2, 60, 28);      // the mode it came in comes first
   ui::wrap(ui::FNT_SMALL, 12, 160, 296, 11, 4, "HART and Modbus stop answering here: to talk to the meter again, switch it back to RS-232 from the meter's mode menu.", ui::DIM);
@@ -311,7 +311,7 @@ void drawModeSet() {
 void drawLeft(const char *l1, const char *l2, bool canTalk) {
   screen = SC_LEFT; leftCanTalk = canTalk;
   ui::clear();
-  ui::header("Meter mode", "DONE", ui::OK);
+  ui::header("Meter comms mode", "DONE", ui::OK);
   ui::put(ui::FNT_BOLD, 12, 32, 296, 22, l1, ui::FG, ui::AL_LEFT);
   ui::wrap(ui::FNT_TEXT, 12, 62, 296, 16, 5, l2, ui::DIM);
   say(canTalk ? "Push: back to the menu" : "Panel: back to products");
@@ -951,9 +951,12 @@ bool parseFloatReply(const char *t, float &out) {
   return false;
 }
 
-void drawTechList() {
+void drawTechList() {                                   // red alert: the Advanced items change calibration values
   screen = SC_TECH_LIST;
-  drawList(mTech, "Advanced (Y)", "", "Turn: choose   Push: open   Panel: back");
+  mTech.selColour = ui::BAD;
+  ui::clear(); ui::header("Advanced (Y)", "", ui::OK, ui::BAD);
+  ui::menuDraw(mTech, true);
+  say("Turn: choose   Push: open   Panel: back");
 }
 
 void drawTechValue() {
