@@ -89,6 +89,11 @@ void Session::cliCommand(const char *cmd) {
   txLine("Y");
 }
 
+void Session::cliWriteWithPassword(const char *cmd, const char *pass) {
+  cpy(cliPass_, sizeof cliPass_, pass); pwdSent_ = false; pwdRefused_ = false;
+  cliCommand(cmd);
+}
+
 void Session::readCal() {
   begin(OP_CAL, REPLY_MS);
   for (int i = 0; i < CAL_N; i++) cal_[i][0] = 0;
@@ -398,6 +403,10 @@ void Session::cliStep() {
   if (step_ == 1) {
     if (reply_.kind == K_EMPTY || reply_.kind == K_PROMPT) { finish(R_FAILED); return; }
     step_ = 2; cliPos_ = 0; cliOut_[0] = 0; cliSendNext(); return;
+  }
+  if (step_ == 2 && reply_.kind == K_PASSCODE) {                  // a write may ask for a password: send the one given, once
+    if (!pwdSent_ && cliPass_[0]) { pwdSent_ = true; txLine(cliPass_); return; }
+    pwdRefused_ = true;                                          // asked again: the password was refused
   }
   if (step_ == 2) {                                              // keep what the meter said, every line, joined (the echo included: how it echoes matters)
     if (cliOut_[0]) strncat(cliOut_, " || ", sizeof cliOut_ - strlen(cliOut_) - 1);

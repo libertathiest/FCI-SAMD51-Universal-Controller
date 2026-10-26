@@ -41,7 +41,7 @@ uint32_t portNow(void *) { return millis(); }
 Session session(Io{ nullptr, portRead, portWrite, portNow });
 
 // ---------------------------------------------------------------- state
-enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MONITOR, SC_DELTA, SC_LIVE_WAIT, SC_STOPPING,
+enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MONITOR, SC_DELTA, SC_LIVE_WAIT, SC_TECH_LIST, SC_TECH_BUSY, SC_TECH_VALUE, SC_TECH_CONFIRM, SC_TECH_RESULT, SC_STOPPING,
                         SC_DUMP_RUN, SC_DUMP_VIEW, SC_DIALOG, SC_WARM, SC_MODE_SET, SC_LEFT, SC_CAL, SC_SAVED };
 enum DView : uint8_t { DV_WAIT, DV_MENU, DV_YESNO, DV_EDIT, DV_TEXT, DV_ABANDON, DV_PASS, DV_CHOOSE };
 
@@ -60,9 +60,9 @@ bool csvSent = false;
 
 // ---------------------------------------------------------------- full-screen menus (ui::Menu)
 const char *const MAIN_ITEMS[] = { "Live flow (T)", "Diagnostics dump (D)", "Flow set-up (Z)", "Delta R (B)", "Calibration Data (C)", "Saved dumps",
-                                  "Output Config (V)", "Meter mode", "Warm Reset (N)", "Totalizer Menu (S)", "Totalizer (W)", "K-factor (F)", "Cal Parameters (K)" };
-const char MAIN_KEYS[] = { 'L', 'D', 'Z', 'B', 'C', '#', 'V', 'M', 'N', 'S', 'W', 'F', 'K' };     // the letter in each label is the meter's own command (Saved dumps and Meter mode are ours)   // K is the meter's own factory-level menu (password 357 or 639); M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data)
-ui::Menu mMain = { MAIN_ITEMS, 13, 0, 0, true, 0 };
+                                  "Output Config (V)", "Meter mode", "Warm Reset (N)", "Totalizer Menu (S)", "Totalizer (W)", "K-factor (F)", "Cal Parameters (K)", "Advanced (Y)" };
+const char MAIN_KEYS[] = { 'L', 'D', 'Z', 'B', 'C', '#', 'V', 'M', 'N', 'S', 'W', 'F', 'K', 'Y' };     // the letter in each label is the meter's own command (Saved dumps and Meter mode are ours)   // K is the meter's own factory-level menu (password 357 or 639); M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data)
+ui::Menu mMain = { MAIN_ITEMS, 14, 0, 0, true, 0 };
 
 
 char optText[MAX_OPTIONS][30];                  // the meter's own numbered menu
@@ -101,7 +101,7 @@ char dlgCmd = 0;                            // the meter command of the running 
 // The banner colour says how risky the command is: blue = no password or read only, orange = the 639 password
 // (Z, S, W), red = calibration changes (F K-factor, K coefficients).
 uint16_t riskBar(char cmd) {
-  if (cmd == 'F' || cmd == 'K') return ui::BAD;
+  if (cmd == 'F' || cmd == 'K' || cmd == 'Y') return ui::BAD;
   if (cmd == 'Z' || cmd == 'S' || cmd == 'W') return ui::WARN;
   return ui::ACCENT;
 }
@@ -139,6 +139,9 @@ bool turnCont(int16_t clicks) {
   ch.sel = (uint8_t)s; drawCont(); return true;
 }
 // the meter's lines, then the last one with "(Y/N)>" cut off and the (Y) (N) pills beside it (below it when it is long)
+// The meter ignores ESC on V and on K (K must be answered to its end, so the note says so instead of offering ESC).
+bool noEsc() { return dlgCmd == 'V' || dlgCmd == 'K'; }
+
 void drawYnLines(const Info &r, int maxLines) {
   int first = r.nLines > maxLines ? r.nLines - maxLines : 0; int16_t y = 34;
   for (int i = first; i < r.nLines; i++) {
@@ -155,7 +158,7 @@ void drawYnLines(const Info &r, int maxLines) {
     } else ui::put(ui::FNT_TEXTB, 12, y, 296, 18, b, ui::FG, ui::AL_LEFT);
     y += last ? 0 : 19;
   }
-  ch.items = YN_ITEMS; ch.n = dlgCmd == 'V' ? 2 : 3; ch.sel = 1;   // the highlight starts on (N), the safe answer; V has no ESC (the meter ignores it there)
+  ch.items = YN_ITEMS; ch.n = noEsc() ? 2 : 3; ch.sel = 1;   // the highlight starts on (N), the safe answer; V and K have no ESC (the meter ignores it there)
   drawYn();
 }
 
@@ -599,7 +602,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
       }
       ui::clear(); ui::header(dlgTitle, "Y/N", ui::FG, dlgBar);
       drawYnLines(r, 5);                                      // every line the meter printed (a menu may show the current setting above its question)
-      say(dlgCmd == 'V' ? "Turn: (Y) (N)  Push: send  Panel: cancel" : "Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
+      say(dlgCmd == 'K' ? "Meter has no ESC here: answer every question to the end" : noEsc() ? "Turn: (Y) (N)  Push: send  Panel: cancel" : "Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
       return;
     case K_PASSCODE: {
       if (!kAutoPass && (dlgCmd == 'Z' || dlgCmd == 'F' || dlgCmd == 'S' || dlgCmd == 'W' || dlgCmd == 'K' || dlgCmd == 'Y')) {
@@ -638,8 +641,8 @@ void showReply(const Info &r) {                 // the meter said something: sho
           ui::put(ui::FNT_BOLD, 12, y, 296, 24, r.lines[i], ui::FG, ui::AL_LEFT); y += 26;
         }
         ui::put(ui::FNT_TEXTB, 12, y, 124, 24, "Use this one?", ui::FG, ui::AL_LEFT);
-        ynY = y - 1; ch.items = YN_ITEMS; ch.n = dlgCmd == 'V' ? 2 : 3; ch.sel = 1; drawYn();
-        say(dlgCmd == 'V' ? "Turn: (Y) (N)  Push: send  Panel: cancel" : "Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
+        ynY = y - 1; ch.items = YN_ITEMS; ch.n = noEsc() ? 2 : 3; ch.sel = 1; drawYn();
+        say(dlgCmd == 'K' ? "Meter has no ESC here: answer every question to the end" : noEsc() ? "Turn: (Y) (N)  Push: send  Panel: cancel" : "Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
         return;
       }
       spinV = 0; edLen = 0; ed[0] = 0; palSel = 1;
@@ -754,6 +757,7 @@ bool devExtra(const char *line) {
 }
 #endif
 
+void techDone();                  // Advanced: defined with the Advanced screens
 void run() {
 #ifdef FCI_DEV
   if (devWaiting && session.op() == Session::OP_IDLE) { devWaiting = false; Serial.print("CLIREPLY "); Serial.print(session.cliText()); Serial.print("\r\nEND\r\n"); }
@@ -788,6 +792,9 @@ void run() {
         if (session.result() == Session::R_OK) { drawCalRows(); say("Read only.  Turn: scroll  Panel: back", ui::DIM); }
         else say("No answer to the command line.  Panel: back", ui::WARN);
       }
+      break;
+    case SC_TECH_BUSY:
+      if (session.op() == Session::OP_IDLE && session.result() != Session::R_NONE) techDone();
       break;
     case SC_LIVE_WAIT:                                                    // the serial is read once, before the first Live flow
       if (session.op() == Session::OP_IDLE && session.result() != Session::R_NONE) startLive();
@@ -829,7 +836,7 @@ void dialogInput(board::Event e) {
     case DV_YESNO:
       if (e.type == board::EV_TURN) { if (turnYn(e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) { board::beep(1500, 30); if (ch.sel == 2) { abandon(); break; } sendAnswer(pickMode ? (ch.sel == 0 ? pickKey : "") : ch.sel == 0 ? "Y" : lastReply.enterIsNo ? "" : "N"); }
-      else if (e.type == board::EV_PANEL) askAbandon();
+      else if (e.type == board::EV_PANEL) { if (dlgCmd == 'K') ui::status("Meter has no ESC here: answer every question to the end", ui::WARN); else askAbandon(); }
       break;
     case DV_PASS:
       if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
@@ -884,6 +891,119 @@ void dialogInput(board::Event e) {
   }
 }
 
+// ---- Advanced (Y): the flow factor and the Delta R slope and offset, written through the command line
+// (Y, 357, then one command). Read the value, set it with the knob (it accelerates), confirm Yes, write it, read it back.
+const char *const TECH_ITEMS[] = { "Flow factor (FF)", "DeltaR slope (DS)", "DeltaR offset (DF)", "Command line (Y)" };
+ui::Menu mTech = { TECH_ITEMS, 4, 0, 0, true, 0 };
+struct TechVar { const char *name, *read, *write; float step; bool negative; };
+const TechVar TECH[3] = {
+  { "Flow factor",    "RFF", "WFF", 0.001f, false },     // never negative
+  { "DeltaR slope",   "RDS", "WDS", 0.001f, true },
+  { "DeltaR offset",  "RDF", "WDF", 0.01f,  true } };
+const char *const TECH_YN[] = { "Yes, write it", "No, go back" };
+const char *const TECH_BACK[] = { "Back to the list" };
+enum TechOp : uint8_t { TO_READ, TO_WRITE, TO_VERIFY };
+TechOp techOp = TO_READ;
+int techIdx = 0;
+float techCur = 0, techNew = 0, techGot = 0;
+bool techOk = false;
+char techMsg[64] = "";
+
+// The first number in a command-line reply ("13.884269 | Enter Cmd:"); false if there is none.
+bool parseFloatReply(const char *t, float &out) {
+  for (const char *p = t; *p; p++) {
+    if (!(isdigit((unsigned char)*p) || *p == '-' || *p == '.')) continue;
+    if (p > t && isalnum((unsigned char)p[-1])) continue;
+    char *e; float v = strtof(p, &e);
+    if (e != p) { out = v; return true; }
+  }
+  return false;
+}
+
+void drawTechList() {
+  screen = SC_TECH_LIST;
+  drawList(mTech, "Advanced (Y)", "", "Turn: choose   Push: open   Panel: back");
+}
+
+void drawTechValue() {
+  const TechVar &v = TECH[techIdx];
+  screen = SC_TECH_VALUE;
+  ui::clear(); ui::header(v.name, "VALUE", ui::FG, ui::BAD);
+  char b[24];
+  ui::put(ui::FNT_TEXTB, 12, 40, 150, 22, "Now", ui::DARK_YELLOW, ui::AL_LEFT, ui::BG);
+  snprintf(b, sizeof b, "%.5f", techCur); ui::put(ui::FNT_BOLD, 150, 36, 158, 30, b, ui::DIM, ui::AL_RIGHT, ui::BG);
+  ui::put(ui::FNT_TEXTB, 12, 96, 150, 22, "New", ui::DARK_YELLOW, ui::AL_LEFT, ui::BG);
+  snprintf(b, sizeof b, "%.5f", techNew); ui::put(ui::FNT_BOLD, 150, 92, 158, 34, b, ui::FG, ui::AL_RIGHT, ui::BG);
+  say("Turn: change (faster turns go further)   Push: next   Panel: back");
+}
+
+void drawTechConfirm() {
+  const TechVar &v = TECH[techIdx];
+  screen = SC_TECH_CONFIRM;
+  ui::clear(); ui::header(v.name, "CONFIRM", ui::FG, ui::BAD);
+  char b[64]; snprintf(b, sizeof b, "Write %.5f to the meter? It was %.5f.", techNew, techCur);
+  ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 2, b, ui::FG);
+  setChoices(TECH_YN, 2, 1, 110, 28);                  // (No) is the highlight: the safe answer
+  say("Turn: choose   Push: send   Panel: back");
+}
+
+void drawTechResult() {
+  screen = SC_TECH_RESULT;
+  ui::clear(); ui::header(TECH[techIdx].name, techOk ? "DONE" : "CHECK", ui::FG, ui::BAD);
+  ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 3, techMsg, techOk ? ui::OK : ui::WARN);
+  setChoices(TECH_BACK, 1, 0, 150, 28);
+  say("Push: back to the list");
+}
+
+void techFail(const char *msg) {
+  techOk = false; snprintf(techMsg, sizeof techMsg, "%s", msg);
+  drawTechResult();
+}
+
+void techStart(int i) {
+  techIdx = i; techOp = TO_READ; screen = SC_TECH_BUSY;
+  ui::clear(); ui::header(TECH[i].name, "READ", ui::FG, ui::BAD);
+  say("Reading the meter ...");
+  session.cliCommand(TECH[i].read);
+}
+
+void techWrite() {
+  char cmd[32]; snprintf(cmd, sizeof cmd, "%s %.7f", TECH[techIdx].write, techNew);   // 7 decimals: a read value written back is not changed
+  techOp = TO_WRITE; screen = SC_TECH_BUSY;
+  ui::clear(); ui::header(TECH[techIdx].name, "WRITE", ui::FG, ui::BAD);
+  say("Writing to the meter ...");
+  session.cliWriteWithPassword(cmd, "639");                    // the meter asks a password before a write; 639 is tried first
+}
+
+// The command-line operation has finished: decide the next step.
+void techDone() {
+  const TechVar &v = TECH[techIdx];
+  float got = 0;
+  if (techOp == TO_READ) {
+    if (session.result() != Session::R_OK || !parseFloatReply(session.cliText(), got)) { techFail("No value from the meter."); return; }
+    techCur = techNew = got;
+    drawTechValue();
+    return;
+  }
+  if (techOp == TO_WRITE) {
+    if (session.result() != Session::R_OK) { techFail("The meter did not answer the write. Nothing was confirmed."); return; }
+    if (session.cliPasswordRefused()) { techFail("The meter refused password 639 for the write. Nothing was written."); return; }   // a read-back would only show the old value
+    techOp = TO_VERIFY; screen = SC_TECH_BUSY;
+    ui::clear(); ui::header(v.name, "CHECK", ui::FG, ui::BAD);
+    say("Reading it back ...");
+    session.cliCommand(v.read);
+    return;
+  }
+  // TO_VERIFY: the read-back must match what was written (the meter's number format differs in the last digit)
+  bool read = session.result() == Session::R_OK && parseFloatReply(session.cliText(), got);
+  techGot = read ? got : 0;
+  techOk = read && fabsf(got - techNew) <= 1e-4f + 1e-5f * fabsf(techNew);
+  if (techOk) { techCur = techNew; snprintf(techMsg, sizeof techMsg, "Written. The meter reads %.5f.", got); }
+  else if (read) snprintf(techMsg, sizeof techMsg, "Mismatch: the meter reads %.5f, not %.5f.", got, techNew);
+  else snprintf(techMsg, sizeof techMsg, "Written, but the read-back did not answer.");
+  drawTechResult();
+}
+
 // One menu key. L Live flow, D Diagnostics dump, Z Flow set-up; the rest are the meter's own commands or ours (see MAIN_KEYS).
 void pressMenuKey(char k, const char *title) {
   switch (k) {
@@ -892,7 +1012,8 @@ void pressMenuKey(char k, const char *title) {
       else { screen = SC_LIVE_WAIT; drawConnect("Reading the serial number ..."); session.readIdentity(); }
       break;
     case 'D': screen = SC_DUMP_RUN; drawDumpRun(); session.startDump(); break;
-    case 'K': startDialog("K", "Cal Parameters (K)"); break;                // straight to the meter's own question; the Z-reset warning sits on the password screen
+    case 'K': startDialog("K", "Cal Parameters (K)"); break;
+    case 'Y': drawTechList(); break;                // straight to the meter's own question; the Z-reset warning sits on the password screen
     case '#': startSaved(); break;
     case 'C': startCal(); break;
     case 'B': drawDelta(); session.startDelta(); break;
@@ -976,6 +1097,38 @@ void input(board::Event e) {
       break;
     case SC_LIVE_WAIT:
       if (e.type == board::EV_PANEL && session.op() == Session::OP_IDLE) toMenu();
+      break;
+    case SC_TECH_LIST:
+      if (e.type == board::EV_TURN) { if (ui::menuTurn(mTech, e.clicks)) board::beep(2400, 3); }
+      else if (e.type == board::EV_PANEL) toMenu();
+      else if (e.type == board::EV_PRESS && session.op() == Session::OP_IDLE) {
+        board::beep(1500, 30);
+        if (mTech.selected < 3) techStart(mTech.selected);
+        else startDialog("Y", "Command line (Y)");
+      }
+      break;
+    case SC_TECH_BUSY:
+      break;                                                   // a few seconds; Panel waits for the meter
+    case SC_TECH_VALUE:
+      if (e.type == board::EV_TURN) {
+        const TechVar &v = TECH[techIdx];
+        techNew += e.delta * v.step;
+        techNew = roundf(techNew * 100000.0f) / 100000.0f;               // stay on the 0.00001 grid
+        if (!v.negative && techNew < 0) techNew = 0;
+        if (techNew > 9999.0f) techNew = 9999.0f;
+        if (techNew < -9999.0f) techNew = -9999.0f;
+        drawTechValue(); board::beep(2400, 2);
+      }
+      else if (e.type == board::EV_PRESS) { board::beep(1500, 30); drawTechConfirm(); }
+      else if (e.type == board::EV_PANEL) drawTechList();
+      break;
+    case SC_TECH_CONFIRM:
+      if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
+      else if (e.type == board::EV_PRESS) { board::beep(1500, 30); if (ch.sel == 0) techWrite(); else drawTechValue(); }
+      else if (e.type == board::EV_PANEL) drawTechValue();
+      break;
+    case SC_TECH_RESULT:
+      if (e.type == board::EV_PRESS || e.type == board::EV_PANEL) drawTechList();
       break;
     case SC_MONITOR:
       if (e.type == board::EV_PANEL) { screen = SC_STOPPING; ui::banner("Stopping ...", ui::DIM); session.stopMonitor(); }

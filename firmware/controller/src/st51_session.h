@@ -52,6 +52,8 @@ class Session {
   void readIdentity();             // Y, 357, RSN REU RL0 RCM RCX, back to the menu
   void cliCommand(const char *cmd);   // Y, 357, ONE command-line command (read or write), its reply in cliText(), then back to the letter menu
   const char *cliText() const { return cliOut_; }
+  void cliWriteWithPassword(const char *cmd, const char *pass);   // cliCommand; if the meter asks for a password, send pass once
+  bool cliPasswordRefused() const { return pwdRefused_; }        // the meter asked again after pass: it was refused
   void readCal();                  // Y, 357, then the read-only reads of the Cal Flow Data fields (MinFlow ... C2[5]); no write is ever sent
   void startMonitor();             // T
   void startDelta();               // B: the meter streams Delta_r, Ref_r rows until ENTER
@@ -118,6 +120,7 @@ class Session {
   uint8_t gHave_ = 0;
   char cal_[CAL_N][20] = {}; bool calDone_ = false;
   char cliCmd_[48] = "", cliOut_[200] = ""; uint8_t cliPos_ = 0;
+  char cliPass_[8] = ""; bool pwdSent_ = false, pwdRefused_ = false;
   bool escT_ = false;                                      // the reply being handled contained ESC T (the meter switched to its live display)
   uint32_t lateUntil_ = 0;                                 // after a dialog reply: the meter may still add to it (the Z units warning, then its question)
 };
