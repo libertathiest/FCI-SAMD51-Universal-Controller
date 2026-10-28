@@ -54,11 +54,10 @@ HEATSINK_ON = 1
 CAP_D = 28.5                  # Fischer ICK S R 28,5 x 6,5 pin heat sink: diameter 28.5 (datasheet)
 CAP_T = 2.0                   # heat-sink base plate thickness (datasheet 2 mm; the pins stand behind it)
 PIN_H = 4.5                   # pin length behind the plate (6.5 total - 2 plate, datasheet)
-PIN_ZONE_D = 22.0             # pin field diameter (PLACEHOLDER: the pin layout is not on the datasheet)
+PIN_PITCH = 3.6               # pin pitch, both ways (read off the datasheet plan view: 7 x 7 grid, corners missing = 45 pins)
+PIN_D = 1.5                   # pin diameter (with the 3.6 pitch and 45 pins the model weighs 4.41 g, the datasheet figure)
+PIN_CLEAR = 0.3               # printed window clearance around the pins
 CAP_LIP_T = 4.5               # printed lip behind the cap: deep enough that the pins sit inside the rear wall, not outside it
-CAP_WIN_D = 26.0              # window through the lip: clears the 22 mm pin field
-CAP_OUT = 3.0                 # boss sticks out past the lip
-CAP_BOSS = 0                  # 0 = bought pin heat sink (chosen); 1 = turned cap with a finned boss (old option, not used)
 SHOULDER_T = 3.0              # wall in front of the speaker rim (holds the speaker in)
 # shaft and bushings
 SHAFT_D = 8.0                 # turned 8 mm rod (the 8 mm tuning-fork overlay fits it)
@@ -120,8 +119,7 @@ PARAMS = [
     ("BACK_T", "rear wall thickness (cap off)"),
     ("HEATSINK_ON", "aluminum heat-sink cap (1 = on, 0 = removed)"), ("CAP_D", "cap diameter"),
     ("CAP_T", "cap thickness (thermal mass)"), ("CAP_LIP_T", "printed lip behind the cap"),
-    ("CAP_WIN_D", "window through the lip (boss diameter + 0.4)"), ("CAP_OUT", "boss sticks out past the lip"),
-    ("CAP_BOSS", "1 turned cap with finned boss, 0 plain bought disc"),
+    ("PIN_PITCH", "heat-sink pin pitch"), ("PIN_D", "heat-sink pin diameter"), ("PIN_CLEAR", "window clearance around the pins"),
     ("SHOULDER_T", "wall in front of the speaker rim"),
     ("SHAFT_D", "shaft diameter"), ("SHAFT_OUT", "shaft sticks out beyond the nose"),
     ("SHAFT_TAP_DEPTH", "M5 tapped hole depth in the shaft rear end"),
@@ -182,7 +180,7 @@ for r in range(2, 400):
             sheet.clear(f"{col}{r}")
     else:
         rows[name] = r
-OBSOLETE = ("SHAFT_BORE_DEPTH", "SHAFT_IN", "NUT_L", "NUT_AF", "NUT_GAP", "NUT_CLEAR", "SPK_D", "SPK_H")      # rows from the M8-nut version
+OBSOLETE = ("PIN_ZONE_D", "CAP_WIN_D", "CAP_OUT", "CAP_BOSS", "SHAFT_BORE_DEPTH", "SHAFT_IN", "NUT_L", "NUT_AF", "NUT_GAP", "NUT_CLEAR", "SPK_D", "SPK_H")      # rows from the M8-nut version
 for name in OBSOLETE:
     if name in rows:
         r = rows.pop(name)
@@ -190,7 +188,7 @@ for name in OBSOLETE:
             sheet.clear(f"{col}{r}")
 CHANGED = {"JACK_RECESS": ((2.3,), 2.5), "SOFT": ((1.5, 0.6), 1.2), "BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
            "CAP_D": ((30.0, 31.2), 28.5), "CAP_T": ((10.0,), 2.0), "CAP_LIP_T": ((2.0,), 4.5),                # Fischer pin heat sink
-           "CAP_WIN_D": ((22.0,), 26.0), "SHAFT_TAP_DEPTH": ((3.5, 4.0, 4.5), 8.0),
+           "SHAFT_TAP_DEPTH": ((3.5, 4.0, 4.5), 8.0),
            "R_FRONT": ((9.5, 11.5), 12.0), "HEAD_FILLET": ((5.0,), 3.0),
            "STUD_H": ((2.5, 3.0, 6.0), 2.65), "HUB_BELOW_RIM": ((1.0,), 0.0), "SHAFT_GAP": ((6.0,), 4.5),
            "GRIP_Z": ((-60.0,), -42.0), "GRIP_TILT": ((12.0,), 6.0), "GRIP_BEND": ((14.0,), 10.0)}   # earlier defaults -> new
@@ -335,7 +333,7 @@ grip = grip_solid(0.0, 0.0, GRIP_L)
 outer = head.fuse(grip).removeSplitter()
 
 # ---------------------------------------------------------------- cavities
-rear_profile = ([(0, Z_BACK), (CAP_WIN_D / 2, Z_BACK), (CAP_WIN_D / 2, Z_CAP_B), (R_POCKET_R, Z_CAP_B)]
+rear_profile = ([(0, Z_CAP_B), (R_POCKET_R, Z_CAP_B)]
                 if HEATSINK_ON else [(0, Z_CAV_B), (R_POCKET_R, Z_CAV_B)])
 cav_head = revolve(rear_profile + [(R_POCKET_R, Z_SPK_STEP), (R_POCKET, Z_SPK_STEP),
                                    (R_POCKET, Z_SPK_F), (R_FRONT, Z_SPK_F),
@@ -344,10 +342,15 @@ S_CAV0 = GRIP_EMBED + WALL
 S_CAV1 = GRIP_L - (BUTT_PANEL_T + JACK_RECESS)          # solid butt (wall + flange recess)
 cav_grip = grip_solid(WALL, S_CAV0, S_CAV1)
 z_wire = Z_SPK_B + WIRE_Z
-wire = Part.makeCylinder(WIRE_D / 2, R_HEAD - R_POCKET_R + 12.0, V(0, -R_POCKET_R + 1.0, z_wire), V(0, -1, 0))
+wire = Part.makeCylinder(WIRE_D / 2, R_HEAD - CAP_D / 2 + 12.0, V(0, -CAP_D / 2 - 0.3, z_wire), V(0, -1, 0))   # starts just outside the bought heat sink (it cannot be notched)
 cavity = cav_head.fuse(cav_grip).fuse(wire)
 
 shell = outer.cut(cavity)
+if HEATSINK_ON:                                           # window through the rear lip: the pins' footprint (a cross); the four corners stay as tabs holding the plate
+    _a = PIN_PITCH * 3 + PIN_D / 2 + PIN_CLEAR              # half-length of the cross arms (pins reach 3 pitches out)
+    _b = PIN_PITCH * 2 + PIN_D / 2 + PIN_CLEAR              # half-width of the arms (the next row in is 2 pitches out)
+    for _sx, _sy in ((_a, _b), (_b, _a)):
+        shell = shell.cut(Part.makeBox(2 * _sx, 2 * _sy, Z_CAP_B - Z_BACK + 1.0, V(-_sx, -_sy, Z_BACK - 1.0)))
 
 # ---------------------------------------------------------------- bushing pockets and bore
 def zcyl(z0, z1, d, x=0.0, y=0.0):
@@ -561,16 +564,15 @@ jack = jk.copy()
 jack.Placement = P(mm)
 if HEATSINK_ON:
     cap = zcyl(Z_CAP_B, Z_CAP_F, CAP_D)
-    # pins: a placeholder envelope (22 mm field, 4.5 mm long) behind the plate; the real pin layout is not on the datasheet
-    cap = cap.fuse(zcyl(Z_CAP_B - PIN_H, Z_CAP_B, PIN_ZONE_D))
-    if CAP_BOSS:
-        cap = cap.fuse(zcyl(Z_BACK - CAP_OUT, Z_CAP_B, CAP_WIN_D - 0.4))
-        for r_ in (3.5, 7.0):                                      # turned fins: ring grooves in the back
-            cap = cap.cut(zcyl(Z_BACK - CAP_OUT - 1.0, Z_BACK - CAP_OUT + 6.0, 2 * r_ + 1.5).cut(
-                zcyl(Z_BACK - CAP_OUT - 2.0, Z_BACK - CAP_OUT + 7.0, 2 * r_ - 1.5)))
-    cap = cap.cut(Part.makeCylinder(WIRE_D / 2, R_HEAD - R_POCKET_R + 12.0,
-                                    V(0, -R_POCKET_R + 1.0, z_wire), V(0, -1, 0)))   # wire notch
-    print(f"Heat-sink (Fischer ICK S R 28,5 x 6,5): plate D {CAP_D:.1f} x {CAP_T:.1f}, pins {PIN_H:.1f} long in a {PIN_ZONE_D:.0f} mm field (placeholder), about {cap.Volume * 2.7e-3:.1f} g aluminum (datasheet 4.41 g)")
+    n_pins = 0
+    for _i in range(-3, 4):                                    # 7 x 7 grid with the four corner pins missing: 45 pins
+        for _j in range(-3, 4):
+            if abs(_i) == 3 and abs(_j) == 3:
+                continue
+            cap = cap.fuse(zcyl(Z_CAP_B - PIN_H, Z_CAP_B + 0.01, PIN_D, _i * PIN_PITCH, _j * PIN_PITCH))
+            n_pins += 1
+    print(f"Heat-sink (Fischer ICK S R 28,5 x 6,5): plate D {CAP_D:.1f} x {CAP_T:.1f}, {n_pins} pins {PIN_D:.1f} dia x {PIN_H:.1f} long on a {PIN_PITCH:.1f} pitch, "
+          f"{cap.Volume * 2.7e-3:.2f} g aluminum (datasheet 4.41 g)")
 # shaft as two parts you can build: carbon tube + turned aluminum plug (M5 tap drill 4.2, no glue grooves)
 if SHAFT_BORE_D > 0:
     z_tube0 = Z_SHAFT_B + PLUG_PROUD                             # the tube's rear end

@@ -37,7 +37,9 @@ No true 6 V audio-band linear actuator with a bearing turned up in a first pass.
 - LRAs are narrowband (single resonance), not suitable for a swept frequency.
 
 ## Files
-- `mechanical/BioResonance-Probe-cartridge.stl` - cartridge from the earlier probe.
+- `mechanical/BioResonance-Probe.FCStd` (model, built by `build_probe.py`), `BioResonance-Probe-Thermal.FCStd` (heat FEM), the `_print.step` / `_assembly.step` exports, and `docs/datasheets/` (Fischer heat sink).
+- 2026-10-28: heat sink modelled from the Fischer plan view (45 pins, 1.5 mm, 3.6 pitch, 4.41 g = datasheet); the rear lip window is now a cross with four corner tabs holding the plate. `BioResonance-Probe.FCStd` rebuilt; STEP files NOT re-exported yet (still the Oct 22 ones). Old heat-sink placeholders deleted.
+- Cleaned up 2026-10-28: the old placeholder heat-sink models, the June cartridge STL and stale backups were deleted (the tracked ones are still in git history).
 
 ## Voice-coil candidates (2026-10-10, datasheets not yet checked)
 Priority: robust under side force; amplitude not critical.
