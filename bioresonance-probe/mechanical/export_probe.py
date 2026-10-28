@@ -3,6 +3,7 @@
 # Writes, next to this script:
 #   BioResonance-Probe_Half_L_print.step   left half, split face on the bed
 #   BioResonance-Probe_Half_R_print.step   right half, split face on the bed
+#   BioResonance-Probe_Shaft_Foot_print.step  printed shaft foot, flange on the bed
 #   BioResonance-Probe_Tip_8mm_print.step  printed tip add-on, plug end on the bed
 #   BioResonance-Probe_assembly.step       every part in its place (for looking, not printing)
 # Each printed file is checked: one valid closed solid with the model's volume, and read back
@@ -61,6 +62,7 @@ def lay_flat(sh, axis_angle):
 
 JOBS = [("Probe_Half_L", "BioResonance-Probe_Half_L_print.step", 90.0),     # split face normal +X -> down
         ("Probe_Half_R", "BioResonance-Probe_Half_R_print.step", -90.0),    # split face normal -X -> down
+        ("Shaft_Foot", "BioResonance-Probe_Shaft_Foot_print.step", 0.0),     # flange already lowest
         ("Tip_Overlay_8mm", "BioResonance-Probe_Tip_8mm_print.step", 0.0)]  # plug end already lowest
 ok = True
 for name, fname, ang in JOBS:

@@ -16,7 +16,7 @@ ASSUMED = dict(
     A_FELT=10.0,    # "clearly felt" tip acceleration, m/s^2 peak (about 1 g; my choice, not a measured threshold)
     X_MAX=100e-6,   # at low frequency use this displacement instead, m
 )
-SHAFTS_G = {"carbon tube + aluminum plug": 2.1, "hollow aluminum": 4.0, "hollow stainless": 11.7,
+SHAFTS_G = {"carbon tube + printed foot": 3.6, "hollow aluminum": 4.0, "hollow stainless": 11.7,
             "solid stainless": 19.9}   # from build_probe.py
 FREQS = (30, 50, 75, 100, 150, 200, 300, 400)
 

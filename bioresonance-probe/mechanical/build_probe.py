@@ -1,11 +1,11 @@
 # Bioresonance probe - body (clamshell, bent grip)
 #
 # A 30 mm vibration speaker (spiral-spring suspension, M5 centre stud, 3 mm travel) drives
-# a light shaft: an 8 x 6 mm carbon tube with a small aluminum plug (tapped M5) glued into
-# its rear end, which screws onto the stud.  A printed 8 mm tip add-on at the front holds a
-# tuning fork.  The shaft rides in two 8 x 12 x 8 mm bronze bushings that take the side
+# a light shaft: an 8 x 6 mm carbon tube glued onto a printed foot, which is glued flat on the
+# speaker's 25 mm moving platform.  A printed 8 mm tip add-on at the front holds a
+# tuning fork.  The shaft rides in two 8 x 10.6 x 12 mm nylon bushings that take the side
 # force, so the speaker only pushes along the axis.  Behind the speaker a thermal pad and
-# a plain 30 x 10 mm aluminum disc soak up heat (HEATSINK_ON 0 removes them).
+# a Fischer pin heat sink soak up heat (HEATSINK_ON 0 removes them).
 # The body is two mirror halves (split on the X = 0 plane) held by M3 self-tappers, with a
 # bent oval pistol grip, a wire hole, and the 3.5 mm jack (Switchcraft 35PRM3) in the butt.
 #
@@ -43,11 +43,10 @@ FIT = 0.3                     # clearance per side for the speaker pocket
 # speaker (Qian Yin 30 mm vibration speaker)
 SPK_D_F, SPK_H_F = 30.0, 7.5   # front half (stud end): diameter, height (measured)
 SPK_D_R, SPK_H_R = 28.0, 7.5   # rear half: diameter, height (measured); body 15 mm without the stud
-STUD_D = 4.9                  # centre stud diameter (measured, M5)
-STUD_H = 2.65                 # stud tip above the speaker's front rim = 2.65 mm above the springs (measured) when the hub is level with the rim
-HUB_BELOW_RIM = 0.0           # spring/hub the stud stands on, below the rim - MEASURE; stud above the hub is STUD_H + this (2.65 measured)
+STUD_H = 2.65                 # the speaker's moving platform stands this far above the front rim (flush with the M5 stud top; stud 2.65 measured)
+PLAT_D = 25.0                 # the platform's diameter (the printed foot glues to it)
 SOFT = 1.2                    # tape around the speaker: the 1.4 mm foam tape, pocket allowance 1.2 + 0.3 fit = 1.5 mm so the foam is lightly squeezed
-SPK_BACK_PAD = 1.5            # foam behind the speaker
+SPK_BACK_PAD = 1.4            # gap behind the speaker for the 1.5 mm silicone thermal pad (12 W/mK listed, AIYUNNI): the pad is squeezed about 7 %
 BACK_T = 3.0                  # rear wall behind the pad (used when the heat-sink cap is off)
 # aluminum heat-sink cap behind the speaker (turned on the lathe); 0 removes it completely
 HEATSINK_ON = 1
@@ -62,20 +61,20 @@ SHOULDER_T = 3.0              # wall in front of the speaker rim (holds the spea
 # shaft and bushings
 SHAFT_D = 8.0                 # turned 8 mm rod (the 8 mm tuning-fork overlay fits it)
 SHAFT_OUT = 12.0              # shaft sticks out beyond the nose (your spec)
-SHAFT_TAP_DEPTH = 8.0         # M5 tap runs through the whole 8 mm plug (no depth to specify); the stud needs only 2.65 mm
-SHAFT_BORE_D = 6.0            # shaft = 8 x 6 mm tube (carbon fibre) with a solid plug in the rear end (0 = solid rod)
-PLUG_PROUD = 0.5              # the plug stands this far out of the tube's rear end, so only the 6 mm plug touches the hub
-PLUG_IN = 7.5                 # plug length glued inside the tube (total plug 8 mm)
+SHAFT_BORE_D = 6.0            # shaft = 8 x 6 mm tube (carbon fibre) glued onto a printed foot (0 = solid rod)
+FOOT_T = 1.6                  # printed foot: flange thickness (glued flat on the platform)
+FOOT_BLEND = 1.4              # printed foot: cone from the flange up to the 8 mm hub the tube sits on
+FOOT_PLUG_L = 7.5             # printed foot: plug length glued inside the tube (5.9 mm in the 6 mm bore)
 TIP_ON = 1                    # printed tip add-on for a tuning fork (0 = bare tube end)
 TIP_LEN = 10.0                # add-on length beyond the tube end (8 mm diameter, domed)
 TIP_PLUG_L = 8.0              # plug length that glues into the tube
-SHAFT_GAP = 4.5               # rear bushing flange to the shaft's rear face: 3 mm measured travel + 1.5 mm
+SHAFT_GAP = 4.0               # stroke room: from the top of the foot to the rear bushing's lip: 3 mm measured travel + 1 mm
 BUSH_ID, BUSH_OD, BUSH_L = 8.0, 10.6, 12.4    # uxcell 24pcs nylon flanged bushing 8 x 10.6 x 12 (Amazon, bought 2026-10-18); length measured 12.37 (listing says 12), includes the flange
 FLANGE_D, FLANGE_T = 16.0, 1.5             # flange per the Kozelo listing
 BUSH_LIP = 1.2                # thin printed lip that closes each bushing's flange slot, so the bushings cannot creep out either way
 BUSH_FIT = 0.1                # pocket diameter = OD + this
 BUSH_SPACE = 24.0             # centre-to-centre between the two bushings
-R_FRONT = 12.0                # chamber radius in front of the speaker rim: clears the springs, leaves the 3 mm rim ring as the seat (measure the rim's inside diameter)
+R_FRONT = 13.5                # chamber radius in front of the speaker rim: clears the 25 mm platform (12.5) by 1 mm, leaves a 1.5 mm rim ring as the seat
 # outer shape
 R_NOSE = 13.0                 # nose radius around the bushings
 HEAD_FILLET = 3.0             # rear edge round
@@ -113,8 +112,7 @@ PARAMS = [
     ("WALL", "shell wall"), ("FIT", "speaker pocket clearance per side"),
     ("SPK_D_F", "speaker front half diameter (stud end)"), ("SPK_H_F", "speaker front half height"),
     ("SPK_D_R", "speaker rear half diameter"), ("SPK_H_R", "speaker rear half height"),
-    ("STUD_D", "centre stud diameter"), ("STUD_H", "stud tip above the speaker rim (measure)"),
-    ("HUB_BELOW_RIM", "hub the stud stands on, below the rim (measure)"),
+    ("STUD_H", "speaker platform top above the rim (flush with the stud)"), ("PLAT_D", "speaker platform diameter"),
     ("SOFT", "foam layer around the speaker"), ("SPK_BACK_PAD", "foam or thermal pad behind the speaker"),
     ("BACK_T", "rear wall thickness (cap off)"),
     ("HEATSINK_ON", "aluminum heat-sink cap (1 = on, 0 = removed)"), ("CAP_D", "cap diameter"),
@@ -122,10 +120,9 @@ PARAMS = [
     ("PIN_PITCH", "heat-sink pin pitch"), ("PIN_D", "heat-sink pin diameter"), ("PIN_CLEAR", "window clearance around the pins"),
     ("SHOULDER_T", "wall in front of the speaker rim"),
     ("SHAFT_D", "shaft diameter"), ("SHAFT_OUT", "shaft sticks out beyond the nose"),
-    ("SHAFT_TAP_DEPTH", "M5 tapped hole depth in the shaft rear end"),
-    ("SHAFT_BORE_D", "tube bore (0 = solid rod)"), ("PLUG_PROUD", "plug stands out of the tube rear end"),
-    ("PLUG_IN", "plug length inside the tube"),
-    ("SHAFT_GAP", "rear bushing flange to shaft rear face (stroke room)"),
+    ("SHAFT_BORE_D", "tube bore (0 = solid rod)"), ("FOOT_T", "printed foot flange thickness"),
+    ("FOOT_BLEND", "printed foot cone height"), ("FOOT_PLUG_L", "printed foot plug length inside the tube"),
+    ("SHAFT_GAP", "stroke room above the foot to the rear bushing lip"),
     ("TIP_ON", "printed 8 mm tuning-fork tip add-on (0/1)"), ("TIP_LEN", "tip add-on length past the tube end"),
     ("TIP_PLUG_L", "tip add-on plug length inside the tube"),
     ("BUSH_ID", "bushing bore"), ("BUSH_OD", "bushing outside diameter"), ("BUSH_L", "bushing length"),
@@ -180,17 +177,16 @@ for r in range(2, 400):
             sheet.clear(f"{col}{r}")
     else:
         rows[name] = r
-OBSOLETE = ("PIN_ZONE_D", "CAP_WIN_D", "CAP_OUT", "CAP_BOSS", "SHAFT_BORE_DEPTH", "SHAFT_IN", "NUT_L", "NUT_AF", "NUT_GAP", "NUT_CLEAR", "SPK_D", "SPK_H")      # rows from the M8-nut version
+OBSOLETE = ("STUD_D", "HUB_BELOW_RIM", "SHAFT_TAP_DEPTH", "PLUG_PROUD", "PLUG_IN", "PIN_ZONE_D", "CAP_WIN_D", "CAP_OUT", "CAP_BOSS", "SHAFT_BORE_DEPTH", "SHAFT_IN", "NUT_L", "NUT_AF", "NUT_GAP", "NUT_CLEAR", "SPK_D", "SPK_H")      # rows from the M8-nut version
 for name in OBSOLETE:
     if name in rows:
         r = rows.pop(name)
         for col in "ABC":
             sheet.clear(f"{col}{r}")
-CHANGED = {"JACK_RECESS": ((2.3,), 2.5), "SOFT": ((1.5, 0.6), 1.2), "BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
+CHANGED = {"SPK_BACK_PAD": ((1.5,), 1.4), "JACK_RECESS": ((2.3,), 2.5), "SOFT": ((1.5, 0.6), 1.2), "BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
            "CAP_D": ((30.0, 31.2), 28.5), "CAP_T": ((10.0,), 2.0), "CAP_LIP_T": ((2.0,), 4.5),                # Fischer pin heat sink
-           "SHAFT_TAP_DEPTH": ((3.5, 4.0, 4.5), 8.0),
-           "R_FRONT": ((9.5, 11.5), 12.0), "HEAD_FILLET": ((5.0,), 3.0),
-           "STUD_H": ((2.5, 3.0, 6.0), 2.65), "HUB_BELOW_RIM": ((1.0,), 0.0), "SHAFT_GAP": ((6.0,), 4.5),
+           "R_FRONT": ((9.5, 11.5, 12.0), 13.5), "HEAD_FILLET": ((5.0,), 3.0),
+           "STUD_H": ((2.5, 3.0, 6.0), 2.65), "SHAFT_GAP": ((6.0, 4.5), 4.0),
            "GRIP_Z": ((-60.0,), -42.0), "GRIP_TILT": ((12.0,), 6.0), "GRIP_BEND": ((14.0,), 10.0)}   # earlier defaults -> new
 for name, (olds, new) in CHANGED.items():          # only rows still holding an old default
     if name in rows:
@@ -225,8 +221,8 @@ Z_RB_C = Z_FB1 - L / 2 - BUSH_SPACE
 Z_RB0 = Z_RB_C - L / 2 + FLANGE_T                       # wall plane; the rear flange sits behind it, in the chamber
 Z_RB1 = Z_RB_C + L / 2                                  # front end of the rear bushing
 Z_RC = Z_RB0 - FLANGE_T - 0.1 - LIP                      # chamber front plane = back of the rear lip
-Z_SHAFT_B = Z_RC - SHAFT_GAP                            # shaft rear face (seated on the hub)
-Z_SPK_F = Z_SHAFT_B + HUB_BELOW_RIM                     # speaker front rim
+Z_SHAFT_B = Z_RC - FOOT_T - FOOT_BLEND - SHAFT_GAP       # shaft rear face = underside of the printed foot, glued on the platform
+Z_SPK_F = Z_SHAFT_B - STUD_H                            # speaker front rim (the platform stands STUD_H above it)
 Z_SPK_B = Z_SPK_F - SPK_H_F - SPK_H_R
 Z_SPK_STEP = Z_SPK_F - SPK_H_F                           # where 30 mm becomes 28 mm
 Z_CAV_B = Z_SPK_B - SPK_BACK_PAD                        # back of the speaker chamber
@@ -517,18 +513,16 @@ def tube(z0, z1, od, idia):
 BORE_MODEL = BUSH_ID + 0.05                              # drawn 0.05 larger than the shaft so nothing is exactly coincident (real running clearance)
 bush_f = tube(Z_FB0, Z_FB1, BUSH_OD, BORE_MODEL).fuse(tube(Z_FB1 - FLANGE_T, Z_FB1, FLANGE_D, BORE_MODEL))
 bush_r = tube(Z_RB0, Z_RB1, BUSH_OD, BORE_MODEL).fuse(tube(Z_RB0 - FLANGE_T, Z_RB0, FLANGE_D, BORE_MODEL))
-shaft = zcyl(Z_SHAFT_B, SHAFT_OUT, SHAFT_D).cut(zcyl(Z_SHAFT_B - 1.0, Z_SHAFT_B + SHAFT_TAP_DEPTH, STUD_D))
-shaft_len = SHAFT_OUT - Z_SHAFT_B                       # plug face to the tube's front end
+shaft = zcyl(Z_SHAFT_B, SHAFT_OUT, SHAFT_D)
+shaft_len = SHAFT_OUT - Z_SHAFT_B                       # foot underside to the tube's front end
+FOOT_H = FOOT_T + FOOT_BLEND                            # foot height; the tube starts on top of it
 if SHAFT_BORE_D > 0:
-    tube_len = shaft_len - PLUG_PROUD
+    tube_len = shaft_len - FOOT_H
     m_tube = math.pi * ((SHAFT_D / 2) ** 2 - (SHAFT_BORE_D / 2) ** 2) * tube_len * 1.6e-3                 # carbon fibre
-    m_plug = (math.pi * ((SHAFT_BORE_D - 0.05) / 2) ** 2 * (PLUG_PROUD + PLUG_IN)
-              - math.pi * 2.1 ** 2 * (SHAFT_TAP_DEPTH + 1.5)) * 2.7e-3                                    # aluminum, drilled 4.2
-    print(f"Shaft: {shaft_len:.1f} mm overall: carbon tube {SHAFT_D:.0f} x {SHAFT_BORE_D:.0f} x {tube_len:.1f} mm + aluminum plug "
-          f"{PLUG_PROUD + PLUG_IN:.1f} mm ({PLUG_PROUD:.1f} proud): about {m_tube:.1f} + {m_plug:.1f} = {m_tube + m_plug:.1f} g")
+    print(f"Shaft: {shaft_len:.1f} mm overall: carbon tube {SHAFT_D:.0f} x {SHAFT_BORE_D:.0f} x {tube_len:.1f} mm (about {m_tube:.1f} g) on a printed foot")
 else:
     print(f"Shaft: solid {SHAFT_D:.0f} mm rod, {shaft_len:.0f} mm, about {shaft.Volume * 2.7e-3:.1f} g aluminum")
-speaker = zcyl(Z_SPK_B, Z_SPK_STEP, SPK_D_R).fuse(zcyl(Z_SPK_STEP, Z_SPK_F, SPK_D_F)).fuse(zcyl(Z_SPK_F - HUB_BELOW_RIM, Z_SPK_F + STUD_H, STUD_D))
+speaker = zcyl(Z_SPK_B, Z_SPK_STEP, SPK_D_R).fuse(zcyl(Z_SPK_STEP, Z_SPK_F, SPK_D_F)).fuse(zcyl(Z_SPK_F, Z_SPK_F + STUD_H, PLAT_D))   # the moving platform, flush with the stud top
 # jack in its own frame (z along the grip, 0 = butt end face, + outward), then placed
 def lcyl(r, z0, z1):
     return Part.makeCylinder(r, z1 - z0, V(0, 0, z0))
@@ -573,15 +567,17 @@ if HEATSINK_ON:
             n_pins += 1
     print(f"Heat-sink (Fischer ICK S R 28,5 x 6,5): plate D {CAP_D:.1f} x {CAP_T:.1f}, {n_pins} pins {PIN_D:.1f} dia x {PIN_H:.1f} long on a {PIN_PITCH:.1f} pitch, "
           f"{cap.Volume * 2.7e-3:.2f} g aluminum (datasheet 4.41 g)")
-# shaft as two parts you can build: carbon tube + turned aluminum plug (M5 tap drill 4.2, no glue grooves)
+# shaft as two parts you can build: carbon tube + printed foot (glued to the speaker platform)
 if SHAFT_BORE_D > 0:
-    z_tube0 = Z_SHAFT_B + PLUG_PROUD                             # the tube's rear end
+    z_tube0 = Z_SHAFT_B + FOOT_H                                 # the tube's rear end sits on top of the foot's hub
     shaft_tube = zcyl(z_tube0, SHAFT_OUT, SHAFT_D).cut(zcyl(z_tube0 - 1.0, SHAFT_OUT + 1.0, SHAFT_BORE_D))
-    PLUG_D = SHAFT_BORE_D - 0.05                                 # slides into the tube with a 0.025 mm glue line
-    shaft_plug = zcyl(Z_SHAFT_B, z_tube0 + PLUG_IN, PLUG_D).cut(zcyl(Z_SHAFT_B - 1.0, Z_SHAFT_B + SHAFT_TAP_DEPTH, STUD_D + 0.05))   # drawn at the M5 thread size so the stud does not show as an overlap; you drill 4.2 and tap
-    print(f"Plug: {PLUG_D:.2f} mm dia x {PLUG_PROUD + PLUG_IN:.1f} mm long ({PLUG_IN:.1f} in the tube, {PLUG_PROUD:.1f} proud), "
-          f"tap drill 4.2 then M5 x {SHAFT_TAP_DEPTH:.1f} through (no glue grooves)")
-    shaft_parts = [("Shaft_Tube_CF", shaft_tube), ("Shaft_Plug_Al", shaft_plug)]
+    FOOT_PLUG_D = SHAFT_BORE_D - 0.1                             # 5.9 mm in the 6.0 mm bore: a 0.05 mm glue line
+    foot = zcyl(Z_SHAFT_B, Z_SHAFT_B + FOOT_T, PLAT_D)
+    foot = foot.fuse(Part.makeCone(PLAT_D / 2, SHAFT_D / 2, FOOT_BLEND, V(0, 0, Z_SHAFT_B + FOOT_T), V(0, 0, 1)))
+    foot = foot.fuse(zcyl(z_tube0 - 0.01, z_tube0 + FOOT_PLUG_L, FOOT_PLUG_D))
+    print(f"Foot (printed, glued on the {PLAT_D:.0f} mm platform): {PLAT_D:.0f} mm flange {FOOT_T:.1f} thick, cone {FOOT_BLEND:.1f}, plug {FOOT_PLUG_D:.1f} mm x {FOOT_PLUG_L:.1f} "
+          f"into the tube; about {foot.Volume * 1.27e-3:.1f} g PETG")
+    shaft_parts = [("Shaft_Tube_CF", shaft_tube), ("Shaft_Foot", foot)]
 else:
     shaft_parts = [("Shaft_8mm", shaft)]
 tip = None
@@ -597,7 +593,7 @@ for n_, s_ in refs:
 
 # ---------------------------------------------------------------- colours (FreeCAD window only)
 STANDARD_COLORS = {"Probe_Half_L": (0.04, 0.42, 0.47), "Probe_Half_R": (0.04, 0.42, 0.47), "Shaft_Tube_CF": (0.05, 0.05, 0.06),
-                   "Shaft_Plug_Al": (0.8, 0.82, 0.85), "Shaft_8mm": (0.05, 0.05, 0.06), "Speaker_30mm": (0.15, 0.15, 0.18),
+                   "Shaft_Foot": (0.93, 0.93, 0.91), "Shaft_8mm": (0.05, 0.05, 0.06), "Speaker_30mm": (0.15, 0.15, 0.18),
                    "Bushing_Front": (0.75, 0.46, 0.2), "Bushing_Rear": (0.75, 0.46, 0.2), "Jack_35PRM3": (0.72, 0.72, 0.74),
                    "Heatsink_Cap_Al": (0.8, 0.82, 0.85), "Tip_Overlay_8mm": (0.93, 0.93, 0.91)}
 if App.GuiUp and COLOR_MODE:
@@ -644,7 +640,7 @@ for rn, rs in refs:
             print(msg); App.Console.PrintWarning(msg + "\n")
 print("Screw room (M3, head recessed 3 mm, pilot blind): " +
       ", ".join(f"{end + xo - CB_DEPTH:.1f}" for _, _, xo, end, _c in SCREWS) + " mm  (nose, nose, ears, columns)")
-print(f"Shaft position: rear face at Z {Z_SHAFT_B:.1f} (seated on the hub), M5 tapped {SHAFT_TAP_DEPTH:.1f} deep in the plug")
+print(f"Shaft position: foot underside at Z {Z_SHAFT_B:.1f} (glued on the platform), stroke room above the foot {SHAFT_GAP:.1f} mm")
 # loose parts against each other (touching is fine, overlapping is not)
 names_ = [n for n, _ in refs]
 for i_ in range(len(refs)):
@@ -682,12 +678,12 @@ def std_screw(room):
 
 kinds = ["nose"] * 2 + (["ear"] * 2 if EAR_ON else []) + ["grip column"] * 4
 print("BUILD LIST")
-print(f"  print:    Probe_Half_L, Probe_Half_R, Tip_Overlay_8mm ({SHAFT_D:.0f} mm tip, {TIP_LEN:.0f} mm past the tube)" if TIP_ON
-      else "  print:    Probe_Half_L, Probe_Half_R")
+print(f"  print:    Probe_Half_L, Probe_Half_R, Shaft_Foot, Tip_Overlay_8mm ({SHAFT_D:.0f} mm tip, {TIP_LEN:.0f} mm past the tube)" if TIP_ON
+      else "  print:    Probe_Half_L, Probe_Half_R, Shaft_Foot")
 print(f"  bushings: 2 x {BUSH_ID:.0f} x {BUSH_OD:.1f} x {BUSH_L:.1f} mm flanged ({FLANGE_D:.0f} x {FLANGE_T:.1f} mm flange)")
 if SHAFT_BORE_D > 0:
-    print(f"  tube:     {SHAFT_D:.0f} x {SHAFT_BORE_D:.0f} x {SHAFT_OUT - Z_SHAFT_B - PLUG_PROUD:.1f} mm carbon fibre")
-    print(f"  plug:     {SHAFT_BORE_D - 0.05:.2f} mm rod, {PLUG_PROUD + PLUG_IN:.1f} mm long ({PLUG_PROUD:.1f} proud), drill 4.2, tap M5 x {SHAFT_TAP_DEPTH:.1f}")
+    print(f"  tube:     {SHAFT_D:.0f} x {SHAFT_BORE_D:.0f} x {SHAFT_OUT - Z_SHAFT_B - FOOT_H:.1f} mm carbon fibre")
+    print(f"  foot:     printed, {PLAT_D:.0f} mm flange, {SHAFT_BORE_D - 0.1:.1f} mm plug {FOOT_PLUG_L:.1f} mm long; glued to the speaker platform and into the tube (no aluminum plug, no tapping)")
 if HEATSINK_ON:
     print(f"  heat sink: Fischer ICK S R 28,5 x 6,5 (plate {CAP_D:.1f} x {CAP_T:.1f} mm, pins {PIN_H:.1f} mm) + {SPK_BACK_PAD:.1f} mm thermal pad")
 rooms = {}

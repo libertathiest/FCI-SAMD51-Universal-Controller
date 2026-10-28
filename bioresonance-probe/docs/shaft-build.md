@@ -1,70 +1,50 @@
-# Shaft: how to build it (carbon tube + aluminum plug)
+# Shaft: how to build it (carbon tube + printed foot)
 
-Why a plug: the carbon tube (8 mm OD, 6 mm ID, 1 mm wall) cannot be tapped. An M5 thread needs a
-4.2 mm hole, which leaves no wall, and threads cut in carbon crush and delaminate. So the tube only
-carries the push, and a small turned aluminum plug carries the M5 thread.
+The shaft is an 8 x 6 mm carbon tube. It cannot be tapped, and the aluminum plug that used to carry an M5 thread was too much work. Now the
+speaker's moving platform (25 mm diameter, flush with the M5 stud top) carries a **printed foot** glued flat on it. The foot has a 5.9 mm plug
+that glues into the tube, so the push goes platform -> foot -> tube. No lathe, no drilling, no tapping.
 
 ```
- speaker stud (M5, 2.65 mm above the springs)                                     tip add-on (printed, 8 mm)
-        |                                                              |
-   +----+---------------------------------------------------------+----+--------
-   |plug|                    carbon tube 8 x 6 x 54.9                |plug|  dome
-   +----+---------------------------------------------------------+----+--------
-   <-8->                                                           <-8->
-   M5 tapped through                                              5.9 mm plug, glued
+  speaker platform (25 mm, flush with the M5 stud)              tip add-on (printed, 8 mm)
+        |                                                         |
+   +----+-------------------------------------------------+------+-------
+   |foot|              carbon tube 8 x 6 x 54.9              | plug |  dome
+   +----+-------------------------------------------------+------+-------
+   flange 1.6 + cone 1.4 = 3.0 high, plug 7.5 into the tube
 ```
 
-Overall shaft length 55.4 mm: the tube is 54.9 mm and the plug stands 0.5 mm out of its rear end. The
-plug's end face sits on the speaker's hub, and the tip add-on adds 10 mm beyond the tube end. All sizes come from the build script
-(`SHAFT_BORE_D`, `SHAFT_TAP_DEPTH` (now the full plug length, through), `STUD_H`, `TIP_LEN`, `TIP_PLUG_L`).
+Overall shaft length 57.9 mm from the foot's underside to the tube's front end (the tube is 54.9 mm, the foot is 3.0 mm high). The foot's
+underside is the shaft's rear face, glued to the platform. All sizes come from `build_probe.py` (`PLAT_D`, `FOOT_T`, `FOOT_BLEND`, `FOOT_PLUG_L`, `STUD_H`).
 
 ## Parts
 | Part | Size | Material |
 |---|---|---|
-| Tube | 8 mm OD x 6 mm ID x 54.9 mm (full length) | carbon fibre |
-| Plug | 5.95 mm diameter x 8 mm long: 7.5 mm glued inside the tube, 0.5 mm stands out the rear (see below) | aluminum 6061 (brass also fine) |
+| Tube | 8 mm OD x 6 mm ID x 54.9 mm | carbon fibre |
+| Foot (`Shaft_Foot`) | 25 mm flange 1.6 mm thick, cone 1.4 mm up to an 8 mm hub, 5.9 mm plug 7.5 mm long; about 1.7 g | printed PETG, flange down |
 | Tip add-on | 8 mm diameter, domed, 10 mm past the tube, 5.9 mm plug 8 mm long | printed |
 
-## The plug (no lathe: hacksaw, drill and your M5 tap)
-Buy 6 mm round rod, aluminum or brass (a metric 6 mm round; 1/4 inch = 6.35 mm is too big for the 6.0 mm bore).
-1. Check the rod fits the tube bore. If it is a hair too big, polish it with 400 grit wrapped around it until it
-   slides in with a very small gap (a glue line up to about 0.1 mm is fine for epoxy).
-2. While the rod is still long, clamp it in a vise (soft jaws, or wrap it in a rag) with 20 mm sticking up. Drill 4.2 mm
-   straight through the rod, then tap M5 x 0.8 straight through. No depth to set: the cut plug is 8 mm long and the thread
-   runs its whole length. The long rod makes it easy to keep everything straight. Lightly countersink the mouth by hand.
-3. Hacksaw the plug off at 8 mm long, file the cut end flat and square, and chamfer the end that goes into the tube.
-
 ## Assembly
-1. Cut the tube to 54.9 mm with a fine blade or a cut-off wheel, wearing a mask. Carbon dust is a lung
-   irritant, so wet cutting is better. Deburr and sand the ends square on flat sandpaper.
-2. Roughen the inside of the tube end with 220 grit on a stick, then degrease with alcohol. Do the
-   same to the plug.
-3. Mix a structural epoxy (30 minute type, not the 5 minute type) and coat the plug and the tube bore.
-   Push the plug in until it stands 0.5 mm out of the tube end (use a 0.5 mm shim or a feeler gauge against a flat
-   surface). Wipe off any squeeze-out and keep epoxy out
-   of the thread. Let it cure fully.
-4. Check that the finished shaft slides freely through both bushings.
-5. Screw it onto the speaker stud with a drop of medium (blue) thread-locker. Hold the tube by hand
-   and turn until the face seats on the hub, then stop. Do not overtighten.
-6. Glue the tip add-on's plug into the front end of the tube the same way.
+1. Cut the tube to 54.9 mm with a fine blade or a cut-off wheel, wearing a mask. Carbon dust is a lung irritant, so wet cutting is better.
+   Deburr and sand the ends square on flat sandpaper. Check it slides freely through a bushing.
+2. Roughen the inside of the tube's rear end with 220 grit on a stick and degrease with alcohol. Lightly roughen the foot's plug too.
+3. Coat the foot's plug and the tube bore with a 30-minute structural epoxy. Push the plug in until the tube's end sits on the foot's hub.
+   Wipe off any squeeze-out. Stand the tube and foot upright on the flat flange while it cures so the tube is square to the flange.
+4. Glue the tip add-on's plug into the front end the same way.
+5. When the speaker is in the open half of the case, put a thin film of epoxy or cyanoacrylate on the flange's underside and press it flat on
+   the speaker's platform, centred on the stud. Hold it square until it sets.
 
 ## Is the glue joint strong enough?
-My estimates: the epoxy area is about 150 mm^2 (the plug's wall area), which should hold well over
-1 kN. The thread shear area is about 19 mm^2 for the 2.65 mm of engagement, which is still thousands of newtons in aluminum. The
-actual load is the shaft's mass times its acceleration, about 0.1 to 0.5 N. So strength is not the
-issue. The real risk is thread loosening from vibration, which is why the thread-locker matters, and
-the stud is only 2.65 mm tall, about three thread pitches, which is not much to hold on to.
+The load is the shaft's mass times its acceleration, about 0.1 to 0.5 N. A 25 mm flange glued to the platform and a plug glued into the tube
+have areas of several hundred mm^2, so strength is not the issue. The things to watch are the flange staying flat and the tube staying square.
 
-## Measured on your speaker (2026-10-11)
-- Stud: M5 (4.9 mm), 2.65 mm tall above the springs.
-- Hub: the flat disc around the stud's base is 8 mm across, the same as the tube. The tube can sit on the stud
-  without going into the spring cut. Even so, the plug stands 0.5 mm proud, so only the 6 mm plug touches the hub
-  and the tube's edge can never catch the spring arms.
-- Travel: about 3 mm, so the model leaves 4.5 mm between the rear bushing and the shaft's rear face.
+## Changes you may see
+The foot is plastic (about 1.7 g) where the old plug was aluminum (about 0.2 g), so the moving mass is about 1.5 g higher, which lowers the
+resonance slightly. The sweep after assembly will show the real value.
+
+## Measured on your speaker (2026-10-11 and 2026-10-28)
+- Stud: M5 (4.9 mm), 2.65 mm tall above the springs. The 25 mm platform is flush with the stud top (assumed 2.65 mm above the rim: `STUD_H`).
+- Travel: about 3 mm, so the model leaves 4.0 mm of stroke room above the foot.
 
 ## Still to measure
-- **Spring depth below the rim.** The model assumes the springs are level with the rim (`HUB_BELOW_RIM` 0), because
-  your 2.65 mm from the springs matches the 2.5-3 mm you saw above the rim. Measure the depth from the rim down to
-  the spring surface and set `HUB_BELOW_RIM`.
-- **Removing the shaft.** With thread-locker on, it can still be unscrewed by hand-twisting the tube,
-  but it takes some force. A drop of blue locker is meant to allow that.
+- The platform's real height above the rim and its exact diameter (the model uses 2.65 mm and 25 mm).
+- The inside diameter of the rim ring, which has to leave room for the 25 mm platform plus a 1 mm clearance (`R_FRONT` 13.5 mm).

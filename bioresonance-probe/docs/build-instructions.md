@@ -12,13 +12,12 @@ the shaft holds a tuning fork. A 3.5 mm jack in the butt of the grip takes the s
 ## Before you print: measure these
 Open `BioResonance-Probe.FCStd` in FreeCAD, run the `build_probe.py` macro once, then check:
 1. **Inside diameter of the speaker's rim ring** (the opening of the thick silver ring). The model assumes the shoulder in the
-   printed head covers the ring from 12.0 mm radius outward. If the opening is smaller than 24 mm across, lower `R_FRONT`.
-2. **Depth from the top of the rim down to the spring surface.** The model assumes zero (`HUB_BELOW_RIM`).
-3. Check the report in FreeCAD's Report view: it should say both halves are 1 solid, no INTERFERENCE (the plug x speaker line is
-   the thread and is fine), the wire path is CLEAR, and the pilot holes keep their wall.
+   printed head covers the ring from 13.5 mm radius outward, which clears the 25 mm moving platform by 1 mm. If the opening is smaller than 27 mm across, lower `R_FRONT` (the platform needs 25 mm plus clearance).
+2. **How high the platform stands above the rim.** The model assumes 2.65 mm (`STUD_H`, flush with the stud top). Measure it and set `STUD_H`.
+3. Check the report in FreeCAD's Report view: it should say both halves are 1 solid, no INTERFERENCE, the wire path is CLEAR, and the pilot holes keep their wall.
 
 ## 1. Print
-- Parts, as STEP files in `mechanical/`, already laid flat for printing: `BioResonance-Probe_Half_L_print.step`, `BioResonance-Probe_Half_R_print.step`, `BioResonance-Probe_Tip_8mm_print.step`. The halves sit on their split face (about 81 x 144 x 24 mm); the tip stands on its plug end. `BioResonance-Probe_assembly.step` is every part in place, for looking only. After any change run `build_probe.py`, then `export_probe.py` to make them again.
+- Parts, as STEP files in `mechanical/`, already laid flat for printing: `BioResonance-Probe_Half_L_print.step`, `BioResonance-Probe_Half_R_print.step`, `BioResonance-Probe_Shaft_Foot_print.step`, `BioResonance-Probe_Tip_8mm_print.step`. The halves sit on their split face (about 81 x 144 x 24 mm); the tip stands on its plug end. `BioResonance-Probe_assembly.step` is every part in place, for looking only. After any change run `build_probe.py`, then `export_probe.py` to make them again.
 - Material: ABS, ASA or PETG. Not PLA.
 - Lay each half flat on its split face (the open side up). No supports.
 - **Slicer settings for strong bosses:** 4 wall loops (perimeters), 3 or more top and bottom layers, 40 to 50 percent infill (gyroid or cubic),
@@ -33,18 +32,16 @@ Open `BioResonance-Probe.FCStd` in FreeCAD, run the `build_probe.py` macro once,
 - First print one half only, and check the bushings press into their pockets (10.7 mm) and the speaker sits in its pocket
   with the foam on, before you print the second.
 
-## 2. Make the shaft (about an hour, no lathe)
+## 2. Make the shaft (about 20 minutes, no lathe, no tapping)
 Full detail is in [shaft-build.md](shaft-build.md). In short:
-1. **Plug:** clamp the 6 mm rod in a vise. Drill 4.2 mm straight through, tap M5 x 0.8 straight through, then hacksaw off an 8 mm piece and file
-   it flat. Sand the rod if needed so it slides into the tube.
-2. **Tube:** cut the carbon tube to 54.9 mm (mask on), deburr, sand both ends square. Check it slides freely in a bushing.
-3. **Glue the plug in** with structural epoxy so it stands 0.5 mm out of the tube's rear end (use a shim). Keep epoxy out of the thread.
-4. Let it cure fully. Then glue the **tip add-on's** 5.9 mm plug into the tube's front end the same way.
+1. **Tube:** cut the carbon tube to 54.9 mm (mask on), deburr, sand both ends square. Check it slides freely in a bushing.
+2. **Foot:** the printed `Shaft_Foot` has a 25 mm flange that sits flat on the speaker's platform and a 5.9 mm plug that goes 7.5 mm into the tube.
+   Glue the plug into the tube's rear end with structural epoxy, with the tube's end resting on the foot's hub. Keep it square. Let it cure fully.
+3. Glue the **tip add-on's** 5.9 mm plug into the tube's front end the same way.
 
-## 3. Prepare the heat sink (optional)
-1. Hacksaw a 10 mm slice off the 30 mm aluminum bar and file the cut face flat. This face touches the thermal pad, so leave it bare.
-2. File a half-round notch about 6 mm wide in the edge for the wires.
-3. Cut the thermal pad to a 28 mm disc with a notch to match.
+## 3. Prepare the heat sink
+1. The Fischer pin heat sink needs no machining. Cut the thermal pad to a 28 mm disc.
+2. Put a thin layer of thermal foil or adhesive on the plate's flat face (see the BOM). The pins face outward through the cross-shaped window.
 
 ## 4. Wire the jack and the speaker
 1. Cut two 150 mm wires. Solder one end of each to the speaker's pads.
@@ -59,10 +56,10 @@ Work with the left half open on the bench.
    bushing's flange faces the nose, the rear bushing's flange faces the speaker. The lips lock each bushing in both directions, so they
    cannot creep out as the shaft slides. When the second half closes it clamps them. A drop of oil on the inside bore is not needed with nylon.
 2. **Speaker:** wrap the 1.4 mm foam tape around its side only, one turn with the ends butted (the pocket allows 1.5 mm, so it is lightly squeezed). Leave the corner where the wires leave the pads uncovered. Put the thermal pad
-   on its rear face. Screw the **shaft** onto the stud with one drop of blue thread-locker, until the plug's face seats on the
-   hub (hold the tube by hand, do not overtighten).
-3. Lay the shaft through both bushings and the speaker in its pocket, with the pads at the bottom. Drop the **heat-sink disc** in
-   behind it, with its notch at the bottom.
+   on its rear face. Glue the **shaft's foot** flat on the 25 mm platform with a thin film of epoxy or cyanoacrylate, centred on the stud, and let it
+   cure with the shaft standing straight up (hold it square with the speaker on its back).
+3. Lay the shaft through both bushings and the speaker in its pocket, with the pads at the bottom. Drop the **Fischer heat sink** in
+   behind it, with its pins through the cross window and its plate under the four corner tabs.
 4. Route the wires down the 6 mm hole into the grip, so they lie loose inside it. Leave a little slack.
 5. Close the right half. The nose screws go in first (the two M3 x 12), then the ears (M3 x 10), then the four grip screws (M3 x 25).
    The self-tappers cut their own thread in the right half: screw them in snugly, no force. Do not overtighten.
@@ -71,7 +68,7 @@ Work with the left half open on the bench.
 1. Turn the shaft by hand: it should slide 3 mm without rubbing or catching, and without rattling.
 2. Plug into the controller's output at **low level** and sweep from 30 to 400 Hz. The tip should buzz with a clear peak near
    120 Hz. Nothing should rattle or buzz from the body.
-3. Run it at your normal level for 5 to 10 minutes, then feel the rear disc and the grip. They should be only slightly warm.
+3. Run it at your normal level for 5 to 10 minutes, then feel the heat sink pins and the grip. They should be only slightly warm.
    Anything above about 45 °C at the grip means you are driving too hard.
 
 ## If something goes wrong
