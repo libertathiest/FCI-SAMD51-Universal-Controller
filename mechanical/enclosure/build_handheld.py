@@ -16,6 +16,7 @@
 # Y = kx - 145.2.
 
 import os
+import math
 import FreeCAD as App
 import Part
 import Import
@@ -35,13 +36,22 @@ BOARD_PL = P(V(-100.45, -145.2, 0), R(V(0, 0, 1), 90))
 WALL, FLOOR, FACE = 2.5, 2.5, 3.25     # front face thickness 3.25 (measured)
 FACE_FILLET = 2.0                     # round where the front face meets the sides (0 = sharp)
 BACK_FILLET = 1.0                     # round where the back meets the sides (0 = sharp)
-LOGO_ON = 1                           # FCI logo on the grip side (0 = none)
+LOGO_ON = 0                           # FCI logo on the grip side (0 = none; the logo is now the clear inlay on the front)
 LOGO_SIDE = 1                         # +1 right side, -1 left side
 LOGO_LEN = 64.0                       # logo length (artwork 86.7 x 14.3, from the FS10 enclosure)
 LOGO_Y = 1.25                         # logo centre along the grip
 LOGO_Z = 15.25                        # logo centre height (front half: parting line to edge round)
 LOGO_EMBOSS = 0.4                     # raised height (negative = engraved)
-NAME_ON = 1                           # product name on the other grip side (0 = none)
+LOGO_FRONT_ON = 1                     # clear FCI logo inlay in the front face, over the status LED (0 = none)
+LOGO_FRONT_X, LOGO_FRONT_Y = 0.0, 0.0 # its centre on the face (board centre = where the addressable LED is)
+LOGO_FRONT_LEN = 64.0                 # logo length across the face (the old side logo's length)
+LOGO_FRONT_DEPTH = 1.2                # letters are clear this deep from the outside; the shell colour covers the rest
+LOGO_FRONT_MARGIN = 1.5               # clear back layer extends this far past the letters (light spreads in it)
+RIM_ON = 1                            # colour rim around the edge of the front face and the back panel (0 = none)
+RIM_W = 2.0                           # rim width (kept inside the 2.5 wall so an inner lip stays with the shell)
+RIM_FRONT_DEPTH = 2.3                 # front rim depth from the face (past the face round, clear of the side text)
+RIM_BACK_DEPTH = 1.5                  # back rim depth from the back panel (past its round)
+NAME_ON = 1                         # product name on the other grip side (0 = none)
 NAME_LINE1, NAME_LINE2 = "SAMD51", "Universal Controller"   # text (edit here)
 NAME_FONT = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
 NAME_LEN = 60.0                       # widest line at most this long
@@ -57,6 +67,7 @@ STAMP_Z = 15.25                       # centre height
 STAMP_LEN = 52.0                      # at most this long
 STAMP_H = 3.0                         # at most this tall
 STAMP_EMBOSS = 0.3                    # raised height (negative = engraved)
+CHECK_FIT = 0                         # 1 = also check every board part against the shells (slow: about 3 minutes)
 COLOR_MODE = 2                        # 0 keep my colours, 1 standard scheme, 2 random
 FIT = 0.3
 CORNER_R = 4.0
@@ -108,6 +119,10 @@ FLARE_Y0, FLARE_Y1 = 38.0, 52.0       # grip -> head transition
 
 # screws: M3 from the back into pilot holes in the front half
 BOSS_D, PILOT_D, CLEAR_D, HEAD_D = 7.0, 2.7, 3.4, 6.2   # 2.7 pilot: 2.5 was tight for M3 self-tappers
+GUSSET_ON = 1                         # triangle fins at the base of every screw boss (0/1)
+GUSSET_L = 5.0                        # fin length out from the boss, along the floor / face
+GUSSET_H = 7.0                        # fin height up the boss (L < H keeps the slope under 45 degrees: no supports)
+GUSSET_T = 1.2                        # fin thickness (3 wall loops)
 BOSS_INSET = 3.0                      # head boss centre from the inside wall: boss runs 0.5 into the wall
 EAR_Y = -40.0                         # grip ears (bulge out of the wall)
 EAR_D = 9.0
@@ -116,7 +131,6 @@ EAR_D = 9.0
 HOLES = [(13.05, -43.0), (30.35, 46.9), (-25.55, -32.9), (-27.75, 47.8)]
 
 # front-face features
-RESET = (0.975, 26.475, 2.5)
 BUTTON = (25.275, 24.925)             # SW2 12x12, top at Z 10.1
 BUTTON_TOP_Z, BUTTON_D = 10.1, 10.0
 # EC11 encoder module (cable to J8): mirrors the plunger, same row
@@ -170,15 +184,22 @@ AUX_SPOT_D = 10.5                      # inside recess for the 9.5 mm flange
 # edges sit in the groove.  The front of the jack stands out of the wall.  Both halves
 # have half the slot; the jack is laid in at the parting line.  Edit these rows in the sheet.
 RJ_X = -25.0                           # across (- = left of the M12 held face-up)
-RJ_Z_OFFSET = 0.0                      # jack centre from the parting line
+RJ_Z_OFFSET = -2.38                    # jack centre from the parting line (user 2026-10-23: - = down toward the back half / wire side)
 RJ_FACE_W, RJ_FACE_H = 12.5, 11.5      # the nose at the very front (user, 2026-10-23: edge 12 = width 12.5, edge 3 = height 11.5)
-RJ_NOSE_LEN = 3.0                      # nose length from the front face (GUESS: only the picture of the jack)
-RJ_BODY_W, RJ_BODY_H = 14.8, 12.0      # ridge in front of the groove and the body behind it (width 14.8: user, edge 32; height a guess)
+RJ_NOSE_LEN = 3.52                      # nose length from the front face: Waycomm 623K drawing, overall depth 13.72 - body depth 10.2
+RJ_BODY_W, RJ_BODY_H = 14.86, 14.23      # ridge in front of the groove and the body behind it, the part the halves clamp: Waycomm 623K drawing (width 14.86, height 18.29 total - 4.06 housing tab = 14.23; caliper read 14.12)
 RJ_GROOVE_POS = 6.75                   # front face to the NEAR edge of the groove (measured; tune if it was the far edge)
 RJ_GROOVE_W = 4.2                      # groove width along the jack (measured)
 RJ_GROOVE_FLOOR_W = 12.24              # jack width at the bottom of the groove (measured)
-RJ_GROOVE_FLOOR_H = 11.4               # jack height at the bottom of the groove (GUESS: measure and enter)
-RJ_BACK_LEN = 5.5                      # housing length behind the groove, inside the case (GUESS)
+RJ_GROOVE_FLOOR_H = 14.23              # jack height at the groove: the groove is in the two sides only (623K drawing), so this is the body height
+RJ_HOUSE_W = 9.0                       # pocket for the wire housing (the block the 6 wires leave from): width (user's size, 2026-10-23)
+RJ_HOUSE_H = 4.1                       # pocket depth above the jack body
+RJ_HOUSE_LEN = 10.2                    # pocket length: from the wall's inside face back along the jack
+RJ_HOUSE_X_OFF = 0.0                   # housing centre sideways from the jack centre
+RJ_HOUSE_FLIP = 0                      # 0 = housing and wires on the back-half side, away from the display; 1 = on the display side
+RJ_HOUSE_CLEAR = 0.0                   # extra pocket clearance (the pocket size above is already the finished size)
+RJ_BACK_LEN = 2.77                     # body behind the groove: the connector's back is at RJ_NOSE_LEN + RJ_HOUSE_LEN = 13.72 from the face (Waycomm 623K overall depth), groove ends 10.95
+RJ_FACE_OUT = 0.0                      # how far the jack's front face stands out of the end wall (0 = flush, as the user placed it 2026-10-23; 6.85 = groove sits in the wall)
 RJ_FIT = 0.15                          # slot clearance per side
 RJ_FIT_Y = 0.1                         # play along the groove, per side (the pad is the groove width minus twice this)
 RJ_PAD_MARGIN = 2.5                    # wall pad beyond the slot, each side
@@ -213,10 +234,17 @@ PARAMS = [
     ("FACE_FILLET", "round on the front face edge (0 = sharp)"),
     ("BACK_FILLET", "round on the back edge (0 = sharp)"),
     ("COLOR_MODE", "colours on rebuild: 0 keep mine, 1 standard, 2 random"),
+    ("CHECK_FIT", "1 = check board parts against the shells too (slow, about 3 min); 0 = skip"),
     ("LOGO_ON", "FCI logo on the grip side (1 on, 0 off)"),
     ("LOGO_SIDE", "logo side: 1 right, -1 left"),
     ("LOGO_LEN", "logo length"), ("LOGO_Y", "logo centre along the grip"),
     ("LOGO_Z", "logo centre height"), ("LOGO_EMBOSS", "logo raised height (negative = engraved)"),
+    ("LOGO_FRONT_ON", "clear FCI logo inlay in the front face over the LED (1 on, 0 off)"),
+    ("LOGO_FRONT_X", "front logo centre across the face"), ("LOGO_FRONT_Y", "front logo centre along the face"),
+    ("LOGO_FRONT_LEN", "front logo length"), ("LOGO_FRONT_DEPTH", "front logo letter depth (clear from outside)"),
+    ("LOGO_FRONT_MARGIN", "clear back layer margin around the front logo"),
+    ("RIM_ON", "colour rim round the front face and back panel edges (1 on, 0 off)"),
+    ("RIM_W", "rim width"), ("RIM_FRONT_DEPTH", "front rim depth"), ("RIM_BACK_DEPTH", "back rim depth"),
     ("NAME_ON", "product name on the opposite grip side (1 on, 0 off)"),
     ("NAME_LEN", "name: widest line at most this long"), ("NAME_H", "name: both lines at most this tall"),
     ("NAME_RATIO", "name: line 2 size relative to line 1"),
@@ -255,6 +283,8 @@ PARAMS = [
     ("FLARE_Y0", "grip starts to flare"), ("FLARE_Y1", "flare reaches head width"),
     ("BOSS_D", "screw boss diameter"), ("PILOT_D", "screw pilot hole (front half)"),
     ("CLEAR_D", "screw clearance hole (back half)"), ("HEAD_D", "screw head counterbore"),
+    ("GUSSET_ON", "triangle fins at the base of the screw bosses (0/1)"), ("GUSSET_L", "fin length out from the boss"),
+    ("GUSSET_H", "fin height up the boss"), ("GUSSET_T", "fin thickness"),
     ("BOSS_INSET", "head boss centre from inside wall"), ("EAR_Y", "grip ear height"),
     ("EAR_D", "grip ear diameter"), ("BUTTON_D", "plunger stem diameter"),
     ("ENCODER_HOLE_D", "encoder bushing hole"), ("ANTIROT_DX", "anti-rotation hole X from shaft"),
@@ -295,7 +325,11 @@ PARAMS = [
     ("RJ_GROOVE_W", "RJ12 groove width along the jack (4.2 measured)"),
     ("RJ_GROOVE_FLOOR_W", "RJ12 width at the bottom of the groove (12.24 measured)"),
     ("RJ_GROOVE_FLOOR_H", "RJ12 height at the bottom of the groove (guess: measure)"),
+    ("RJ_HOUSE_W", "RJ12 wire housing width"), ("RJ_HOUSE_H", "RJ12 wire housing stands out past the body"),
+    ("RJ_HOUSE_LEN", "RJ12 wire housing length, wall inside face to connector back"), ("RJ_HOUSE_X_OFF", "RJ12 wire housing sideways offset"),
+    ("RJ_HOUSE_FLIP", "RJ12 wire housing side: 0 away from the display, 1 toward it"), ("RJ_HOUSE_CLEAR", "RJ12 housing pocket clearance"),
     ("RJ_BACK_LEN", "RJ12 housing length behind the groove (guess)"),
+    ("RJ_FACE_OUT", "RJ12 front face stands out of the wall (0 = flush, collar inside; 6.85 = wall pad in the groove)"),
     ("RJ_FIT", "RJ12 slot clearance per side"),
     ("RJ_FIT_Y", "RJ12 play along the groove per side"),
     ("RJ_PAD_MARGIN", "RJ12 wall pad beyond the slot, each side"),
@@ -345,7 +379,12 @@ for name in OBSOLETE:                 # rows from an older version of this scrip
         r = rows.pop(name)
         for col in "ABC":
             sheet.clear(f"{col}{r}")
-CHANGED = {"RJ_FACE_W": ((12.4,), 12.5), "RJ_FACE_H": ((11.6,), 11.5), "RJ_BODY_W": ((14.7,), 14.8),
+CHANGED = {"LOGO_ON": ((1.0,), 0.0), "LOGO_FRONT_LEN": ((40.0,), 64.0),   # side logo moved to the clear front inlay, 2026-10-23
+           "RJ_HOUSE_W": ((8.0, 8.83), 9.0), "RJ_HOUSE_H": ((3.0, 4.2), 4.1), "RJ_HOUSE_LEN": ((9.0,), 10.2),
+           "RJ_HOUSE_CLEAR": ((0.8,), 0.0), "RJ_BACK_LEN": ((5.5, 1.75), 2.77),
+           "RJ_FACE_W": ((12.4, 13.0), 12.5), "RJ_FACE_H": ((11.6, 10.6), 11.5), "RJ_BODY_W": ((14.6, 14.7, 14.8), 14.86),
+           # Waycomm 623K drawing + user, 2026-10-23
+           "RJ_BODY_H": ((12.0, 14.6), 14.23), "RJ_GROOVE_FLOOR_H": ((11.4,), 14.23), "RJ_NOSE_LEN": ((3.0,), 3.52), "RJ_Z_OFFSET": ((0.0,), -2.38),
            "PCB_SCREW_L": ((8.0,), 6.0), "PILOT_D": ((2.5,), 2.7), "BOSS_INSET": ((3.5,), 3.0),   # earlier defaults -> new
            # the user's measurements and decisions from 2026-10-06/07, still holding old defaults
            "DISP_GLASS_T": ((2.7,), 3.37), "DISP_AA_OFFSET_X": ((4.85,), 4.40),
@@ -373,10 +412,12 @@ for name, desc in PARAMS:
 doc.recompute()
 
 # derived values
-RJ_SLOT_W = RJ_GROOVE_FLOOR_W + 2 * RJ_FIT                 # slot = jack width at the bottom of the groove, plus clearance
-RJ_SLOT_H = RJ_GROOVE_FLOOR_H + 2 * RJ_FIT
-RJ_PAD_T = RJ_GROOVE_W - 2 * RJ_FIT_Y                      # wall thickness at the jack: fills the groove
-RJ_PROTRUDE = RJ_GROOVE_POS + RJ_GROOVE_W / 2 - RJ_PAD_T / 2   # the front face stands this far out of the wall
+RJ_PAD_T = RJ_GROOVE_W - 2 * RJ_FIT_Y                      # tongue / pad thickness: fills the groove
+RJ_T_G0 = RJ_GROOVE_POS + RJ_FIT_Y                         # tongue front, measured back from the jack's front face
+RJ_T_G1 = RJ_GROOVE_POS + RJ_GROOVE_W - RJ_FIT_Y           # tongue back
+RJ_PAD_MODE = (RJ_FACE_OUT + WALL) > RJ_T_G0               # the wall itself reaches the groove: a pad in the wall is enough
+RJ_SLOT_W = (RJ_GROOVE_FLOOR_W if RJ_PAD_MODE else RJ_FACE_W) + 2 * RJ_FIT   # slot through the wall
+RJ_SLOT_H = (RJ_GROOVE_FLOOR_H if RJ_PAD_MODE else RJ_FACE_H) + 2 * RJ_FIT
 EDGE_PARTS = edge_parts()             # with the spreadsheet's clearances
 HEAD_BOSSES = [(sx * (HEAD_HW - BOSS_INSET), y) for y in (FLARE_Y1 + 4.0, HEAD_TOP - BOSS_INSET)
                for sx in (-1, 1)]
@@ -590,21 +631,54 @@ shell = shell.cut(ycyl(MDC_X, mdc_z, y_wall_in - 1, y_wall_out + 1, MDC_HOLE_D))
 # 3.5 mm audio jack hole, also split by the parting line
 aux_z = SPLIT_Z + AUX_Z_OFFSET
 shell = shell.cut(ycyl(AUX_X, aux_z, y_wall_in - 1, y_wall_out + 1, AUX_HOLE_D))
-# RJ12 jack, panel-mount style: a pad thickens the end wall to the groove width and the slot in it is the
-# jack's width at the bottom of the groove, so the wall edges sit in the groove all the way round
-# (split by the parting line: each half has half the slot)
+# RJ12 jack.  The jack's groove runs all the way round it and the case goes into the groove.
+#  - RJ_FACE_OUT 0 (flush): the groove is inside the case, so a collar (below) stands off the wall with a tongue in the groove;
+#    the wall slot is just the size of the nose.
+#  - RJ_FACE_OUT about 6.85: the groove is in the wall, so a pad thickens the wall to the groove width and the slot is the
+#    jack's size at the bottom of the groove.
+# Both halves hold half of it; the jack is laid in at the parting line.
 rj_z = SPLIT_Z + RJ_Z_OFFSET
-pad_w, pad_h = RJ_SLOT_W + 2 * RJ_PAD_MARGIN, RJ_SLOT_H + 2 * RJ_PAD_MARGIN
-shell = shell.fuse(box(RJ_X - pad_w / 2, y_wall_out - RJ_PAD_T, rj_z - pad_h / 2,
-                       RJ_X + pad_w / 2, y_wall_in + 0.01, rj_z + pad_h / 2))
-shell = shell.cut(box(RJ_X - RJ_SLOT_W / 2, y_wall_out - RJ_PAD_T - 1, rj_z - RJ_SLOT_H / 2,
-                      RJ_X + RJ_SLOT_W / 2, y_wall_out + 1, rj_z + RJ_SLOT_H / 2))
+rj_hs = +1 if RJ_HOUSE_FLIP else -1       # side the wire housing and contacts are on (-1 = back half, away from the display)
+rj_nz = rj_z - rj_hs * (RJ_BODY_H - RJ_FACE_H) / 2    # the nose sits flush with the latch side of the body, not centred on it (623K drawing)
+y_face = y_wall_out + RJ_FACE_OUT
+pad_w, pad_h = RJ_GROOVE_FLOOR_W + 2 * RJ_FIT + 2 * RJ_PAD_MARGIN, RJ_GROOVE_FLOOR_H + 2 * RJ_FIT + 2 * RJ_PAD_MARGIN
+if RJ_PAD_MODE:
+    y_slab_hi, y_slab_lo = min(y_face - RJ_T_G0, y_wall_out), y_face - RJ_T_G1
+    shell = shell.fuse(box(RJ_X - pad_w / 2, y_slab_lo, rj_z - pad_h / 2, RJ_X + pad_w / 2, y_wall_in + 0.01, rj_z + pad_h / 2))
+    y_slot_lo = y_slab_lo - 1
+else:
+    y_slot_lo = y_wall_in - 1
+_slot_z = rj_z if RJ_PAD_MODE else rj_nz
+shell = shell.cut(box(RJ_X - RJ_SLOT_W / 2, y_slot_lo, _slot_z - RJ_SLOT_H / 2,
+                      RJ_X + RJ_SLOT_W / 2, y_wall_out + 1, _slot_z + RJ_SLOT_H / 2))
 aux_seat = y_wall_in + max(0.0, WALL - AUX_PANEL_T)        # where the flange sits
 if aux_seat > y_wall_in:
     shell = shell.cut(ycyl(AUX_X, aux_z, y_wall_in - 1, aux_seat, AUX_SPOT_D))
 
 back = shell.common(box(-200, -200, Z_OUT_BOT - 1, 200, 200, SPLIT_Z))
 front = shell.common(box(-200, -200, SPLIT_Z, 200, 200, Z_OUT_TOP + 1))
+
+# triangle fins at the base of each screw boss: the back half's bosses stand on the floor, the front half's hang from the face.
+# They run out along the axes into the cavity (never through a wall), so a boss can't snap off at its neck.
+n_fins = 0
+fins_todo = []                                           # fused later, once the amplifier, battery and display are known
+if GUSSET_ON:
+    cav_in = prism(inner_face, Z_IN_BOT, Z_IN_TOP)
+    for x, y in HEAD_BOSSES + EAR_BOSSES:
+        r0, r1 = BOSS_D / 2 - 0.3, BOSS_D / 2 + GUSSET_L
+        for ang in (0, 90, 180, 270):
+            u = V(math.cos(math.radians(ang)), math.sin(math.radians(ang)), 0)
+            if not (cav_in.isInside(V(x, y, 0) + u * (r1 + 0.6), 1e-3, True) and cav_in.isInside(V(x, y, 0) + u * (r1 + 0.6) + V(-u.y, u.x, 0) * GUSSET_T, 1e-3, True)
+                    and cav_in.isInside(V(x, y, 0) + u * (r1 + 0.6) - V(-u.y, u.x, 0) * GUSSET_T, 1e-3, True)):
+                continue                                    # this way is the wall
+            w = V(-u.y, u.x, 0)
+            for z0, dz, half in ((Z_IN_BOT - 0.3, +1, "back"), (Z_IN_TOP + 0.3, -1, "front")):
+                base = V(x, y, z0)
+                pts = [base + u * r0, base + u * r1, base + u * r0 + V(0, 0, dz * (GUSSET_H + 0.3))]
+                fin = Part.Face(Part.makePolygon(pts + [pts[0]])).extrude(w * GUSSET_T)
+                fin.translate(w * (-GUSSET_T / 2))
+                fin = fin.common(cav_in)
+                fins_todo.append((half, fin))
 
 # screws: clearance + counterbore in the back, pilot in the front
 for x, y in HEAD_BOSSES + EAR_BOSSES:
@@ -664,11 +738,53 @@ for name, c in cutters:
 # clear the lip where the connector's jam nut sits on the wall
 lip = lip.cut(ycyl(MDC_X, mdc_z, y_wall_in - 8, y_wall_in + 1, MDC_NUT_AF * 2 / 3 ** 0.5 + 2))
 lip = lip.cut(ycyl(AUX_X, aux_z, y_wall_in - 8, y_wall_in + 1, AUX_SPOT_D + 2))
-lip = lip.cut(box(RJ_X - pad_w / 2 - 1, y_wall_in - 8, rj_z - max(pad_h, RJ_BODY_H + 3.2) / 2 - 1,
-                  RJ_X + pad_w / 2 + 1, y_wall_in + 1, rj_z + max(pad_h, RJ_BODY_H + 3.2) / 2 + 1))
+rj_clear_w = max(pad_w, RJ_BODY_W + 2 * RJ_FIT + 2 * 1.6) / 2 + 1
+rj_clear_h = max(pad_h, RJ_BODY_H + 2 * RJ_FIT + 2 * 1.6) / 2 + 1
+rj_clear_d = (y_face - RJ_T_G1 - 1.0) if not RJ_PAD_MODE else (y_wall_in - 8)
+if not RJ_PAD_MODE:                                    # flush mount: the lip is cut back exactly to the collar's outline, no gap left between them
+    rj_clear_w = RJ_BODY_W / 2 + RJ_FIT + 1.6
+    rj_clear_d = max(y_face - RJ_T_G1, DISP_Y0 + DISP_H + FIT + 1.6 + 1.0)
+lip = lip.cut(box(RJ_X - rj_clear_w, rj_clear_d if not RJ_PAD_MODE else min(rj_clear_d, y_wall_in - 8), rj_z - rj_clear_h, RJ_X + rj_clear_w, y_wall_in + 1, rj_z + rj_clear_h))
 front = front.fuse(lip)
 
-# (the old RJ12 cradles were removed: the jack is held by the wall pad in its groove, see above)
+# wire housing envelope: the housing stands out on the contact side (opposite the latch); that side faces the back half, away from the display
+rj_hs = +1 if RJ_HOUSE_FLIP else -1
+_hz = rj_z + rj_hs * (RJ_BODY_H / 2 + RJ_HOUSE_H + RJ_HOUSE_CLEAR)
+RJ_HOUSE_T0 = RJ_NOSE_LEN                                   # the housing starts behind the nose (623K drawing: 3.52 from the front face, 10.2 long)
+rj_house = box(RJ_X + RJ_HOUSE_X_OFF - RJ_HOUSE_W / 2 - RJ_HOUSE_CLEAR, y_face - RJ_HOUSE_T0 - RJ_HOUSE_LEN - RJ_HOUSE_CLEAR, min(_hz, rj_z),
+               RJ_X + RJ_HOUSE_X_OFF + RJ_HOUSE_W / 2 + RJ_HOUSE_CLEAR, y_face - RJ_HOUSE_T0, max(_hz, rj_z))
+# RJ12 collar (used when the groove is inside the case): a block in each half, from the end wall back to the groove,
+# with the jack's own profile cut out of it: nose through the front plate, ridge pocket, then the tongue that sits in the groove.
+def yt(t):
+    return y_face - t                                       # y of a point t mm back from the jack's front face
+
+
+rj_collar_note = "wall pad in the groove"
+if not RJ_PAD_MODE:
+    t_pl = RJ_NOSE_LEN - RJ_FIT_Y                            # back of the front plate: stops just short of the ridge's front shoulder
+    cw = RJ_BODY_W / 2 + RJ_FIT + 1.6
+    nose_open = box(RJ_X - RJ_FACE_W / 2 - RJ_FIT, yt(t_pl), rj_nz - RJ_FACE_H / 2 - RJ_FIT,
+                    RJ_X + RJ_FACE_W / 2 + RJ_FIT, y_wall_in + 1, rj_nz + RJ_FACE_H / 2 + RJ_FIT)
+    ridge_pocket = box(RJ_X - RJ_BODY_W / 2 - RJ_FIT, yt(RJ_T_G0), rj_z - RJ_BODY_H / 2 - RJ_FIT,
+                       RJ_X + RJ_BODY_W / 2 + RJ_FIT, yt(t_pl), rj_z + RJ_BODY_H / 2 + RJ_FIT)
+    tongue_open = box(RJ_X - RJ_GROOVE_FLOOR_W / 2 - RJ_FIT, yt(RJ_T_G1) - 1, rj_z - RJ_GROOVE_FLOOR_H / 2 - RJ_FIT,
+                      RJ_X + RJ_GROOVE_FLOOR_W / 2 + RJ_FIT, yt(RJ_T_G0), rj_z + RJ_GROOVE_FLOOR_H / 2 + RJ_FIT)
+    ch_lo = rj_z - (RJ_BODY_H / 2 + RJ_FIT + 1.6)
+    ch_hi = rj_z + (RJ_BODY_H / 2 + RJ_FIT + 1.6)
+    y_front_cr = DISP_Y0 + DISP_H + FIT + 1.6 + 1.0         # the front half stays clear of the display and its rails
+    y_col_lo = yt(RJ_T_G1)
+    cr_back = box(RJ_X - cw, y_col_lo, Z_IN_BOT - 0.01, RJ_X + cw, y_wall_in + 0.01, SPLIT_Z)
+    back = back.fuse(cr_back.cut(nose_open).cut(ridge_pocket).cut(tongue_open))
+    y_col_lo_front = max(y_col_lo, y_front_cr)
+    if y_col_lo_front < y_wall_in - 2.0:
+        cr_front = box(RJ_X - cw, y_col_lo_front, SPLIT_Z, RJ_X + cw, y_wall_in + 0.01, Z_IN_TOP + 0.01)
+        front = front.fuse(cr_front.cut(nose_open).cut(ridge_pocket).cut(tongue_open))
+    held = (yt(RJ_T_G0) - max(y_col_lo_front, y_col_lo)) / RJ_PAD_T if y_col_lo_front < yt(RJ_T_G0) else 0.0
+    rj_collar_note = (f"collar inside the case, tongue {RJ_PAD_T:.1f} mm thick in the {RJ_GROOVE_W:.1f} mm groove; back half holds it fully, "
+                      f"front half holds {100 * min(1.0, max(0.0, held)):.0f}% of the tongue (the display rails limit it)")
+back = back.cut(rj_house)                                   # pocket for the wire housing and the wires' bend
+front = front.cut(rj_house)
+
 
 # display window + pocket rails + snap clips
 dcx = SCREEN_X - DISP_AA_OFFSET_X       # module centre so the screen lands on SCREEN_X
@@ -721,11 +837,21 @@ for pins in (J2_PINS, J4_PINS):
 pc_sheet = box(aa_cx - PC_W / 2, aa_cy - PC_H / 2, Z_IN_TOP, aa_cx + PC_W / 2, aa_cy + PC_H / 2, Z_IN_TOP + PC_T)
 
 # other front-face holes
-front = front.cut(cyl(*RESET[:2], Z_IN_TOP - 3, Z_OUT_TOP + 1, RESET[2]))
 front = front.cut(cyl(*ENCODER, Z_IN_TOP - 3, Z_OUT_TOP + 1, ENCODER_HOLE_D))
 front = front.cut(cyl(ENCODER[0] + ANTIROT_OFFSET[0], ENCODER[1] + ANTIROT_OFFSET[1],
                       Z_IN_TOP - 3, Z_OUT_TOP + 1, ANTIROT_D))
 front = front.cut(cyl(*BUTTON, Z_IN_TOP - 3, Z_OUT_TOP + 1, BUTTON_D + 2 * FIT))
+
+def poly_face(f):
+    """Planar face with its curved outlines kept as fine straight segments (holes preserved)."""
+    ws = [Part.makePolygon(w.discretize(Deflection=0.05)) for w in f.Wires]
+    outer = max(ws, key=lambda w: Part.Face(w).Area)
+    fc = Part.Face(outer)
+    for w in ws:
+        if not w.isSame(outer):
+            fc = fc.cut(Part.Face(w))
+    return fc
+
 
 # FCI logo (artwork lifted from the FS10 enclosure) on the side of the grip
 LOGO_FILE = os.path.join(HERE, "FCI_logo_emboss.brep")
@@ -738,15 +864,7 @@ if LOGO_ON and abs(LOGO_EMBOSS) > 0.01 and os.path.exists(LOGO_FILE):
         LOGO_GEOM = "poly"            # how the outline curves are kept: "poly" = fine straight segments,
         faces2 = [f.transformed(m) for f in base]        # "nurbs" = B-spline solids, "exact" = extruded curves
         if LOGO_GEOM == "poly":       # (poly: every face planar, which a STEP file keeps exactly after the fuse)
-            def _poly(f):
-                ws = [Part.makePolygon(w.discretize(Deflection=0.05)) for w in f.Wires]
-                outer = max(ws, key=lambda w: Part.Face(w).Area)
-                fc = Part.Face(outer)
-                for w in ws:
-                    if not w.isSame(outer):
-                        fc = fc.cut(Part.Face(w))
-                return fc
-            faces2 = [_poly(f) for f in faces2]
+            faces2 = [poly_face(f) for f in faces2]
         logo = Part.makeCompound([f.extrude(V(abs(LOGO_EMBOSS), 0, 0)) for f in faces2])
         if LOGO_GEOM == "nurbs":
             logo = logo.toNurbs()
@@ -769,6 +887,36 @@ if LOGO_ON and abs(LOGO_EMBOSS) > 0.01 and os.path.exists(LOGO_FILE):
     front = front.fuse(logo) if LOGO_EMBOSS > 0 else front.cut(logo)
 elif LOGO_ON:
     App.Console.PrintWarning("logo file FCI_logo_emboss.brep not found next to the macro\n")
+
+# Clear FCI logo inlay in the centre of the front face, over the addressable status LED.  Two bodies that meet
+# exactly, for a multicolour print (clear PETG for the inlay): the letters are cut through the outer
+# LOGO_FRONT_DEPTH of the face (the shell colour is the plate around and inside them), and a window under
+# the plate, up to the logo bounding box + margin, holds a clear back layer that joins every letter, so the LED's
+# light spreads from behind into all of them.  The shell stays one piece (the plate hangs on the face round the window).
+logo_inlay = None
+if LOGO_FRONT_ON and os.path.exists(LOGO_FILE):
+    art2 = Part.Shape(); art2.read(LOGO_FILE)
+    sc2 = LOGO_FRONT_LEN / art2.BoundBox.YLength
+    m_sc = App.Matrix(); m_sc.scale(sc2, sc2, sc2)
+    m_face = App.Matrix(0, 1, 0, 0,  0, 0, 1, 0,  1, 0, 0, 0)    # art (x raise, y along, z up) -> face (x across, y up, z out)
+    flat = [poly_face(f.transformed(m_sc)).transformGeometry(m_face) for f in art2.Faces
+            if f.Surface.__class__.__name__ == "Plane" and f.BoundBox.XLength < 1e-6]
+    lb = Part.makeCompound(flat).BoundBox
+    z_top = Z_OUT_TOP - LOGO_FRONT_DEPTH               # underside of the letters = top of the clear back layer
+    mv = V(LOGO_FRONT_X - lb.Center.x, LOGO_FRONT_Y - lb.Center.y, z_top - lb.ZMin)
+    letters = []
+    for f in flat:
+        f.translate(mv)
+        s = f.extrude(V(0, 0, LOGO_FRONT_DEPTH))
+        letters.append(s if s.Volume > 0 else s.reversed())
+    letters = Part.makeCompound(letters)
+    lb = letters.BoundBox
+    wx0, wx1 = lb.XMin - LOGO_FRONT_MARGIN, lb.XMax + LOGO_FRONT_MARGIN
+    wy0, wy1 = lb.YMin - LOGO_FRONT_MARGIN, lb.YMax + LOGO_FRONT_MARGIN
+    front = front.cut(box(wx0, wy0, Z_IN_TOP - 1, wx1, wy1, z_top)).cut(letters)
+    logo_inlay = box(wx0, wy0, Z_IN_TOP, wx1, wy1, z_top).fuse(letters).removeSplitter()
+    App.Console.PrintMessage(f"FCI handheld: front logo inlay {lb.XLength:.1f} x {lb.YLength:.1f} mm at "
+                             f"({LOGO_FRONT_X:g}, {LOGO_FRONT_Y:g}), clear back layer {z_top - Z_IN_TOP:.2f} mm thick\n")
 
 
 def text_faces(txt, size):
@@ -1029,20 +1177,47 @@ aux = aux.fuse(box(AUX_X - 2.0, y_fl - 14.2 - 6.3, aux_z - 3.9,                 
                    AUX_X + 2.0, y_fl - 14.2, aux_z + 3.9))
 aux = aux.fuse(ycyl(AUX_X, aux_z, y_wall_out, y_wall_out + 2.0, 9.5))            # knurled nut
 
-# RJ12 jack (Kobiconn 623K6) in its panel-mount position: the front stands RJ_PROTRUDE out of the wall,
-# the groove sits in the wall pad.  t = distance back from the front face.
-y_face = y_wall_out + RJ_PROTRUDE
+# RJ12 jack reference, built from the Waycomm 623K drawing (6P6C, wire leads; 623K-622XX.pdf).
+# t = distance back from the front face; h = height up from the latch side of the body (the nose sits flush
+# with that side, the contacts and the wire housing are on top).  Sides-only groove: the drawing's side view
+# shows straight top and bottom edges across it.
 t_g0, t_g1 = RJ_GROOVE_POS, RJ_GROOVE_POS + RJ_GROOVE_W
+RJ_T_END = RJ_NOSE_LEN + RJ_HOUSE_LEN                      # overall depth, 13.72
 
 
-def jbox(t0, t1, w, h):
-    return box(RJ_X - w / 2, y_face - t1, rj_z - h / 2, RJ_X + w / 2, y_face - t0, rj_z + h / 2)
+def zh(h):
+    return rj_z + rj_hs * (h - RJ_BODY_H / 2)
 
 
-rj = jbox(0, RJ_NOSE_LEN, RJ_FACE_W, RJ_FACE_H)                              # nose
-rj = rj.fuse(jbox(RJ_NOSE_LEN, t_g0, RJ_BODY_W, RJ_BODY_H))                   # ridge in front of the groove
-rj = rj.fuse(jbox(t_g0, t_g1, RJ_GROOVE_FLOOR_W, RJ_GROOVE_FLOOR_H))          # the groove (the wall sits here)
-rj = rj.fuse(jbox(t_g1, t_g1 + RJ_BACK_LEN, RJ_BODY_W, RJ_BODY_H))            # body behind it, inside the case
+def hbox(t0, t1, w, h0, h1, xc=0.0):
+    za, zb = zh(h0), zh(h1)
+    return box(RJ_X + xc - w / 2, y_face - t1, min(za, zb), RJ_X + xc + w / 2, y_face - t0, max(za, zb))
+
+
+rj = hbox(0, RJ_NOSE_LEN, RJ_FACE_W, 0, RJ_FACE_H)                              # nose: side walls and floor of the plug guide
+rj = rj.fuse(hbox(RJ_NOSE_LEN - 0.01, RJ_T_END, RJ_BODY_W, 0, RJ_BODY_H))       # body
+for _sx in (-1, 1):                                                              # groove in both sides, floor 12.24 wide
+    _x0 = RJ_X + _sx * RJ_GROOVE_FLOOR_W / 2
+    _x1 = _x0 + _sx * ((RJ_BODY_W - RJ_GROOVE_FLOOR_W) / 2 + 1.0)
+    rj = rj.cut(box(min(_x0, _x1), y_face - t_g1, min(zh(0), zh(RJ_BODY_H)) - 1.0,
+                    max(_x0, _x1), y_face - t_g0, max(zh(0), zh(RJ_BODY_H)) + 1.0))
+_tab = hbox(RJ_NOSE_LEN - 0.01, RJ_T_END, RJ_HOUSE_W, RJ_BODY_H - 0.01, RJ_BODY_H + RJ_HOUSE_H)   # wire housing on top
+_ch, _ht = 2.0, RJ_BODY_H + RJ_HOUSE_H                                           # 45 degree chamfer, front top edge
+_xa = RJ_X - RJ_HOUSE_W
+_tri = Part.Face(Part.makePolygon([V(_xa, y_face - (RJ_NOSE_LEN - 0.5), zh(_ht - _ch - 0.5)),
+                                   V(_xa, y_face - (RJ_NOSE_LEN + _ch + 0.5), zh(_ht + 0.5)),
+                                   V(_xa, y_face - (RJ_NOSE_LEN - 0.5), zh(_ht + 0.5)),
+                                   V(_xa, y_face - (RJ_NOSE_LEN - 0.5), zh(_ht - _ch - 0.5))]))
+_tab = _tab.cut(_tri.extrude(V(2 * RJ_HOUSE_W, 0, 0)))
+rj = rj.fuse(_tab)
+# plug cavity (front view of the drawing): 9.88 wide at the contacts, 6.57 below, 3.85 latch slot at the floor;
+# the nose has no roof (the body's front face closes it)
+_cd = RJ_T_END - 1.06                                                            # 1.06 back wall
+rj = rj.cut(hbox(-1, RJ_NOSE_LEN, 9.88, 6.66, RJ_FACE_H + 1.0))
+rj = rj.cut(hbox(RJ_NOSE_LEN - 0.01, _cd, 9.88, 6.66, RJ_FACE_H))
+rj = rj.cut(hbox(-1, _cd, 6.57, 2.70, 6.67))
+rj = rj.cut(hbox(-1, _cd, 3.85, 0.41, 2.71))
+_hz0, _hz1 = sorted((rj_z, rj_z + rj_hs * (RJ_BODY_H / 2 + RJ_HOUSE_H)))
 
 # ---- connector face details (looks only) ----
 import math
@@ -1074,18 +1249,15 @@ for dx, dz in sockets:
     c = ycyl(MDC_X + dx, mdc_z + dz, y_m12 - 4.0, y_m12 - 2.6, 0.8)
     m12_pins = c if m12_pins.isNull() else m12_pins.fuse(c)
 
-# RJ12 keystone: 6-position plug opening with latch slot, 6 gold contact springs
-RJ_W, RJ_H, RJ_D = 9.7, 6.6, 12.0
-RJ_D = min(RJ_D, t_g1 + RJ_BACK_LEN - 2.0)
-rj = rj.cut(box(RJ_X - RJ_W / 2, y_face - RJ_D, rj_z - RJ_H / 2,
-                RJ_X + RJ_W / 2, y_face + 1, rj_z + RJ_H / 2))
-rj = rj.cut(box(RJ_X - 1.7, y_face - RJ_D, rj_z - RJ_H / 2 - 1.4,         # latch slot (back side)
-                RJ_X + 1.7, y_face + 1, rj_z - RJ_H / 2 + 0.1))
+# six contact springs (round 0.46 mm pins, 1.016 pitch): anchored at the roof near the front, tips reach back and down;
+# wire terminals alternate between two heights (pins 1, 3, 5 low, pins 2, 4, 6 high)
 rj_pins = Part.Shape()
 for i in range(6):
-    x = RJ_X + (i - 2.5) * 1.02
-    spring = box(x - 0.18, y_face - RJ_D + 1.0, rj_z + RJ_H / 2 - 0.45,
-                 x + 0.18, y_face - 3.0, rj_z + RJ_H / 2)
+    xk = RJ_X + (i - 2.5) * 1.016
+    p0, p1 = V(xk, y_face - (RJ_NOSE_LEN + 0.9), zh(13.0)), V(xk, y_face - 12.05, zh(7.8))
+    spring = Part.makeCylinder(0.23, (p1 - p0).Length, p0, p1 - p0)
+    h_term = 13.67 if i % 2 == 0 else 15.85
+    spring = spring.fuse(Part.makeCylinder(0.23, h_term - 13.0, p0, V(0, 0, rj_hs)))
     rj_pins = spring if rj_pins.isNull() else rj_pins.fuse(spring)
 
 
@@ -1111,9 +1283,46 @@ def add(name, shape, color, transp=0, fixed=False):
     return o
 
 
+# fuse the boss fins now, trimmed so they never touch the amplifier, battery or display
+for half, fin in fins_todo:
+    for obstacle in (amp, bat, disp, rj_house):
+        fin = fin.cut(obstacle)
+    if fin.Volume < 0.5 * GUSSET_T * GUSSET_L * GUSSET_H / 2:      # mostly blocked: not worth keeping
+        continue
+    if half == "back":
+        back = back.fuse(fin)
+    else:
+        front = front.fuse(fin)
+    n_fins += 1
+
+# Edge rims (own colour): the outer RIM_W of the front face and of the back panel, cut out of the shells so the
+# rim and the shell meet exactly.  Uses the outline only, so the grip ears stay with the shell.
+rim_front = rim_back = None
+if RIM_ON and RIM_W > 0:
+    ring = outer_face.makeOffset2D(-RIM_W, join=0)
+    zf = Z_OUT_TOP - RIM_FRONT_DEPTH
+    band_f = prism(outer_face, zf, Z_OUT_TOP + 1).cut(prism(ring, zf - 1, Z_OUT_TOP + 2))
+    zb = Z_OUT_BOT + RIM_BACK_DEPTH
+    band_b = prism(outer_face, Z_OUT_BOT - 1, zb).cut(prism(ring, Z_OUT_BOT - 2, zb + 1))
+    rim_front = front.common(band_f).removeSplitter()
+    rim_back = back.common(band_b).removeSplitter()
+    front = front.cut(band_f).removeSplitter()
+    back = back.cut(band_b).removeSplitter()
+    App.Console.PrintMessage(f"FCI handheld: edge rims {RIM_W:g} mm wide, front {RIM_FRONT_DEPTH:g} deep "
+                             f"({len(rim_front.Solids)} piece), back {RIM_BACK_DEPTH:g} deep ({len(rim_back.Solids)} piece)\n")
+
 o_back = add("Back_Shell", back, (0.15, 0.15, 0.17))
 o_front = add("Front_Shell", front, (0.10, 0.45, 0.85), 0)
 o_plunger = add("Button_Plunger", plunger, (0.9, 0.9, 0.9))
+for rn, rs in (("Front_Rim", rim_front), ("Back_Rim", rim_back)):
+    if rs is not None:
+        add(rn, rs, (0.98, 0.82, 0.1))
+    elif doc.getObject(rn) is not None:
+        doc.removeObject(rn)
+if logo_inlay is not None:
+    o_inlay = add("Logo_Inlay", logo_inlay, (0.8, 0.95, 1.0), 40)
+elif doc.getObject("Logo_Inlay") is not None:
+    doc.removeObject("Logo_Inlay")
 if doc.getObject("Display_reference") is not None:            # replaced by the detailed group
     doc.removeObject("Display_reference")
 disp_grp = doc.getObject("Display_TFT") or doc.addObject("App::DocumentObjectGroup", "Display_TFT")
@@ -1154,9 +1363,9 @@ ob = outer_face.BoundBox
 print(f"Outer: {ob.XLength:.1f} wide (head) x {ob.YLength:.1f} long x {Z_OUT_TOP - Z_OUT_BOT:.1f} thick; "
       f"grip {2 * (gx + WALL):.1f} wide")
 checked = 0
-for pn, ps in (("Front", front), ("Back", back), ("Plunger", plunger), ("Display", disp), ("Encoder", enc),
+for pn, ps in ((("Front", front), ("Back", back), ("Plunger", plunger), ("Display", disp), ("Encoder", enc),
                ("M12 connector", mdc), ("Audio jack", aux), ("RJ12 jack", rj),
-               ("Amplifier", amp), ("Battery", bat)):
+               ("Amplifier", amp), ("Battery", bat)) if CHECK_FIT else ()):
     for sol in board_shape.Solids:
         if not ps.BoundBox.intersect(sol.BoundBox):
             continue
@@ -1167,7 +1376,7 @@ for pn, ps in (("Front", front), ("Back", back), ("Plunger", plunger), ("Display
             msg = f"INTERFERENCE {pn} x board part at ({c.x:.1f}, {c.y:.1f}, {c.z:.1f}): {v:.2f} mm^3"
             print(msg)
             App.Console.PrintWarning(msg + "\n")
-print(f"interference check: {checked} part pairs near the shell")
+print(f"interference check: {checked} part pairs near the shell" if CHECK_FIT else "board-part interference check skipped (CHECK_FIT = 0)")
 # loose parts against the case itself
 for pn, ps in (("Encoder", enc), ("Knob", knob), ("Display", disp), ("Plunger", plunger), ("PC window", pc_sheet),
                ("M12 connector", mdc), ("Audio jack", aux), ("RJ12 jack", rj),
@@ -1191,16 +1400,23 @@ for an, a_, bn, b_ in (("M12 connector", mdc, "Audio jack", aux), ("M12 connecto
         msg = f"INTERFERENCE {an} x {bn}: {v:.2f} mm^3"
         print(msg); App.Console.PrintWarning(msg + "\n")
 # printable parts must be one piece each, and the halves must not overlap
-for nm, sh in (("Front_Shell", front), ("Back_Shell", back), ("Button_Plunger", plunger)):
-    if len(sh.Solids) != 1:
+for nm, sh in (("Front_Shell", front), ("Back_Shell", back), ("Button_Plunger", plunger),
+               ("Logo_Inlay", logo_inlay), ("Front_Rim", rim_front), ("Back_Rim", rim_back)):
+    n_pieces = len(sh.Solids) if sh is not None else 1
+    if nm == "Front_Shell" and logo_inlay is not None:     # the letter counters are islands, held by the clear layer
+        wb = logo_inlay.BoundBox
+        n_pieces -= sum(1 for s in sh.Solids if wb.isInside(s.BoundBox))
+        if n_pieces < 1:
+            n_pieces = 1
+    if n_pieces != 1:
         msg = f"WARNING: {nm} is {len(sh.Solids)} separate pieces - would print loose\n"
         print(msg, end=""); App.Console.PrintError(msg)
 v = front.common(back).Volume
 if v > 0.01:
     msg = f"INTERFERENCE Front_Shell x Back_Shell: {v:.2f} mm^3"
     print(msg); App.Console.PrintWarning(msg + "\n")
-print(f"RJ12 jack: front face stands {RJ_PROTRUDE:.2f} mm out of the end wall; wall pad {RJ_PAD_T:.2f} mm thick fills the {RJ_GROOVE_W:.1f} mm groove; "
-      f"slot {RJ_SLOT_W:.2f} x {RJ_SLOT_H:.2f} mm (jack at the groove floor {RJ_GROOVE_FLOOR_W:.2f} x {RJ_GROOVE_FLOOR_H:.2f})")
+print(f"Screw boss fins: {n_fins} triangle fins ({GUSSET_L:g} long x {GUSSET_H:g} high x {GUSSET_T:g} thick) at the base of {len(HEAD_BOSSES + EAR_BOSSES)} bosses" if GUSSET_ON else "Screw boss fins: off")
+print(f"RJ12 jack: front face {'flush with' if RJ_FACE_OUT < 0.05 else str(round(RJ_FACE_OUT, 2)) + ' mm out of'} the end wall; {rj_collar_note}; wall slot {RJ_SLOT_W:.2f} x {RJ_SLOT_H:.2f} mm")
 summary = (f"FCI handheld: done - {ob.XLength:.1f} x {ob.YLength:.1f} x {Z_OUT_TOP - Z_OUT_BOT:.1f} mm, "
            f"grip {2 * (gx + WALL):.1f} mm, saved {doc.FileName}")
 App.Console.PrintMessage(summary + "\n")

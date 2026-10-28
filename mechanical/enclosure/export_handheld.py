@@ -2,10 +2,12 @@
 #
 # Run this (Macro > Macros... > Execute) once the design is final.  It writes STEP files only,
 # next to FCI-Handheld.FCStd:
-#   FCI-Handheld.step                  assembly: front shell, back shell, button plunger
+#   FCI-Handheld.step                  assembly: front shell, back shell, button plunger, clear logo inlay
 #   FCI-Handheld-Front_Shell.step       print face-down
 #   FCI-Handheld-Back_Shell.step
 #   FCI-Handheld-Button_Plunger.step
+#   FCI-Handheld-Front_Rim.step / _Back_Rim.step   edge rims in their own colour; fit the shells exactly
+#   FCI-Handheld-Logo_Inlay.step        clear PETG logo + back layer; fits the front shell exactly (multicolour)
 #   FCI-Handheld-Board_model.step       full-detail board model (all components)
 #   FCI-Handheld-Display_coupon.step    head of the front half only - quick display fit test
 #   FCI-Handheld-RJ12_coupon_front.step / _back.step   slice of both shells around the RJ12 jack
@@ -30,6 +32,10 @@ parts = [doc.getObject(n) for n in ("Front_Shell", "Back_Shell", "Button_Plunger
 missing = [n for n, o in zip(("Front_Shell", "Back_Shell", "Button_Plunger"), parts) if o is None]
 if missing:
     raise RuntimeError(f"run build_handheld.py first - missing {missing}")
+for extra in ("Logo_Inlay", "Front_Rim", "Back_Rim"):    # only when LOGO_FRONT_ON / RIM_ON are 1
+    o = doc.getObject(extra)
+    if o is not None:
+        parts.append(o)
 
 openings = doc.getObject("Openings")
 if openings is None or len(openings.Group) < 3:
