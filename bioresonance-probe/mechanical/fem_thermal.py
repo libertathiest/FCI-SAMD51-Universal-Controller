@@ -1,9 +1,10 @@
 # Bioresonance probe - steady-state thermal analysis (FreeCAD FEM, CalculiX)
 #
 # Question: how hot does the speaker get when it is driven at POWER_W continuously, with and
-# without the aluminum heat-sink cap?  The speaker is a black box that dissipates all of
-# POWER_W as heat; heat leaves through (a) the thermal pad into the cap and out of its boss,
-# and (b) the shoulder contact into the printed head, then by natural convection to the air.
+# without the Fischer ICK S R 28,5 x 6,5 pin heat sink?  The speaker is a black box that dissipates
+# all of POWER_W as heat; heat leaves through (a) the thermal pad into the heat sink's plate and out
+# of its 45 pins (they stand in the cross-shaped window in the rear of the head), and (b) the
+# shoulder contact into the printed head, then by natural convection to the air.
 # Air gaps (the foam/air ring around the speaker) are left as voids = insulators.
 #
 # Run (from a terminal, so FreeCAD's own gmsh and ccx are found):
@@ -38,7 +39,9 @@ POWER_W = float(os.environ.get("FEM_POWER", "1.0"))   # heat in the speaker, wat
 AMBIENT_C = 25.0
 H_OUTER = 10.0       # W/m2/K, outside surfaces (natural convection plus radiation)
 H_INNER = 0.0        # W/m2/K, surfaces facing the closed cavity; 0 = insulated (fast). Try 2 for still air (slow to set up)
-MESH_MAX, MESH_MIN = 2.5, 0.8                       # mm
+MESH_MAX, MESH_MIN = 2.5, 0.6                       # mm (the 1.5 mm pins need the finer minimum)
+H_PINS = 25.0        # W/m2/K, the heat sink's pins and rear plate face.  The datasheet's 17.3 K/W in free air over about
+                     # 1590 mm2 of surface works out to about 36; derated here because the pins stand in a window in the head
 PAD_K = 3.0          # W/m/K, silicone thermal pad
 SPEAKER_K = 15.0     # W/m/K, effective: steel can, magnet, coil, air gaps (a guess)
 SHELL_K = 0.17       # W/m/K, ABS/ASA (PLA is similar)
@@ -148,10 +151,15 @@ for i, s in enumerate(solids):
                 face_owners.setdefault(j, []).append(i)
                 break
 free = [j for j, o in face_owners.items() if len(o) == 1]
-outer_faces, inner_faces, cut_faces = [], [], []
+outer_faces, inner_faces, cut_faces, pin_faces = [], [], [], []
+cap_owner = [i for i in owner if owner[i] == "Cap"]
+z_plate_back = objs["Heatsink_Cap_Al"].BoundBox.ZMin + P.get("PIN_H", 4.5) if have_cap else None
 for j in free:
     f = fs.Faces[j]
     bb = f.BoundBox
+    if have_cap and face_owners[j][0] in cap_owner and bb.ZMax <= z_plate_back + 1e-4:   # pin sides, pin tips and the plate's rear face
+        pin_faces.append(j)
+        continue
     if abs(bb.YMin + 30.0) < 1e-5 and abs(bb.YMax + 30.0) < 1e-5:           # the cut through the grip: no flow
         cut_faces.append(j)
         continue
@@ -177,7 +185,7 @@ for j in free:
     ray = Part.makeCylinder(0.15, 400.0, p + n * 0.2, n)
     hit = fs.common(ray).Volume > 1e-3
     (inner_faces if hit else outer_faces).append(j)
-print(f"Free faces: {len(outer_faces)} outside, {len(inner_faces)} inside the cavity, {len(cut_faces)} cut (adiabatic)")
+print(f"Free faces: {len(outer_faces)} outside, {len(inner_faces)} inside the cavity, {len(pin_faces)} heat-sink pin/plate faces, {len(cut_faces)} cut (adiabatic)")
 
 
 def convection(name, faces, h):
@@ -191,6 +199,8 @@ def convection(name, faces, h):
 
 
 convection("Convection_Outside", outer_faces, H_OUTER)
+if pin_faces:
+    convection("Convection_HeatSinkPins", pin_faces, H_PINS)
 if inner_faces and H_INNER > 0:
     convection("Convection_Cavity", inner_faces, H_INNER)
 
@@ -252,8 +262,8 @@ if not msg:
         print(f"  speaker centre     {near(speaker.BoundBox.Center):.1f} C")
         if have_cap:
             cap = objs["Heatsink_Cap_Al"]
-            print(f"  cap centre         {near(cap.BoundBox.Center):.1f} C")
-            print(f"  cap boss, rear     {near(V(0, 0, cap.BoundBox.ZMin)):.1f} C")
+            print(f"  heat-sink centre   {near(cap.BoundBox.Center):.1f} C")
+            print(f"  pin tip (centre)   {near(V(0, 0, cap.BoundBox.ZMin)):.1f} C")
         print(f"  shell, top rear    {near(V(0, shell.BoundBox.YMax, shell.BoundBox.ZMin + 4)):.1f} C")
     else:
         print("No result object: the solver did not produce one. Check zz_fem_work in the output folder.")

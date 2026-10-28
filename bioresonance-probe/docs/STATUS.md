@@ -36,6 +36,9 @@ No true 6 V audio-band linear actuator with a bearing turned up in a first pass.
   fit for <400 Hz. Look for small bidirectional voice-coil actuators.
 - LRAs are narrowband (single resonance), not suitable for a swept frequency.
 
+## Heat sink thermal analysis (2026-10-28)
+`mechanical/fem_thermal.py` now models the real Fischer pin heat sink (45 pins; pins and plate rear get their own air-cooling value `H_PINS` 25 W/m2/K). At 3 W continuous the speaker settles at about 79 C with the sink (17.9 C/W, Fischer says 17.3 K/W free air) and about 251 C without it (75.2 C/W). Drive the probe at about 1.5 to 2 W continuous (3.5 to 4 V RMS into 8 ohm); the firmware or amp gain needs a cap, since the TPA3118 can do 7 to 8 W. Write-up: `docs/heat-sink-analysis.md` and `.pdf` (made by `mechanical/make_thermal_pdf.py`). Still estimates: speaker conductivity and the two air values; a thermocouple test at 1 W for 20 minutes would check them.
+
 ## Files
 - `mechanical/BioResonance-Probe.FCStd` (model, built by `build_probe.py`), `BioResonance-Probe-Thermal.FCStd` (heat FEM), the `_print.step` / `_assembly.step` exports, and `docs/datasheets/` (Fischer heat sink).
 - 2026-10-28: heat sink modelled from the Fischer plan view (45 pins, 1.5 mm, 3.6 pitch, 4.41 g = datasheet); the rear lip window is now a cross with four corner tabs holding the plate. `BioResonance-Probe.FCStd` rebuilt; STEP files NOT re-exported yet (still the Oct 22 ones). Old heat-sink placeholders deleted.
