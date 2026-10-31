@@ -34,7 +34,7 @@ try:
 except NameError:
     _ad = App.ActiveDocument
     HERE = (os.path.dirname(_ad.FileName) if _ad is not None and _ad.FileName
-            else os.path.expanduser("~/Documents/FCI-SAMD51-Universal-Controller/bioresonance-probe/mechanical"))
+            else os.path.expanduser("~/Documents/FCI-SAMD51-Universal-Controller/bioresonator/mechanical/probe/mechanical"))
 App.Console.PrintMessage("Probe: rebuilding...\n")
 
 # ---------------------------------------------------------------- parameters
@@ -55,7 +55,7 @@ CAP_T = 2.0                   # heat-sink base plate thickness (datasheet 2 mm; 
 PIN_H = 4.5                   # pin length behind the plate (6.5 total - 2 plate, datasheet)
 PIN_PITCH = 3.6               # pin pitch, both ways (read off the datasheet plan view: 7 x 7 grid, corners missing = 45 pins)
 PIN_D = 1.5                   # pin diameter (with the 3.6 pitch and 45 pins the model weighs 4.41 g, the datasheet figure)
-PIN_CLEAR = 0.3               # printed window clearance around the pins
+PIN_CLEAR = 0.6               # printed window clearance around the pins (0.3 was too tight on the open A1, 2026-10-31)
 CAP_LIP_T = 4.5               # printed lip behind the cap: deep enough that the pins sit inside the rear wall, not outside it
 SHOULDER_T = 3.0              # wall in front of the speaker rim (holds the speaker in)
 # shaft and bushings
@@ -96,6 +96,10 @@ JACK_RECESS = 2.5             # flange recess depth inside the butt (35PRM3 flan
 # solder lugs 6.3 past the body, knurled nut 9.5 x 2.0, plug bore 3.6 - reference part only
 # screws (M3 self-tappers)
 BOSS_D, PILOT_D, CLEAR_D, HEAD_D = 7.0, 2.7, 3.4, 6.2
+BOSS_COLLAR = 1.6             # screw pillars flare out this much (radius) where they meet the wall, filling the gap at their base
+BOSS_COLLAR_H = 2.5           # height of that flare above the wall's inner surface
+BLEND_R = 6.0                 # smooth blend where the grip meets the round head (0 = sharp crease)
+SEAM_CHAMFER = 0.4            # chamfer on the outside edge of each half's split face: cancels the first-layer 'elephant foot' flare so the halves close (0 = off)
 CB_DEPTH = 2.0                # screw-head recess depth from the outside: must stay under the wall (2.5), or the pillar is cut off at its base
 GUSSET_ON = 1                 # triangular fins joining each grip pillar to the wall
 GUSSET_L = 6.0                # fin length out from the pillar, along the wall
@@ -107,6 +111,9 @@ EAR_D = 7.0
 WIRE_D = 6.0                  # wire hole from the speaker chamber to the grip
 COLOR_MODE = 2                # colours when run in FreeCAD: 0 = leave as they are, 1 = standard scheme, 2 = random (new colours every run)
 WIRE_Z = -0.75                # wire hole centre: from the speaker's back face (negative = behind it)
+ROOF_ANGLE = 40.0             # support-free print (2026-10-31): every round hollow along the split face gets a pointed roof whose
+                              # flanks rise at least this steep (degrees from the bed) to a short flat top that bridges; 0 = old round roofs
+ROOF_WALL = 1.6               # grip channel: least wall left where its roof corners come closest to the outside
 
 PARAMS = [
     ("WALL", "shell wall"), ("FIT", "speaker pocket clearance per side"),
@@ -146,12 +153,16 @@ PARAMS = [
     ("JACK_HOLE_D", "3.5 mm jack bushing hole"), ("JACK_SPOT_D", "jack flange recess"),
     ("BOSS_D", "screw column diameter"), ("PILOT_D", "M3 pilot hole"), ("CLEAR_D", "M3 clearance hole"),
     ("HEAD_D", "M3 screw head counterbore"), ("CB_DEPTH", "screw-head recess depth (keep under the wall)"),
+    ("BOSS_COLLAR", "pillar base flare radius at the wall"), ("BOSS_COLLAR_H", "pillar base flare height"),
+    ("BLEND_R", "blend radius where the grip meets the head"), ("SEAM_CHAMFER", "chamfer on the outside seam edge of each half (elephant foot)"),
     ("GUSSET_ON", "triangle fins on the grip pillars (0/1)"), ("GUSSET_L", "fin length along the wall"),
     ("GUSSET_H", "fin height along the pillar"), ("GUSSET_T", "fin thickness"),
     ("EAR_ON", "screw ears on top of the head (0/1)"), ("EAR_D", "ear diameter"),
     ("WIRE_D", "wire hole speaker chamber to grip"),
     ("WIRE_Z", "wire hole position from the speaker back face (- = behind)"),
     ("COLOR_MODE", "colours: 0 keep, 1 standard, 2 random every run (FreeCAD window only)"),
+    ("ROOF_ANGLE", "least slope of the hollows' pointed roofs, degrees from the bed (0 = round, needs supports)"),
+    ("ROOF_WALL", "grip channel: least wall at its roof corners"),
 ]
 
 # ---------------------------------------------------------------- document
@@ -184,7 +195,7 @@ for name in OBSOLETE:
         for col in "ABC":
             sheet.clear(f"{col}{r}")
 CHANGED = {"SPK_BACK_PAD": ((1.5,), 1.4), "JACK_RECESS": ((2.3,), 2.5), "SOFT": ((1.5, 0.6), 1.2), "BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
-           "CAP_D": ((30.0, 31.2), 28.5), "CAP_T": ((10.0,), 2.0), "CAP_LIP_T": ((2.0,), 4.5),                # Fischer pin heat sink
+           "CAP_D": ((30.0, 31.2), 28.5), "CAP_T": ((10.0,), 2.0), "CAP_LIP_T": ((2.0,), 4.5), "PIN_CLEAR": ((0.3,), 0.6),                # Fischer pin heat sink
            "R_FRONT": ((9.5, 11.5, 12.0), 13.5), "HEAD_FILLET": ((5.0,), 3.0),
            "STUD_H": ((2.5, 3.0, 6.0), 2.65), "SHAFT_GAP": ((6.0, 4.5), 4.0),
            "GRIP_Z": ((-60.0,), -42.0), "GRIP_TILT": ((12.0,), 6.0), "GRIP_BEND": ((14.0,), 10.0)}   # earlier defaults -> new
@@ -303,10 +314,72 @@ def grip_solid(inset, s0, s1, steps=9):
     return Part.makeLoft(wires, True, False)
 
 
+ROOF_WALL_MIN = []                                      # least wall found at each grip station's roof corner
+
+
+def roof_station(s, inset):
+    """Grip channel cross-section with the pointed roof.  The flat top drops below the ellipse's top until the
+    corners keep ROOF_WALL to the outside (the channel only carries the wires)."""
+    ax_o, an_o = prof(s, GRIP_W0, GRIP_W1, GRIP_W2) / 2, prof(s, GRIP_D0, GRIP_D1, GRIP_D2) / 2
+    a, b = ax_o - inset, an_o - inset
+    al = math.radians(ROOF_ANGLE)
+    t0 = math.atan2(b * math.tan(al), a)
+    px, py = a * math.cos(t0), b * math.sin(t0)
+    outline = [(ax_o * math.cos(2 * math.pi * k / 720), an_o * math.sin(2 * math.pi * k / 720)) for k in range(720)]
+    h = a
+    while True:
+        yc = py - (h - px) / math.tan(al)
+        wall = min(math.hypot(h - ox, yc - oy) for ox, oy in outline)
+        if (wall >= ROOF_WALL and yc >= 0.5) or h <= px + 0.5:
+            break
+        h -= 0.1
+    ROOF_WALL_MIN.append(wall)
+    return roof_wire(a, b, h, centre(s), V(1, 0, 0), normal(s))
+
+
+def grip_cavity(s0, s1, steps=9):
+    if ROOF_ANGLE <= 0:
+        return grip_solid(WALL, s0, s1, steps)
+    wires = [roof_station(s0 + (s1 - s0) * i / (steps - 1), WALL) for i in range(steps)]
+    return Part.makeLoft(wires, True, False)
+
+
 def revolve(profile_rz):
     pts = [V(r, 0, z) for r, z in profile_rz]
     face = Part.Face(Part.makePolygon(pts + [pts[0]]))
     return face.revolve(V(0, 0, 0), V(0, 0, 1), 360)
+
+
+def roof_wire(a, b, h, origin, up, across, n_arc=12):
+    """Closed outline of an a x b ellipse (a along up = the print direction, b along across) whose top and bottom are
+    replaced by flanks at ROOF_ANGLE (tangent to the ellipse) and a flat top at +-h: prints split-face down with no
+    supports.  Always 8 edges in the same order, so stations loft."""
+    al = math.radians(ROOF_ANGLE)
+    t0 = math.atan2(b * math.tan(al), a)                  # where the ellipse is exactly ROOF_ANGLE steep
+    def pt(x, y):
+        return origin + up * x + across * y
+    def arc(t_a, t_b):
+        pts = [pt(a * math.cos(t_a + (t_b - t_a) * i / n_arc), b * math.sin(t_a + (t_b - t_a) * i / n_arc)) for i in range(n_arc + 1)]
+        bs = Part.BSplineCurve(); bs.interpolate(pts)
+        return bs.toShape()
+    px, py = a * math.cos(t0), b * math.sin(t0)
+    yc = py - (h - px) / math.tan(al)                     # flank meets the flat top here
+    c = [(h, yc), (-h, yc), (-h, -yc), (h, -yc)]
+    p = [(px, py), (-px, py), (-px, -py), (px, -py)]
+    e = [Part.makeLine(pt(*c[0]), pt(*p[0])), arc(t0, math.pi - t0), Part.makeLine(pt(*p[1]), pt(*c[1])),
+         Part.makeLine(pt(*c[1]), pt(*c[2])), Part.makeLine(pt(*c[2]), pt(*p[2])), arc(math.pi + t0, 2 * math.pi - t0),
+         Part.makeLine(pt(*p[3]), pt(*c[3])), Part.makeLine(pt(*c[3]), pt(*c[0]))]
+    return Part.Wire(e)
+
+
+def roof_cyl(r, base, axis, length):
+    """A hole of radius r along axis (which lies in the split plane), with the pointed roof: flat top at the circle's
+    own top, so it never reaches further out than the round hole.  ROOF_ANGLE 0 gives the plain cylinder."""
+    if ROOF_ANGLE <= 0:
+        return Part.makeCylinder(r, length, base, axis)
+    ax = V(axis); ax.normalize()
+    across = ax.cross(V(1, 0, 0)); across.normalize()
+    return Part.Face(roof_wire(r, r, r, base, V(1, 0, 0), across)).extrude(ax * length)
 
 
 # ---------------------------------------------------------------- outer body
@@ -327,6 +400,37 @@ head = round_edge(head, Z_BACK, R_HEAD, HEAD_FILLET)
 head = round_edge(head, 0.0, R_NOSE, NOSE_FILLET)
 grip = grip_solid(0.0, 0.0, GRIP_L)
 outer = head.fuse(grip).removeSplitter()
+blend_done, blend_failed = [], []
+if BLEND_R > 0:                       # round the crease where the grip meets the head, one edge at a time (all at once fails on this shape)
+    try:
+        _hs, _gs = head.Shells[0], grip.Shells[0]
+
+        def _mid(e):
+            return e.valueAt((e.FirstParameter + e.LastParameter) / 2)
+        _todo = sorted(((_mid(e), e.Length) for e in outer.Edges
+                        if e.Length > 1.0 and _hs.distToShape(Part.Vertex(_mid(e)))[0] < 1e-3 and _gs.distToShape(Part.Vertex(_mid(e)))[0] < 1e-3),
+                       key=lambda t: -t[1])
+        for _pass in (1, 2):          # the second pass retries the sides, which can work once the front and back are rounded
+            _left = []
+            for _m, _len in _todo:
+                _e = min(outer.Edges, key=lambda e: (_mid(e) - _m).Length)
+                ok = False
+                for _r in (BLEND_R, BLEND_R * 0.75, BLEND_R * 0.5, BLEND_R * 0.33):
+                    try:
+                        _o = outer.makeFillet(_r, [_e])
+                        if _o.isValid() and len(_o.Solids) == 1 and abs(_o.Volume - outer.Volume) < 3000:
+                            outer, ok = _o, True
+                            blend_done.append((round(_len, 1), round(_r, 1)))
+                            break
+                    except Exception:
+                        pass
+                if not ok:
+                    _left.append((_m, _len))
+            _todo = _left
+        blend_failed = [round(l_, 1) for _m, l_ in _todo]
+    except Exception as ex:
+        print("Head/grip blend failed:", ex)
+print(f"Head/grip blend: rounded edges (length, radius) {blend_done}, could not round {blend_failed}" if BLEND_R > 0 else "Head/grip blend: off")
 
 # ---------------------------------------------------------------- cavities
 rear_profile = ([(0, Z_CAP_B), (R_POCKET_R, Z_CAP_B)]
@@ -334,11 +438,16 @@ rear_profile = ([(0, Z_CAP_B), (R_POCKET_R, Z_CAP_B)]
 cav_head = revolve(rear_profile + [(R_POCKET_R, Z_SPK_STEP), (R_POCKET, Z_SPK_STEP),
                                    (R_POCKET, Z_SPK_F), (R_FRONT, Z_SPK_F),
                                    (R_FRONT, Z_RC), (0, Z_RC)])
+if ROOF_ANGLE > 0:                                        # same three steps, each with the pointed roof
+    _z0 = rear_profile[0][1]
+    cav_head = roof_cyl(R_POCKET_R, V(0, 0, _z0), V(0, 0, 1), Z_SPK_STEP - _z0).fuse(
+        roof_cyl(R_POCKET, V(0, 0, Z_SPK_STEP), V(0, 0, 1), Z_SPK_F - Z_SPK_STEP)).fuse(
+        roof_cyl(R_FRONT, V(0, 0, Z_SPK_F), V(0, 0, 1), Z_RC - Z_SPK_F)).removeSplitter()
 S_CAV0 = GRIP_EMBED + WALL
 S_CAV1 = GRIP_L - (BUTT_PANEL_T + JACK_RECESS)          # solid butt (wall + flange recess)
-cav_grip = grip_solid(WALL, S_CAV0, S_CAV1)
+cav_grip = grip_cavity(S_CAV0, S_CAV1)
 z_wire = Z_SPK_B + WIRE_Z
-wire = Part.makeCylinder(WIRE_D / 2, R_HEAD - CAP_D / 2 + 12.0, V(0, -CAP_D / 2 - 0.3, z_wire), V(0, -1, 0))   # starts just outside the bought heat sink (it cannot be notched)
+wire = roof_cyl(WIRE_D / 2, V(0, -CAP_D / 2 - 0.3, z_wire), V(0, -1, 0), R_HEAD - CAP_D / 2 + 12.0)   # starts just outside the bought heat sink (it cannot be notched)
 cavity = cav_head.fuse(cav_grip).fuse(wire)
 
 shell = outer.cut(cavity)
@@ -353,12 +462,17 @@ def zcyl(z0, z1, d, x=0.0, y=0.0):
     return Part.makeCylinder(d / 2, z1 - z0, V(x, y, z0))
 
 
+def zhole(z0, z1, d):
+    """zcyl for holes cut in the shell: pointed roof so they print without supports."""
+    return roof_cyl(d / 2, V(0, 0, z0), V(0, 0, 1), z1 - z0)
+
+
 bp = BUSH_OD + BUSH_FIT
-shell = shell.cut(zcyl(Z_FB0, Z_FB1, bp))
-shell = shell.cut(zcyl(Z_FB1 - FLANGE_T - 0.1, Z_FB1, FLANGE_D + 0.2))   # front flange slot, closed in front by the nose lip
-shell = shell.cut(zcyl(Z_RB0, Z_RB1, bp))
-shell = shell.cut(zcyl(Z_RB0 - FLANGE_T - 0.1, Z_RB0, FLANGE_D + 0.2))   # rear flange slot, closed behind by the rear lip
-shell = shell.cut(zcyl(Z_RC - 1.0, 1.0, SHAFT_D + 1.0))                  # shaft bore through both lips and the plug
+shell = shell.cut(zhole(Z_FB0, Z_FB1, bp))
+shell = shell.cut(zhole(Z_FB1 - FLANGE_T - 0.1, Z_FB1, FLANGE_D + 0.2))   # front flange slot, closed in front by the nose lip
+shell = shell.cut(zhole(Z_RB0, Z_RB1, bp))
+shell = shell.cut(zhole(Z_RB0 - FLANGE_T - 0.1, Z_RB0, FLANGE_D + 0.2))   # rear flange slot, closed behind by the rear lip
+shell = shell.cut(zhole(Z_RC - 1.0, 1.0, SHAFT_D + 1.0))                  # shaft bore through both lips and the plug
 
 # jack in the butt: along the grip centre line (local z = along T, 0 = butt end face)
 Tb = tangent(GRIP_L)
@@ -366,7 +480,7 @@ Cb = centre(GRIP_L)
 
 
 def tcyl(radius, z0, z1):
-    return Part.makeCylinder(radius, z1 - z0, Cb + Tb * z0, Tb)
+    return roof_cyl(radius, Cb + Tb * z0, Tb, z1 - z0)
 
 
 butt_total = BUTT_PANEL_T + JACK_RECESS
@@ -449,6 +563,11 @@ def build_half(base, sg):
             col = stub(BOSS_D / 2, c.y, c.z, xo + 1.0).common(outer)         # new: runs through the whole wall to the outer skin
             EMBED.append((base.common(col_old).Volume, base.common(col).Volume))
             half = half.fuse(col)
+            if BOSS_COLLAR > 0:                                              # flare at the pillar's base: fills any space between pillar and wall
+                sx_ = -1.0 if sg < 0 else 1.0
+                xi_min = min(ax_i * math.sqrt(max(1 - ((d + dd) / an_i) ** 2, 0.0)) for dd in (-(BOSS_D / 2 + BOSS_COLLAR), 0.0, BOSS_D / 2 + BOSS_COLLAR))
+                collar = Part.makeCone(BOSS_D / 2 + BOSS_COLLAR, BOSS_D / 2, 0.8 + BOSS_COLLAR_H, V(sx_ * (xi_min + 0.8), c.y, c.z), V(-sx_, 0, 0))
+                half = half.fuse(collar.common(outer))
             if GUSSET_ON:                                                    # triangle fins: pillar to wall
                 x_in = xw - 0.8                                              # wall's inner surface at the pillar
                 sx = -1.0 if sg < 0 else 1.0
@@ -457,7 +576,8 @@ def build_half(base, sg):
                     w = u.cross(V(1, 0, 0)); w.normalize()
                     r0, r1 = BOSS_D / 2 - 0.3, BOSS_D / 2 + GUSSET_L
                     base_pt = V(0, c.y, c.z)
-                    pts = [base_pt + u * r0 + V(sx * (x_in + 1.0), 0, 0), base_pt + u * r1 + V(sx * (x_in + 1.0), 0, 0),
+                    x_top = (xo + 1.0) if ROOF_ANGLE > 0 else (x_in + 1.0)       # pointed roof: run the fin up to the outer skin
+                    pts = [base_pt + u * r0 + V(sx * x_top, 0, 0), base_pt + u * r1 + V(sx * x_top, 0, 0),
                            base_pt + u * r0 + V(sx * (x_in - GUSSET_H), 0, 0)]
                     fin = Part.Face(Part.makePolygon(pts + [pts[0]])).extrude(w * GUSSET_T)
                     fin.translate(w * (-GUSSET_T / 2))
@@ -470,6 +590,32 @@ def build_half(base, sg):
 
 left = build_half(base_left, -1)
 right = build_half(base_right, +1)
+
+
+def seam_chamfer(half, sign, size):
+    """Chamfer the outside edge of the split face (the print bed edge, where the first layer flares).
+    Done as two 0.2 mm printing layers: the body shrunk inward by 0.75 and 0.25 of the chamfer size, intersected with the half."""
+    if size <= 0:
+        return half, 0
+    try:
+        big = 400.0
+        env = Part.makeBox(big, big, big, V(-big / 2 if sign < 0 else 0.0, -big / 2, -big / 2))     # whole half's side of the plane
+        steps = ((0.0, 0.2, 0.75 * size), (0.2, 0.4, 0.25 * size))                                    # (x from, x to, inset) in printing layers
+        for x0, x1, inset in steps:                                                                    # cut the outer ring off each layer
+            body_in = outer.makeOffsetShape(-inset, 1e-4)
+            slab = Part.makeBox(x1 - x0, big, big, V((x0 if sign > 0 else -x1), -big / 2, -big / 2))
+            env = env.cut(slab.cut(body_in))
+        out = half.common(env)
+        if out.isValid() and len(out.Solids) == 1 and out.Volume < half.Volume and out.Volume > 0.98 * half.Volume:
+            return out, 1
+    except Exception as ex:
+        print("Seam chamfer failed:", ex)
+    return half, 0
+
+
+left, n_ch_l = seam_chamfer(left, -1, SEAM_CHAMFER)
+right, n_ch_r = seam_chamfer(right, +1, SEAM_CHAMFER)
+print((f"Seam chamfer {SEAM_CHAMFER:.1f} mm on the outside split-face edge: left {'done' if n_ch_l else 'FAILED'}, right {'done' if n_ch_r else 'FAILED'}") if SEAM_CHAMFER > 0 else "Seam chamfer: off")
 
 
 def add(name, shape):
@@ -500,6 +646,8 @@ for p0, p1 in zip(path_pts[:-1], path_pts[1:]):
     if d.Length < 1e-6:
         continue
     blocked += shell.common(Part.makeCylinder(1.0, d.Length, p0, d)).Volume
+if ROOF_ANGLE > 0:
+    print(f"Pointed roofs: flanks {ROOF_ANGLE:g} deg from the bed, grip channel corners keep {min(ROOF_WALL_MIN):.2f} mm of wall (target {ROOF_WALL:g})")
 print(f"Wire path: {len(path_pts) - 1} segments, hole at Z {z_wire:.2f}, "
       f"{'CLEAR' if blocked < 0.5 else f'BLOCKED ({blocked:.1f} mm^3 inside the shell)'}")
 if blocked >= 0.5:

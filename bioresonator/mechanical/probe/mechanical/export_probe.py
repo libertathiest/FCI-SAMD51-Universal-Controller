@@ -30,7 +30,7 @@ try:
 except NameError:
     _ad = App.ActiveDocument
     HERE = (os.path.dirname(_ad.FileName) if _ad is not None and _ad.FileName
-            else os.path.expanduser("~/Documents/FCI-SAMD51-Universal-Controller/bioresonance-probe/mechanical"))
+            else os.path.expanduser("~/Documents/FCI-SAMD51-Universal-Controller/bioresonator/mechanical/probe/mechanical"))
 SRC = os.environ.get("PROBE_FCSTD", os.path.join(HERE, "BioResonance-Probe.FCStd"))
 OUT = os.environ.get("EXPORT_OUT", HERE)
 os.makedirs(OUT, exist_ok=True)

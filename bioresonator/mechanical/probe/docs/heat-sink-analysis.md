@@ -52,6 +52,6 @@ which the model ignores. A real test (thermocouple taped to the speaker, 1 W for
 
 ## Re-running
 ```
-PATH=/Applications/FreeCAD.app/Contents/Resources/bin:$PATH FEM_POWER=3 freecadcmd /absolute/path/to/bioresonance-probe/mechanical/fem_thermal.py
+PATH=/Applications/FreeCAD.app/Contents/Resources/bin:$PATH FEM_POWER=3 freecadcmd /absolute/path/to/bioresonator/mechanical/probe/mechanical/fem_thermal.py
 ```
 Set `HEATSINK_ON` to 0 in the Parameters sheet and rebuild (`build_probe.py`) for the no-sink case.
