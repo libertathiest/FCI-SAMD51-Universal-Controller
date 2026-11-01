@@ -30,5 +30,8 @@ __pycache__/
 # Enclosure exports (regenerate with export_handheld.py)
 FCI-controller/mechanical/enclosure-handheld/FCI-Handheld*.step
 
+# Print packages sent out to a printer: rebuild from the model when one is needed again
+FCI-controller/mechanical/enclosure-handheld/FCI-Handheld-PLA-plus-for-Ed.zip
+
 # Third-party datasheets: kept locally, not redistributed (see docs/datasheets/README.md)
 docs/datasheets/*.pdf
