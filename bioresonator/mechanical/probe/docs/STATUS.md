@@ -55,6 +55,23 @@ no draft on the A1. If the grip end still opens, add a screw near the butt or a 
 ## Seam chamfer, pillar bases and head/grip blend (2026-10-31)
 From a printed test: the halves did not close at the butt end (first-layer "elephant foot" flare plus warp), and the screw pillars showed a gap at their base. In `build_probe.py`: `SEAM_CHAMFER` 0.4 mm trims the outside edge of each half's split face (done as two printing layers, because the CAD chamfer tool fails on this shape); `BOSS_COLLAR` 1.6 / `BOSS_COLLAR_H` 2.5 flare each grip pillar where it meets the wall; `BLEND_R` rounds the crease where the grip meets the head: the front (6 mm) and back/underside (3 mm) creases are rounded, the two side creases (about 21 mm each, one on each half's outer face) could NOT be rounded (fillet fails at every radius; a swept wedge produced invalid solids), so they are still sharp. Sand or fill them by hand if wanted. The CAD model showed solid material across the seam at all eight screw positions, so the standoff gap in the print comes from printing (flare, warp): if the pillars still do not meet after the chamfer, stand one half's pillar ends 0.1 to 0.2 mm proud of the split face. STEP files not re-exported.
 
+## multiFuse wrecked both halves; wire pocket and no-stub rebuilt and exported (2026-11-01)
+The Oct 31 edits had replaced the per-shape `half.fuse(a)` loop in `build_half` with one `base.multiFuse(adds)` call over all 22 added
+shapes (screw pillars, collars, fins, ears). It silently produced garbage: the left half came out **0.4 cm^3** instead of about 39, and the
+right half looked plausible at 39.5 cm^3 but was an **invalid** solid and 354 mm^3 short. Both halves' add-shapes were themselves fine
+(22 valid single solids, identical on both sides), and a sequential fuse of the same list gave 40375 mm^3, valid, on both sides.
+Fixed by going back to fusing one at a time. The `SEAM_CHAMFER` "FAILED on both halves" message was a knock-on of the wrecked
+geometry, not a separate bug: it reports `done` on both halves now, so the Oct 31 note's "the CAD chamfer tool fails on this shape"
+refers only to the fillet approach the two-layer method replaced.
+**Rebuilt clean:** left 38.4 cm^3 / right 39.2 cm^3, one solid each (the 0.8 cm^3 difference is the M3 clearance holes and 6.2 mm head
+counterbores in one half against the 2.7 mm pilots in the other), halves overlap 0.000 mm^3, wire path CLEAR, pilot holes 1.20 mm from
+the outside, no interference. Both Oct 31 wire changes are in and parametric: `POCKET_DEPTH` 1.5 cuts the hand-drawn seam rectangle
+(x = 0.4, 0.75 mm each side; y -23..-13.2755, z -50.6972..-47.2991) and `WIRE_CANAL` 0 drops the old straight wire hole with its external
+duct stub. **STEP files re-exported** (the first re-export since Oct 31 06:19), each checked as one closed solid against the model volume.
+A separate ChatGPT/Codex session the same evening produced the same two changes as hand-baked shapes in
+`~/Documents/Codex/2026-10-31/.../outputs/BioResonance-Probe-Wire-Passage-1p5mm{,-Cleaned,-No-Stub}.FCStd`; those overwrite
+`Probe_Half_*.Shape` directly and carry no spreadsheet rows, so they are reference only, superseded by this build.
+
 ## Files
 - `mechanical/BioResonance-Probe.FCStd` (model, built by `build_probe.py`), `BioResonance-Probe-Thermal.FCStd` (heat FEM), the `_print.step` / `_assembly.step` exports, and `docs/datasheets/` (Fischer heat sink).
 - 2026-10-28: heat sink modelled from the Fischer plan view (45 pins, 1.5 mm, 3.6 pitch, 4.41 g = datasheet); the rear lip window is now a cross with four corner tabs holding the plate. `BioResonance-Probe.FCStd` rebuilt; STEP files NOT re-exported yet (still the Oct 22 ones). Old heat-sink placeholders deleted.

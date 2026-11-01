@@ -46,6 +46,10 @@ SPK_D_R, SPK_H_R = 28.0, 7.5   # rear half: diameter, height (measured); body 15
 STUD_H = 2.65                 # the speaker's moving platform stands this far above the front rim (flush with the M5 stud top; stud 2.65 measured)
 PLAT_D = 25.0                 # the platform's diameter (the printed foot glues to it)
 SOFT = 1.2                    # tape around the speaker: the 1.4 mm foam tape, pocket allowance 1.2 + 0.3 fit = 1.5 mm so the foam is lightly squeezed
+SPK_TAB_H = 1.9               # the terminal board with the wires soldered on the speaker's back stands this far above the back face (measured 2026-10-31)
+SPK_TAB_W = 11.0              # tab length (estimate from the photo): along the rim when flat, along the speaker's side when folded
+SPK_TAB_L = 5.0               # tab width (estimate)
+SPK_TAB_FOLD = 1              # 1 = the terminal board and wires fold down the speaker's side into a channel in the head (the back stays flat); 0 = board flat on the back
 SPK_BACK_PAD = 1.4            # gap behind the speaker for the 1.5 mm silicone thermal pad (12 W/mK listed, AIYUNNI): the pad is squeezed about 7 %
 BACK_T = 3.0                  # rear wall behind the pad (used when the heat-sink cap is off)
 # aluminum heat-sink cap behind the speaker (turned on the lathe); 0 removes it completely
@@ -72,7 +76,7 @@ SHAFT_GAP = 4.0               # stroke room: from the top of the foot to the rea
 BUSH_ID, BUSH_OD, BUSH_L = 8.0, 10.6, 12.4    # uxcell 24pcs nylon flanged bushing 8 x 10.6 x 12 (Amazon, bought 2026-10-18); length measured 12.37 (listing says 12), includes the flange
 FLANGE_D, FLANGE_T = 16.0, 1.5             # flange per the Kozelo listing
 BUSH_LIP = 1.2                # thin printed lip that closes each bushing's flange slot, so the bushings cannot creep out either way
-BUSH_FIT = 0.1                # pocket diameter = OD + this
+BUSH_FIT = 0.2                # pocket diameter = OD + this (0.1 squeezed the nylon bushings and the rod bound when the halves were screwed together, 2026-10-31)
 BUSH_SPACE = 24.0             # centre-to-centre between the two bushings
 R_FRONT = 13.5                # chamber radius in front of the speaker rim: clears the 25 mm platform (12.5) by 1 mm, leaves a 1.5 mm rim ring as the seat
 # outer shape
@@ -110,7 +114,10 @@ EAR_ON = 1                    # two screw ears on top of the head (0 = none)
 EAR_D = 7.0
 WIRE_D = 6.0                  # wire hole from the speaker chamber to the grip
 COLOR_MODE = 2                # colours when run in FreeCAD: 0 = leave as they are, 1 = standard scheme, 2 = random (new colours every run)
-WIRE_Z = -0.75                # wire hole centre: from the speaker's back face (negative = behind it)
+WIRE_Z = -0.75                # wire hole centre where it reaches the grip: from the speaker's back face (negative = behind it)
+POCKET_DEPTH = 1.5             # wire pocket drawn by hand on the seam face (x = 0.4), cut this deep to each side of that face, through both halves (2026-10-31)
+WIRE_CANAL = 0               # 1 = wire hole + closed duct from the speaker chamber to the grip; 0 = none (2026-10-31: eliminated)
+WIRE_Z0 = 7.5                 # wire hole centre where it leaves the speaker chamber: from the speaker's back face (7.5 = middle of the rear half, where the wires come out of the speaker; the hole slants down to the grip)
 ROOF_ANGLE = 40.0             # support-free print (2026-10-31): every round hollow along the split face gets a pointed roof whose
                               # flanks rise at least this steep (degrees from the bed) to a short flat top that bridges; 0 = old round roofs
 ROOF_WALL = 1.6               # grip channel: least wall left where its roof corners come closest to the outside
@@ -120,7 +127,8 @@ PARAMS = [
     ("SPK_D_F", "speaker front half diameter (stud end)"), ("SPK_H_F", "speaker front half height"),
     ("SPK_D_R", "speaker rear half diameter"), ("SPK_H_R", "speaker rear half height"),
     ("STUD_H", "speaker platform top above the rim (flush with the stud)"), ("PLAT_D", "speaker platform diameter"),
-    ("SOFT", "foam layer around the speaker"), ("SPK_BACK_PAD", "foam or thermal pad behind the speaker"),
+    ("SOFT", "foam layer around the speaker"), ("SPK_BACK_PAD", "gap behind the speaker for the thermal pad(s)"),
+    ("SPK_TAB_H", "speaker back terminal tab height"), ("SPK_TAB_W", "tab length"), ("SPK_TAB_L", "tab width"), ("SPK_TAB_FOLD", "1 tab folded down the speaker side into a channel, 0 flat on the back"),
     ("BACK_T", "rear wall thickness (cap off)"),
     ("HEATSINK_ON", "aluminum heat-sink cap (1 = on, 0 = removed)"), ("CAP_D", "cap diameter"),
     ("CAP_T", "cap thickness (thermal mass)"), ("CAP_LIP_T", "printed lip behind the cap"),
@@ -159,7 +167,10 @@ PARAMS = [
     ("GUSSET_H", "fin height along the pillar"), ("GUSSET_T", "fin thickness"),
     ("EAR_ON", "screw ears on top of the head (0/1)"), ("EAR_D", "ear diameter"),
     ("WIRE_D", "wire hole speaker chamber to grip"),
-    ("WIRE_Z", "wire hole position from the speaker back face (- = behind)"),
+    ("WIRE_Z", "wire hole position at the grip, from the speaker back face (- = behind)"),
+    ("POCKET_DEPTH", "wire pocket depth to each side of the seam face"),
+    ("WIRE_CANAL", "1 wire hole and duct from the speaker chamber to the grip, 0 none"),
+    ("WIRE_Z0", "wire hole position at the speaker chamber, from the speaker back face (7.5 = middle of the rear half)"),
     ("COLOR_MODE", "colours: 0 keep, 1 standard, 2 random every run (FreeCAD window only)"),
     ("ROOF_ANGLE", "least slope of the hollows' pointed roofs, degrees from the bed (0 = round, needs supports)"),
     ("ROOF_WALL", "grip channel: least wall at its roof corners"),
@@ -194,7 +205,7 @@ for name in OBSOLETE:
         r = rows.pop(name)
         for col in "ABC":
             sheet.clear(f"{col}{r}")
-CHANGED = {"SPK_BACK_PAD": ((1.5,), 1.4), "JACK_RECESS": ((2.3,), 2.5), "SOFT": ((1.5, 0.6), 1.2), "BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
+CHANGED = {"BUSH_FIT": ((0.1,), 0.2), "SPK_BACK_PAD": ((1.5, 2.8), 1.4), "JACK_RECESS": ((2.3,), 2.5), "SOFT": ((1.5, 0.6), 1.2), "BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
            "CAP_D": ((30.0, 31.2), 28.5), "CAP_T": ((10.0,), 2.0), "CAP_LIP_T": ((2.0,), 4.5), "PIN_CLEAR": ((0.3,), 0.6),                # Fischer pin heat sink
            "R_FRONT": ((9.5, 11.5, 12.0), 13.5), "HEAD_FILLET": ((5.0,), 3.0),
            "STUD_H": ((2.5, 3.0, 6.0), 2.65), "SHAFT_GAP": ((6.0, 4.5), 4.0),
@@ -447,9 +458,23 @@ S_CAV0 = GRIP_EMBED + WALL
 S_CAV1 = GRIP_L - (BUTT_PANEL_T + JACK_RECESS)          # solid butt (wall + flange recess)
 cav_grip = grip_cavity(S_CAV0, S_CAV1)
 z_wire = Z_SPK_B + WIRE_Z
-wire = roof_cyl(WIRE_D / 2, V(0, -CAP_D / 2 - 0.3, z_wire), V(0, -1, 0), R_HEAD - CAP_D / 2 + 12.0)   # starts just outside the bought heat sink (it cannot be notched)
-cavity = cav_head.fuse(cav_grip).fuse(wire)
+z_wire0 = Z_SPK_B + WIRE_Z0
+y_w0, y_w1 = -CAP_D / 2 - 0.3, -(R_HEAD + 12.0)          # the hole runs from the middle of the speaker's side down to the grip
+wire_axis = V(0, y_w1 - y_w0, z_wire - z_wire0)
+wire_len = wire_axis.Length
+def wire_z(y):                                            # centre line height at y
+    return z_wire0 + (z_wire - z_wire0) * (y - y_w0) / (y_w1 - y_w0)
+wire = roof_cyl(WIRE_D / 2, V(0, y_w0, z_wire0), wire_axis, wire_len + 1.5)
+cavity = cav_head.fuse(cav_grip)
+if WIRE_CANAL:
+    cavity = cavity.fuse(wire)
+if SPK_TAB_FOLD:                                      # channel for the folded terminal board and its wires: past the motor seam, to the wire hole
+    cavity = cavity.fuse(Part.makeBox(SPK_TAB_L + 1.0, SPK_TAB_H + 1.0 + 0.6, SPK_TAB_W + 1.5,
+                                      V(-(SPK_TAB_L + 1.0) / 2, -(SPK_D_R / 2 + SPK_TAB_H + 0.6), Z_SPK_B - 1.0)))
 
+# closed duct around the wire hole: the grip is bent away from the head, so the hole crossed open air between them
+if WIRE_CANAL:
+    outer = outer.fuse(roof_cyl(WIRE_D / 2 + WALL, V(0, y_w0, z_wire0), wire_axis, wire_len + 1.5)).removeSplitter()
 shell = outer.cut(cavity)
 if HEATSINK_ON:                                           # window through the rear lip: the pins' footprint (a cross); the four corners stay as tabs holding the plate
     _a = PIN_PITCH * 3 + PIN_D / 2 + PIN_CLEAR              # half-length of the cross arms (pins reach 3 pitches out)
@@ -521,7 +546,7 @@ def pilot_end(y, z, x_out, check_skin):
 
 def build_half(base, sg):
     """Add this half's screw columns and ears, then cut its holes (sg = -1 left, +1 right)."""
-    half = base
+    adds = []
     cuts = []
 
     def hole(y, z, x_out, check_skin=True):
@@ -546,7 +571,7 @@ def build_half(base, sg):
     if EAR_ON:
         for z in (Z_BACK + 10.0, Z_C0 - 4.0):
             yc = R_HEAD + 1.5
-            half = half.fuse(stub(EAR_D / 2, yc, z, 7.0))
+            adds.append(stub(EAR_D / 2, yc, z, 7.0))
             hole(yc, z, 7.0, False)
     # screw columns inside the grip: side wall to the split plane, two heights,
     # in front of and behind the centre line
@@ -562,12 +587,22 @@ def build_half(base, sg):
             col_old = stub(BOSS_D / 2, c.y, c.z, xw)                         # old: stops 0.8 mm into the wall
             col = stub(BOSS_D / 2, c.y, c.z, xo + 1.0).common(outer)         # new: runs through the whole wall to the outer skin
             EMBED.append((base.common(col_old).Volume, base.common(col).Volume))
-            half = half.fuse(col)
-            if BOSS_COLLAR > 0:                                              # flare at the pillar's base: fills any space between pillar and wall
+            adds.append(col)
+            if BOSS_COLLAR > 0:                                              # skirt at the pillar's base, starting on the wall's inside surface
                 sx_ = -1.0 if sg < 0 else 1.0
-                xi_min = min(ax_i * math.sqrt(max(1 - ((d + dd) / an_i) ** 2, 0.0)) for dd in (-(BOSS_D / 2 + BOSS_COLLAR), 0.0, BOSS_D / 2 + BOSS_COLLAR))
-                collar = Part.makeCone(BOSS_D / 2 + BOSS_COLLAR, BOSS_D / 2, 0.8 + BOSS_COLLAR_H, V(sx_ * (xi_min + 0.8), c.y, c.z), V(-sx_, 0, 0))
-                half = half.fuse(collar.common(outer))
+                rc = BOSS_D / 2 + BOSS_COLLAR
+                x_in = []                                                    # where the wall's inside surface really is, round the skirt's footprint
+                for k_ in range(17):
+                    dy_, dz_ = (0.0, 0.0) if k_ == 16 else (rc * math.cos(2 * math.pi * k_ / 16), rc * math.sin(2 * math.pi * k_ / 16))
+                    xs_ = 0.0
+                    while xs_ < ax_o + 4.0 and not base.isInside(V(sx_ * xs_, c.y + dy_, c.z + dz_), 1e-6, True):
+                        xs_ += 0.1
+                    x_in.append(xs_)
+                x_near, x_far = min(x_in), max(x_in)                         # nearest and farthest wall point (|x| from the centre plane)
+                slope = BOSS_COLLAR / BOSS_COLLAR_H
+                h_c = (x_far + 0.5 - x_near) + BOSS_COLLAR_H                 # base sunk 0.5 mm into the wall at its farthest point
+                collar = Part.makeCone(rc + slope * (x_far + 0.5 - x_near), BOSS_D / 2, h_c, V(sx_ * (x_far + 0.5), c.y, c.z), V(-sx_, 0, 0))
+                adds.append(collar.common(outer))
             if GUSSET_ON:                                                    # triangle fins: pillar to wall
                 x_in = xw - 0.8                                              # wall's inner surface at the pillar
                 sx = -1.0 if sg < 0 else 1.0
@@ -581,8 +616,11 @@ def build_half(base, sg):
                            base_pt + u * r0 + V(sx * (x_in - GUSSET_H), 0, 0)]
                     fin = Part.Face(Part.makePolygon(pts + [pts[0]])).extrude(w * GUSSET_T)
                     fin.translate(w * (-GUSSET_T / 2))
-                    half = half.fuse(fin.common(outer))                      # never past the outside
+                    adds.append(fin.common(outer))                           # never past the outside
             hole(c.y, c.z, xo)
+    half = base
+    for a in adds:                                                           # one at a time: multiFuse silently returned
+        half = half.fuse(a)                                                  # a wrecked left half and an invalid right one (2026-11-01)
     for c in cuts:
         half = half.cut(c)
     return half
@@ -618,6 +656,14 @@ right, n_ch_r = seam_chamfer(right, +1, SEAM_CHAMFER)
 print((f"Seam chamfer {SEAM_CHAMFER:.1f} mm on the outside split-face edge: left {'done' if n_ch_l else 'FAILED'}, right {'done' if n_ch_r else 'FAILED'}") if SEAM_CHAMFER > 0 else "Seam chamfer: off")
 
 
+# wire pocket: the user's sketch on the seam face (x = 0.4): y -23 .. -13.2755, z -50.6972 .. -47.2991
+if POCKET_DEPTH > 0:
+    _pk = Part.makeBox(2 * POCKET_DEPTH, 23.0 - 13.2755, 50.6972 - 47.2991, V(0.4 - POCKET_DEPTH, -23.0, -50.6972))
+    left = left.cut(_pk)
+    right = right.cut(_pk)
+    print(f"Wire pocket: {POCKET_DEPTH:g} mm each side of x = 0.4, left {len(left.Solids)} / right {len(right.Solids)} solid(s)")
+
+
 def add(name, shape):
     o = doc.addObject("Part::Feature", name)
     o.Shape = shape
@@ -631,8 +677,9 @@ add("Probe_Half_R", right)
 # a 2 mm bundle from the speaker's solder pads (bottom of the back face) down the wire hole
 # and along the grip to the inner end of the jack must stay inside the void
 def wire_path():
-    pts = [V(0, -SPK_D_R / 2 + 1.0, Z_SPK_B - 0.5), V(0, -SPK_D_R / 2 - 6.0, z_wire),
-           V(0, -R_HEAD - GRIP_EMBED + 2.0, z_wire)]     # straight down the hole into the grip first
+    pts = [V(0, -SPK_D_R / 2 + 1.0, Z_SPK_B - 0.5), V(0, -SPK_D_R / 2 - 1.5, z_wire0),    # off the back, down the side channel to the middle of the speaker
+           V(0, -SPK_D_R / 2 - 6.0, wire_z(-SPK_D_R / 2 - 6.0)),
+           V(0, -R_HEAD - GRIP_EMBED + 2.0, wire_z(-R_HEAD - GRIP_EMBED + 2.0))]     # down the slanted hole into the grip first
     for f in (0.12, 0.3, 0.5, 0.7, 0.88):
         pts.append(centre(GRIP_L * f))
     pts.append(Cb - Tb * (BUTT_PANEL_T + 2.1 + 14.2 + 3.5))     # the solder holes at the lug ends
@@ -641,7 +688,7 @@ def wire_path():
 
 path_pts = wire_path()
 blocked = 0.0
-for p0, p1 in zip(path_pts[:-1], path_pts[1:]):
+for p0, p1 in (zip(path_pts[:-1], path_pts[1:]) if WIRE_CANAL else []):
     d = p1 - p0
     if d.Length < 1e-6:
         continue
@@ -670,7 +717,11 @@ if SHAFT_BORE_D > 0:
     print(f"Shaft: {shaft_len:.1f} mm overall: carbon tube {SHAFT_D:.0f} x {SHAFT_BORE_D:.0f} x {tube_len:.1f} mm (about {m_tube:.1f} g) on a printed foot")
 else:
     print(f"Shaft: solid {SHAFT_D:.0f} mm rod, {shaft_len:.0f} mm, about {shaft.Volume * 2.7e-3:.1f} g aluminum")
-speaker = zcyl(Z_SPK_B, Z_SPK_STEP, SPK_D_R).fuse(zcyl(Z_SPK_STEP, Z_SPK_F, SPK_D_F)).fuse(zcyl(Z_SPK_F, Z_SPK_F + STUD_H, PLAT_D))   # the moving platform, flush with the stud top
+if SPK_TAB_FOLD:                                                    # the board folded down the rear half's side, at the wire side (-y)
+    spk_tab = Part.makeBox(SPK_TAB_L, SPK_TAB_H, SPK_TAB_W, V(-SPK_TAB_L / 2, -SPK_D_R / 2 - SPK_TAB_H, Z_SPK_B)).cut(zcyl(Z_SPK_B - 1, Z_SPK_B + SPK_TAB_W + 1, SPK_D_R))
+else:                                                               # flat on the back edge
+    spk_tab = Part.makeBox(SPK_TAB_W, SPK_TAB_L, SPK_TAB_H, V(-SPK_TAB_W / 2, -SPK_D_R / 2, Z_SPK_B - SPK_TAB_H)).common(zcyl(Z_SPK_B - SPK_TAB_H - 1, Z_SPK_B + 1, SPK_D_R))
+speaker = zcyl(Z_SPK_B, Z_SPK_STEP, SPK_D_R).fuse(zcyl(Z_SPK_STEP, Z_SPK_F, SPK_D_F)).fuse(zcyl(Z_SPK_F, Z_SPK_F + STUD_H, PLAT_D)).fuse(spk_tab)   # the moving platform, flush with the stud top
 # jack in its own frame (z along the grip, 0 = butt end face, + outward), then placed
 def lcyl(r, z0, z1):
     return Part.makeCylinder(r, z1 - z0, V(0, 0, z0))
