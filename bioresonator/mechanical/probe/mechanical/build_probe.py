@@ -103,7 +103,9 @@ BOSS_D, PILOT_D, CLEAR_D, HEAD_D = 7.0, 2.7, 3.4, 6.2
 BOSS_COLLAR = 1.6             # screw pillars flare out this much (radius) where they meet the wall, filling the gap at their base
 BOSS_COLLAR_H = 2.5           # height of that flare above the wall's inner surface
 BLEND_R = 6.0                 # smooth blend where the grip meets the round head (0 = sharp crease)
-SEAM_CHAMFER = 0.4            # chamfer on the outside edge of each half's split face: cancels the first-layer 'elephant foot' flare so the halves close (0 = off)
+SEAM_CHAMFER = 0.0            # OFF (user, 2026-11-01): the elephant foot is the slicer's job, Bambu Studio's elephant-foot
+                              # compensation (about 0.2 mm) does it at slice time on any geometry.  Do not turn this back on
+                              # without reading seam_chamfer() below: the first attempt silently held the halves 0.8 mm apart.
 CB_DEPTH = 2.0                # screw-head recess depth from the outside: must stay under the wall (2.5), or the pillar is cut off at its base
 GUSSET_ON = 1                 # triangular fins joining each grip pillar to the wall
 GUSSET_L = 6.0                # fin length out from the pillar, along the wall
@@ -162,7 +164,7 @@ PARAMS = [
     ("BOSS_D", "screw column diameter"), ("PILOT_D", "M3 pilot hole"), ("CLEAR_D", "M3 clearance hole"),
     ("HEAD_D", "M3 screw head counterbore"), ("CB_DEPTH", "screw-head recess depth (keep under the wall)"),
     ("BOSS_COLLAR", "pillar base flare radius at the wall"), ("BOSS_COLLAR_H", "pillar base flare height"),
-    ("BLEND_R", "blend radius where the grip meets the head"), ("SEAM_CHAMFER", "chamfer on the outside seam edge of each half (elephant foot)"),
+    ("BLEND_R", "blend radius where the grip meets the head"), ("SEAM_CHAMFER", "seam edge chamfer: 0 = off, the slicer handles the elephant foot"),
     ("GUSSET_ON", "triangle fins on the grip pillars (0/1)"), ("GUSSET_L", "fin length along the wall"),
     ("GUSSET_H", "fin height along the pillar"), ("GUSSET_T", "fin thickness"),
     ("EAR_ON", "screw ears on top of the head (0/1)"), ("EAR_D", "ear diameter"),
@@ -209,7 +211,8 @@ CHANGED = {"BUSH_FIT": ((0.1, 0.2), 0.3), "SPK_BACK_PAD": ((1.5, 2.8), 1.4), "JA
            "CAP_D": ((30.0, 31.2), 28.5), "CAP_T": ((10.0,), 2.0), "CAP_LIP_T": ((2.0,), 4.5), "PIN_CLEAR": ((0.3,), 0.6),                # Fischer pin heat sink
            "R_FRONT": ((9.5, 11.5, 12.0), 13.5), "HEAD_FILLET": ((5.0,), 3.0),
            "STUD_H": ((2.5, 3.0, 6.0), 2.65), "SHAFT_GAP": ((6.0, 4.5), 4.0),
-           "GRIP_Z": ((-60.0,), -42.0), "GRIP_TILT": ((12.0,), 6.0), "GRIP_BEND": ((14.0,), 10.0)}   # earlier defaults -> new
+           "GRIP_Z": ((-60.0,), -42.0), "GRIP_TILT": ((12.0,), 6.0), "GRIP_BEND": ((14.0,), 10.0),
+           "SEAM_CHAMFER": ((0.4,), 0.0)}                                                # elephant foot moved to the slicer
 for name, (olds, new) in CHANGED.items():          # only rows still holding an old default
     if name in rows:
         try:

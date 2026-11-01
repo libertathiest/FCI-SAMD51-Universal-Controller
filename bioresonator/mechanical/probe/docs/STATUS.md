@@ -74,9 +74,12 @@ report gained a permanent `Halves meet:` line measuring the closest approach and
 back up to 39.1 / 39.9 cm^3 (the 0.7 cm^3 per half the chamfer was eating). **But the 2D offset itself fails on this
 geometry** ("result of offsetting is null", probably the small faces in the split plane vanishing when pulled in 0.3 mm),
 so it falls back to no chamfer and there is currently NO elephant-foot relief on the seam. That fallback is the safe
-direction. For the elephant foot, prefer the slicer: Bambu Studio's elephant-foot compensation (about 0.2 mm) does the
-same job at slice time on any geometry. `SEAM_CHAMFER` is left at 0.4 so the build keeps reporting FAILED rather than
-pretending; set it to 0 for a quiet log, or make the per-face offset skip the faces it cannot shrink.
+direction.
+**DECISION (user, 2026-11-01): the elephant foot is the slicer's job, not the CAD's.** `SEAM_CHAMFER` default is now 0
+and the sheet migration carries an existing 0.4 row to 0; Bambu Studio's elephant-foot compensation (about 0.2 mm) does
+the same work at slice time on any geometry, with none of this fragility. Turning it off changes no geometry - the
+chamfer was already falling back to off - so no rebuild or re-export was needed for it. `seam_chamfer()` stays in the
+script, off, with the warning above, in case a future seam detail wants it.
 Affected files: everything exported between the Oct 31 chamfer work and this fix carried the gap, including the STEP
 files committed the morning of 2026-11-01. Re-exported after the fix. The halves printed on Oct 31 predate the chamfer
 and do not have it.
