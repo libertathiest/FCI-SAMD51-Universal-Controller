@@ -76,7 +76,7 @@ SHAFT_GAP = 4.0               # stroke room: from the top of the foot to the rea
 BUSH_ID, BUSH_OD, BUSH_L = 8.0, 10.6, 12.4    # uxcell 24pcs nylon flanged bushing 8 x 10.6 x 12 (Amazon, bought 2026-10-18); length measured 12.37 (listing says 12), includes the flange
 FLANGE_D, FLANGE_T = 16.0, 1.5             # flange per the Kozelo listing
 BUSH_LIP = 1.2                # thin printed lip that closes each bushing's flange slot, so the bushings cannot creep out either way
-BUSH_FIT = 0.2                # pocket diameter = OD + this (0.1 squeezed the nylon bushings and the rod bound when the halves were screwed together, 2026-10-31)
+BUSH_FIT = 0.3                # pocket diameter = OD + this (0.1 then 0.2 both still squeezed the nylon bushings, so the rod went tight as the halves were screwed together, 2026-11-01)
 BUSH_SPACE = 24.0             # centre-to-centre between the two bushings
 R_FRONT = 13.5                # chamber radius in front of the speaker rim: clears the 25 mm platform (12.5) by 1 mm, leaves a 1.5 mm rim ring as the seat
 # outer shape
@@ -205,7 +205,7 @@ for name in OBSOLETE:
         r = rows.pop(name)
         for col in "ABC":
             sheet.clear(f"{col}{r}")
-CHANGED = {"BUSH_FIT": ((0.1,), 0.2), "SPK_BACK_PAD": ((1.5, 2.8), 1.4), "JACK_RECESS": ((2.3,), 2.5), "SOFT": ((1.5, 0.6), 1.2), "BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
+CHANGED = {"BUSH_FIT": ((0.1, 0.2), 0.3), "SPK_BACK_PAD": ((1.5, 2.8), 1.4), "JACK_RECESS": ((2.3,), 2.5), "SOFT": ((1.5, 0.6), 1.2), "BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
            "CAP_D": ((30.0, 31.2), 28.5), "CAP_T": ((10.0,), 2.0), "CAP_LIP_T": ((2.0,), 4.5), "PIN_CLEAR": ((0.3,), 0.6),                # Fischer pin heat sink
            "R_FRONT": ((9.5, 11.5, 12.0), 13.5), "HEAD_FILLET": ((5.0,), 3.0),
            "STUD_H": ((2.5, 3.0, 6.0), 2.65), "SHAFT_GAP": ((6.0, 4.5), 4.0),
@@ -632,20 +632,31 @@ right = build_half(base_right, +1)
 
 def seam_chamfer(half, sign, size):
     """Chamfer the outside edge of the split face (the print bed edge, where the first layer flares).
-    Done as two 0.2 mm printing layers: the body shrunk inward by 0.75 and 0.25 of the chamfer size, intersected with the half."""
+    Done as two 0.2 mm printing layers: the split face itself is offset inward in 2D and the half is trimmed to it
+    over the first 0.4 mm, so only a narrow ring at the outer edge goes.  The body's own 3D offset is NOT used:
+    outer.makeOffsetShape(-0.3) collapses this shape to a seventh of its volume, which silently took the whole
+    0.4 mm slab off each half and left the two unable to touch (0.8 mm gap, found 2026-11-01)."""
     if size <= 0:
         return half, 0
     try:
-        big = 400.0
-        env = Part.makeBox(big, big, big, V(-big / 2 if sign < 0 else 0.0, -big / 2, -big / 2))     # whole half's side of the plane
-        steps = ((0.0, 0.2, 0.75 * size), (0.2, 0.4, 0.25 * size))                                    # (x from, x to, inset) in printing layers
-        for x0, x1, inset in steps:                                                                    # cut the outer ring off each layer
-            body_in = outer.makeOffsetShape(-inset, 1e-4)
-            slab = Part.makeBox(x1 - x0, big, big, V((x0 if sign > 0 else -x1), -big / 2, -big / 2))
-            env = env.cut(slab.cut(body_in))
-        out = half.common(env)
-        if out.isValid() and len(out.Solids) == 1 and out.Volume < half.Volume and out.Volume > 0.98 * half.Volume:
-            return out, 1
+        big, sx = 400.0, (1.0 if sign > 0 else -1.0)
+        flat = [f for f in half.Faces                                    # the split face(s), lying in x = 0
+                if abs(f.BoundBox.XMax - f.BoundBox.XMin) < 1e-6 and abs(f.BoundBox.XMin) < 1e-6]
+        if not flat:
+            raise RuntimeError("no face found in the split plane")
+        area0 = sum(f.Area for f in flat)
+        out = half.cut(Part.makeBox(0.4, big, big, V(0.0 if sign > 0 else -0.4, -big / 2, -big / 2)))   # everything past the two layers
+        for x0, x1, inset in ((0.0, 0.2, 0.75 * size), (0.2, 0.4, 0.25 * size)):
+            for f in flat:
+                shrunk = Part.Face(f.makeOffset2D(-inset).Wires)          # 2D offset: reliable where the solid offset is not
+                shrunk.translate(V(sx * x0, 0, 0))
+                out = out.fuse(shrunk.extrude(V(sx * (x1 - x0), 0, 0)).common(half))
+        out = out.removeSplitter()
+        area1 = sum(f.Area for f in out.Faces                             # the seating face that is left
+                    if abs(f.BoundBox.XMax - f.BoundBox.XMin) < 1e-6 and abs(f.BoundBox.XMin) < 1e-6)
+        if (out.isValid() and len(out.Solids) == 1 and out.Volume < half.Volume
+                and out.Volume > 0.98 * half.Volume and area1 > 0.80 * area0):   # the area test is what the volume test missed
+            return out, area1 / area0
     except Exception as ex:
         print("Seam chamfer failed:", ex)
     return half, 0
@@ -653,7 +664,10 @@ def seam_chamfer(half, sign, size):
 
 left, n_ch_l = seam_chamfer(left, -1, SEAM_CHAMFER)
 right, n_ch_r = seam_chamfer(right, +1, SEAM_CHAMFER)
-print((f"Seam chamfer {SEAM_CHAMFER:.1f} mm on the outside split-face edge: left {'done' if n_ch_l else 'FAILED'}, right {'done' if n_ch_r else 'FAILED'}") if SEAM_CHAMFER > 0 else "Seam chamfer: off")
+print((f"Seam chamfer {SEAM_CHAMFER:.1f} mm on the outside split-face edge: "
+       f"left {f'done, {n_ch_l * 100:.0f}% of the seating face kept' if n_ch_l else 'FAILED (halves still meet flat)'}, "
+       f"right {f'done, {n_ch_r * 100:.0f}% kept' if n_ch_r else 'FAILED (halves still meet flat)'}")
+      if SEAM_CHAMFER > 0 else "Seam chamfer: off")
 
 
 # wire pocket: the user's sketch on the seam face (x = 0.4): y -23 .. -13.2755, z -50.6972 .. -47.2991
@@ -854,6 +868,13 @@ for i_ in range(len(refs)):
 # the two halves must only touch
 vh = left.common(right).Volume
 print(f"Halves overlap: {vh:.3f} mm^3 {'(ok)' if vh < 0.5 else '(PROBLEM)'}")
+# and they must actually MEET: 0 overlap is also what a pair held apart by a gap reports
+_gap = left.distToShape(right)[0]
+_seat = sum(f.Area for f in left.Faces if abs(f.BoundBox.XMax - f.BoundBox.XMin) < 1e-6 and abs(f.BoundBox.XMin) < 1e-6)
+print(f"Halves meet: closest approach {_gap:.3f} mm, seating face {_seat:.0f} mm^2 "
+      f"{'(ok)' if _gap < 1e-6 and _seat > 100 else '(PROBLEM: the halves cannot clamp together)'}")
+if _gap > 1e-6 or _seat <= 100:
+    App.Console.PrintError(f"WARNING: halves do not touch (gap {_gap:.3f} mm, seating face {_seat:.0f} mm^2)\n")
 # right-half pilot holes must not break through the outside: distance from each blind pilot's end to the outer skin
 worst = 1e9
 for y_, z_, xo_, end_, chk_ in SCREWS:

@@ -55,6 +55,32 @@ no draft on the A1. If the grip end still opens, add a screw near the butt or a 
 ## Seam chamfer, pillar bases and head/grip blend (2026-10-31)
 From a printed test: the halves did not close at the butt end (first-layer "elephant foot" flare plus warp), and the screw pillars showed a gap at their base. In `build_probe.py`: `SEAM_CHAMFER` 0.4 mm trims the outside edge of each half's split face (done as two printing layers, because the CAD chamfer tool fails on this shape); `BOSS_COLLAR` 1.6 / `BOSS_COLLAR_H` 2.5 flare each grip pillar where it meets the wall; `BLEND_R` rounds the crease where the grip meets the head: the front (6 mm) and back/underside (3 mm) creases are rounded, the two side creases (about 21 mm each, one on each half's outer face) could NOT be rounded (fillet fails at every radius; a swept wedge produced invalid solids), so they are still sharp. Sand or fill them by hand if wanted. The CAD model showed solid material across the seam at all eight screw positions, so the standoff gap in the print comes from printing (flare, warp): if the pillars still do not meet after the chamfer, stand one half's pillar ends 0.1 to 0.2 mm proud of the split face. STEP files not re-exported.
 
+## The seam chamfer was holding the halves 0.8 mm apart (2026-11-01)
+**The user spotted it in the 3D view: the two halves never touched.** Measured on the model: neither half had a single
+face in the split plane, there was no material at all between x = 0.05 and 0.15 on either side, and the closest approach
+between them was **0.800 mm** = 2 x `SEAM_CHAMFER`. Each half was cut back the full 0.4 mm over its whole split face, so
+screwing the case together could only flex it or bottom out on the pillars.
+**Cause:** `seam_chamfer` subtracted `slab.cut(body_in)` where `body_in = outer.makeOffsetShape(-inset, 1e-4)`. On this
+shape that 3D solid offset collapses - it returns a valid solid of about a seventh of the source volume - so the
+subtracted shape was essentially the whole 0.4 mm slab. The acceptance test only asked for 98..100 % of the original
+volume and the seam is about 1.5 % of it, so it passed and printed "done". Note the sense of the old message: "FAILED"
+left the half whole and the seam correct; "done" opened the gap.
+**Fix:** the chamfer now offsets the split face itself in 2D (`makeOffset2D`) and trims the half to it over the first
+0.4 mm; the body's 3D offset is not used (comment in the code says why). The guard now also requires the surviving face
+at x = 0 to be at least 80 % of the original split-face area, which is the test the volume check missed, and the build
+report gained a permanent `Halves meet:` line measuring the closest approach and the seating area - `Halves overlap:
+0.000 mm^3` reads the same whether the halves touch or are held apart, which is how this got through.
+**State:** the gap is gone - halves meet at 0.000 mm with about 1830 mm^2 of seating face, both one valid solid, volumes
+back up to 39.1 / 39.9 cm^3 (the 0.7 cm^3 per half the chamfer was eating). **But the 2D offset itself fails on this
+geometry** ("result of offsetting is null", probably the small faces in the split plane vanishing when pulled in 0.3 mm),
+so it falls back to no chamfer and there is currently NO elephant-foot relief on the seam. That fallback is the safe
+direction. For the elephant foot, prefer the slicer: Bambu Studio's elephant-foot compensation (about 0.2 mm) does the
+same job at slice time on any geometry. `SEAM_CHAMFER` is left at 0.4 so the build keeps reporting FAILED rather than
+pretending; set it to 0 for a quiet log, or make the per-face offset skip the faces it cannot shrink.
+Affected files: everything exported between the Oct 31 chamfer work and this fix carried the gap, including the STEP
+files committed the morning of 2026-11-01. Re-exported after the fix. The halves printed on Oct 31 predate the chamfer
+and do not have it.
+
 ## multiFuse wrecked both halves; wire pocket and no-stub rebuilt and exported (2026-11-01)
 The Oct 31 edits had replaced the per-shape `half.fuse(a)` loop in `build_half` with one `base.multiFuse(adds)` call over all 22 added
 shapes (screw pillars, collars, fins, ears). It silently produced garbage: the left half came out **0.4 cm^3** instead of about 39, and the
