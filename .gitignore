@@ -23,6 +23,10 @@ kicad/jlcpcb/project.db
 # FreeCAD backups
 *.FCBak
 
+# Python bytecode left behind by the build and export scripts
+__pycache__/
+*.pyc
+
 # Enclosure exports (regenerate with export_handheld.py)
 FCI-controller/mechanical/enclosure-handheld/FCI-Handheld*.step
 
