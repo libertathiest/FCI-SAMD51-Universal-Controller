@@ -1,0 +1,59 @@
+# -*- coding: utf-8 -*-
+# Display_Coupon.FCMacro
+#
+# Print coupon for the display area. Run AFTER Display_From_Drawing.FCMacro
+# (needs Front_Shell_ScrewMount in the open document).
+#
+# The coupon is flipped front face down on the bed (face on z = 0, bosses up).
+# Creates Display_Coupon_Print beside the model and writes, into the folder of
+# the .FCStd (or your home folder if the document is unsaved):
+#   <document>_display_coupon.step
+#
+FULL_CASE = False                                 # True: export the whole front case, not just the display area
+COUPON = (-48.0, 48.0, 54.0, 112.0, 13.0, 24.5)   # x0, x1, y0, y1, z0, z1 (model coordinates)
+SIDE_OFFSET = 150.0                               # how far to the side the print object sits
+
+import os
+import FreeCAD as App
+import Part
+from FreeCAD import Base
+
+V = Base.Vector
+doc = App.ActiveDocument
+if doc is None:
+    raise RuntimeError("Open the document and run Display_From_Drawing.FCMacro first.")
+shell = doc.getObject("Front_Shell_ScrewMount") or doc.getObject("Front_Shell")   # the macro updates Front_Shell in place
+if shell is None or (doc.getObject("Front_Shell_before_screws") is None and doc.getObject("Front_Shell_ScrewMount") is None):
+    raise RuntimeError("Run Display_From_Drawing.FCMacro first.")
+if doc.getObject("Display_Coupon_Print") is not None:
+    raise RuntimeError("Display_Coupon_Print already exists. Delete it to run again.")
+
+x0, x1, y0, y1, z0, z1 = COUPON
+if FULL_CASE:
+    c = shell.Shape.copy()
+else:
+    c = shell.Shape.common(Part.makeBox(x1 - x0, y1 - y0, z1 - z0, V(x0, y0, z0)))
+
+
+def tight_bbox(shape):
+    try:
+        return shape.optimalBoundingBox(True, False)   # exact, not the loose BoundBox
+    except Exception:
+        return shape.BoundBox
+
+
+c.rotate(V(0, 0, 0), V(1, 0, 0), 180)          # front face down
+b = tight_bbox(c)
+c.translate(V(-(b.XMin + b.XMax) / 2.0, -(b.YMin + b.YMax) / 2.0, -b.ZMin))   # face on z = 0
+b = tight_bbox(c)
+
+base = os.path.splitext(doc.FileName)[0] if doc.FileName else os.path.join(os.path.expanduser("~"), "FCI")
+o = doc.addObject("Part::Feature", "Display_Coupon_Print")
+o.Shape = c
+path = "%s_%s.step" % (base, "front_case" if FULL_CASE else "display_coupon")
+Part.export([o], path)                          # exported at the origin, before it is moved aside
+o.Placement = Base.Placement(V(SIDE_OFFSET, 0, 0), App.Rotation())
+doc.recompute()
+print("Display_Coupon_Print: %.1f x %.1f x %.1f mm, z %.2f..%.2f, valid=%s -> %s" %
+      (b.XLength, b.YLength, b.ZLength, b.ZMin, b.ZMax, c.isValid(), path))
+print("Done.")

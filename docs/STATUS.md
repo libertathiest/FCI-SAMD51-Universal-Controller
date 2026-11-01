@@ -209,10 +209,10 @@ Scratch build clean (no interference). `export_handheld.py` still writes the RJ1
   The firmware on the first board was built before this; the new GCC 12.2 build is flashed only on the second board.
 - **Second board (new, 2026-10-15):** J-Link connected once powered (VTref 3.31 V, Cortex-M4, DID 0x60060507, flash blank); bootloader burned, app flashed at 0x4000, code runs. No display fitted, so it shows nothing.
   Plain LED between the red pad and 5 V lights when PB10 is pulled low over SWD, so the pin and pad are right.
-- **Case:** printed board pillars, ears rounded separately, STEP export re-checks (`d3f4e07`); resin print sheet in `docs/`. Two duplicate STEP export folders `mechanical/enclosure/SAMD51-univesalcontroler` and `... 2` are committed (about 15 MB each for the front shell).
-  2026-10-15: resin print had the power switch about 4.06 mm behind the outside (design: PCB edge 2.7 mm in, switch overhang about 2 mm); unexplained, PCB edge to outside and USB flushness still to measure. No more resin. Next print is FDM (PLA+, Ed): `docs/FDM printing - full case.pdf`; package `mechanical/enclosure/FCI-Handheld-PLA-plus-for-Ed.zip` (3 STEP + sheet, not committed).
+- **Case:** printed board pillars, ears rounded separately, STEP export re-checks (`d3f4e07`); resin print sheet in `docs/`. Two duplicate STEP export folders (`SAMD51-univesalcontroler` and `... 2`) were committed; deleted 2026-10-29.
+  2026-10-15: resin print had the power switch about 4.06 mm behind the outside (design: PCB edge 2.7 mm in, switch overhang about 2 mm); unexplained, PCB edge to outside and USB flushness still to measure. No more resin. Next print is FDM (PLA+, Ed): `docs/FDM printing - full case.pdf`; package `FCI-controller/mechanical/enclosure-handheld/FCI-Handheld-PLA-plus-for-Ed.zip` (3 STEP + sheet, not committed).
   Note: no 180-degree display flip was found in `build_handheld.py`; check whether the sheet or script already turns the display.
-- **Case check (2026-10-15, read-only on the STEP exports in `mechanical/enclosure`, FreeCAD 1.1 `freecadcmd`):** front shell, back shell, plunger, board model, fit-check envelope and display coupon are each valid closed solids with 0 bad faces
+- **Case check (2026-10-15, read-only on the STEP exports in `FCI-controller/mechanical/enclosure-handheld`, FreeCAD 1.1 `freecadcmd`):** front shell, back shell, plunger, board model, fit-check envelope and display coupon are each valid closed solids with 0 bad faces
   (front shell 3238 faces, 1 solid). Interference (common volume) between front, back, board, fit-check and plunger is 0 mm3 everywhere. Smallest gaps: board envelope to front shell 0.20 mm, plunger to front shell 0.20 mm,
   plunger to board 0.31 mm. The board envelope touches the back shell (0.00 mm, no overlap) at (x 31.9, y 50.0, z 0.0): the end opposite the connectors, at the board's bottom plane; user confirmed 2026-10-15 that this contact is intended (a locating rim), not a collision.
   The two `SAMD51-univesalcontroler` export folders match the main exports byte for byte. Not covered: the TFT is not in the exported board model, so the SD socket vs M12 clearance is still unchecked (print the coupon with the real display; it fit well on 2026-10-11).
@@ -416,7 +416,7 @@ Scratch build clean (no interference). `export_handheld.py` still writes the RJ1
 ## Enclosures
 - **ATmega32U4 / FS10 handheld:** finished. Sent out for printing. Files checked clean.
   This board is retired for this application.
-- **SAMD51 handheld** (`mechanical/enclosure/`): script updated (2.7 mm pilots, bosses run into
+- **SAMD51 handheld** (`FCI-controller/mechanical/enclosure-handheld/`): script updated (2.7 mm pilots, bosses run into
   the wall, filled rail corners, detailed TFT model with header pockets; your sheet values update
   when you next run `build_handheld.py`). **Open item:** the TFT's back-side SD socket overlaps
   the M12 body by about 1.5 mm. Measure the socket height and how far the M12 reaches in behind
@@ -433,4 +433,4 @@ Scratch build clean (no interference). `export_handheld.py` still writes the RJ1
   .pptx/PDF from its page). Pictures and GIFs in `assets/`.
 
 ## Bioresonance probe
-Separate product on the same SAMD51, in its own top-level folder `bioresonance-probe/` (kicad, mechanical, firmware, docs). Shares the controller's bootloader and `firmware/common`. Skeleton only so far.
+Separate product on the same SAMD51, in `bioresonator/mechanical/probe/` (kicad, mechanical, firmware, docs; moved 2026-10-29). Shares the controller's bootloader and `firmware/common`. Skeleton only so far.

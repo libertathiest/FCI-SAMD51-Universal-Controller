@@ -24,7 +24,7 @@ if doc is None or doc.getObject("Back_Shell") is None:
     try:
         here = os.path.dirname(os.path.abspath(__file__))
     except NameError:
-        here = os.path.expanduser("~/Documents/FCI-SAMD51-Universal-Controller/mechanical/enclosure")
+        here = os.path.expanduser("~/Documents/FCI-SAMD51-Universal-Controller/FCI-controller/mechanical/enclosure-handheld")
     doc = App.openDocument(os.path.join(here, "FCI-Handheld.FCStd"))
 out = os.path.dirname(doc.FileName)
 
@@ -57,7 +57,9 @@ def write_step(shape, f):
 
 
 for o in parts:
-    write_step(o.Shape, os.path.join(out, f"FCI-Handheld-{o.Name}.step"))
+    # front shell as NURBS: the plain STEP re-reads with 0 solids (open shells, 4 bad faces)
+    shape = o.Shape.toNurbs() if o.Name == "Front_Shell" else o.Shape
+    write_step(shape, os.path.join(out, f"FCI-Handheld-{o.Name}.step"))
 board = doc.getObject("Board_Solid")
 if board is not None:                 # full-detail board, colours kept
     f = os.path.join(out, "FCI-Handheld-Board_model.step")

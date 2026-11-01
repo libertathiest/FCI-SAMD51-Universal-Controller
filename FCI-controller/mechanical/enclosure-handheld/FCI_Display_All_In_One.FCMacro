@@ -1,0 +1,362 @@
+# -*- coding: utf-8 -*-
+# FCI_Display_All_In_One.FCMacro
+#
+# ONE macro for the whole display change. Open the ORIGINAL FCI-Handheld.FCStd,
+# save a copy, then Macro > Macros... > Execute. It does, in order:
+#   1. Front_Shell (the main front case) is updated IN PLACE:
+#        - bar clips removed
+#        - 0.5 mm polycarbonate-window pocket re-cut (sheet + RTV), window opening stays
+#        - four M3x6 self-tapping screw bosses at the drawing's hole positions,
+#          BLIND pilot holes (nothing goes through the front face)
+#        - ribs tying each boss into the surrounding walls
+#      a hidden copy of the original is kept as Front_Shell_before_screws
+#   2. New display module Display_MSP2401 built from the MSP2401 drawing
+#      (old Display_TFT group hidden)
+#   3. Front_Rim and Back_Rim (the ribbon around the edges) shown in yellow
+#   4. Everything shown, view fitted, STEP files for printing written next to the
+#      .FCStd:  <name>_front_case.step  and  <name>_front_rim.step
+# Run it once. It refuses to run twice.
+#
+# ---- the display / front-case part (same as Display_From_Drawing.FCMacro) ----
+# -*- coding: utf-8 -*-
+# Display_From_Drawing.FCMacro
+#
+# MSP2401 2.4" SPI TFT, built from the "LCM OUTLINE" drawing (V1.0), plus the
+# changes around it. Run on the ORIGINAL FCI-Handheld.FCStd
+# (Macro > Macros... > Execute). Nothing existing is overwritten.
+#
+# Creates:
+#   Display_MSP2401 (group)     the display module, one solid per part:
+#       MSP_PCB, MSP_Tape, MSP_LCD, MSP_Active_Area, MSP_FPC,
+#       MSP_J2_Body, MSP_J2_Pins, MSP_SD_Socket
+#   Front_Shell                 UPDATED IN PLACE (see REPLACE_FRONT_SHELL), with
+#                                 - the two bar clips removed
+#                                 - the polycarbonate-sheet pocket re-cut 0.5 mm deep
+#                                   (sheet sits flush, glued in with RTV)
+#                                 - four screw bosses + blind pilot holes
+#                                 - ribs tying each boss into the nearest walls
+#   Display_Screw_Bosses        just the four bosses (orange) for checking
+# A hidden copy of the original shell is kept as Front_Shell_before_screws.
+# Hides the old Display_TFT group. PC_Window_reference stays visible.
+# To undo: restore the shape of Front_Shell_before_screws (or reopen the original file).
+#
+# Module coordinates used below (mm):
+#   u = along the module from the J2 header end (0) to the far end (77.18)
+#   w = across, measured from the image-left edge of the FRONT view (0..42.72)
+#   z = up from the PCB underside
+# In the model the header end is at min-x, w runs toward -y (y = PCB y-max - w).
+#
+# Stack (drawing side view): PCB 1.60 + tape 0.50 + LCD 2.20 = 4.30 total.
+# The glass front sits GLASS_GAP below the underside of the front face / the PC sheet.
+
+import FreeCAD as App
+import Part
+from FreeCAD import Base
+
+# ---- from the drawing (mm) -------------------------------------------------
+PCB_L, PCB_W, PCB_T = 77.18, 42.72, 1.60
+TAPE_T, LCD_T = 0.50, 2.20
+LCD_U0, LCD_U1 = 10.41, 10.41 + 60.26              # LCD BL footprint along u
+AA_U0, AA_U1, AA_W0, AA_W1 = 18.96, 67.92, 3.00, 39.72   # active area 48.96 x 36.72
+HOLES = [(6.92, 3.00), (6.92, 39.72), (74.18, 3.00), (74.18, 39.72)]   # (u, w), d 3.20
+HOLE_D = 3.20
+J2_U, J2_W0, J2_N = 2.00, 4.85, 14                 # 14 pins, 2.54 pitch
+J2_BODY = (0.73, 3.27, 3.58, 39.14, 2.54)          # u0, u1, w0, w1, height below PCB
+PIN_SQ, PIN_BELOW, PIN_ABOVE = 0.64, 8.38, 2.79    # header pin: 11.17 long
+J4_U, J4_W0, J4_N = 75.01, 17.23, 4                # 4 plated holes, 2.54 pitch
+FPC_U0, FPC_W0, FPC_W1 = 9.56, 11.63, 31.26        # flex bend at the LCD header-side edge
+SD_BOX = (34.96, 60.76, 1.09, 17.69, 3.00)         # SD socket on the back, 3.00 max SMD
+# ---- design choices (mm) ---------------------------------------------------
+GLASS_GAP   = 0.20    # air gap between the glass front and the face underside / PC sheet
+PC_POCKET_DEPTH = 0.50  # polycarbonate sheet pocket depth (sheet is 0.5 thick, flush)
+BOSS_D      = 5.4     # boss diameter (header-end bosses are 3.5 from the LCD edge)
+PILOT_D     = 2.7     # M3 self-tapping pilot
+REPLACE_FRONT_SHELL = True   # True: edit Front_Shell itself. False: create Front_Shell_ScrewMount and hide Front_Shell
+RIB_T       = 1.4     # rib thickness
+RIB_LOW     = 0.3     # ribs stop this far above the PCB top
+RIB_REACH   = 9.0     # ribs look this far outward for a wall to tie into
+PILOT_TOP   = 23.3    # pilot ends here: 4.4 mm of thread above the PCB top, 1.2 mm skin
+CLIPS = [(-9.6, 0.8, 60.2, 62.7), (-24.6, -14.2, 104.0, 106.5)]   # old bar clips (x0,x1,y0,y1)
+Z_CLIP_LOW = 14.9
+REGION = (-44.0, 44.0, 58.0, 110.0, 14.0, 24.5)   # shell region that is edited
+# ---------------------------------------------------------------------------
+
+V = Base.Vector
+doc = App.ActiveDocument
+if doc is None:
+    raise RuntimeError("Open FCI-Handheld.FCStd first.")
+shell = doc.getObject("Front_Shell")
+oldpcb = doc.getObject("Disp_PCB")
+sheet = doc.getObject("Parameters")
+if shell is None or oldpcb is None:
+    raise RuntimeError("Front_Shell or Disp_PCB not found in the active document.")
+if doc.getObject("Front_Shell_ScrewMount") is not None or doc.getObject("Front_Shell_before_screws") is not None:
+    raise RuntimeError("Already applied. Reopen the original file (or delete the new objects) to run again.")
+
+
+def param(name, default):
+    try:
+        return float(sheet.get(name))
+    except Exception:
+        return default
+
+
+Z_FACE = param("FACE_INNER_Z", 22.0)                  # underside of the front face
+SCREEN_X = param("SCREEN_X", 0.0)
+AA_W_MODEL = param("DISP_AA_W", 48.96)
+AA_H_MODEL = param("DISP_AA_H", 36.72)
+WIN_MARGIN = param("WINDOW_MARGIN", 1.0)
+PC_W, PC_H, PC_FIT = param("PC_W", 60.0), param("PC_H", 42.5), param("PC_FIT", 0.2)
+
+# module placement: same x/y outline as the old display PCB, header at min-x
+bb = oldpcb.Shape.BoundBox
+X0 = bb.XMin
+Y1 = bb.YMax
+Z_PCB = Z_FACE - GLASS_GAP - (PCB_T + TAPE_T + LCD_T)   # PCB underside
+Z_PCB_TOP = Z_PCB + PCB_T
+Z_GLASS = Z_FACE - GLASS_GAP                           # glass front
+print("PCB outline x %.2f..%.2f  y %.2f..%.2f" % (X0, X0 + PCB_L, Y1 - PCB_W, Y1))
+print("PCB underside z=%.2f  top z=%.2f  glass front z=%.2f  face underside z=%.2f" %
+      (Z_PCB, Z_PCB_TOP, Z_GLASS, Z_FACE))
+
+
+def box_uw(u0, u1, w0, w1, z0, z1):
+    """box from module coordinates (z measured in model z)"""
+    return Part.makeBox(u1 - u0, w1 - w0, z1 - z0, V(X0 + u0, Y1 - w1, z0))
+
+
+def cyl_uw(u, w, d, z0, z1):
+    return Part.makeCylinder(d / 2.0, z1 - z0, V(X0 + u, Y1 - w, z0))
+
+
+def mxy(u, w):
+    return (X0 + u, Y1 - w)
+
+
+# ---- the display module ----------------------------------------------------
+parts = []   # (name, shape, colour)
+
+pcb = box_uw(0, PCB_L, 0, PCB_W, Z_PCB, Z_PCB_TOP)
+for (u, w) in HOLES:
+    pcb = pcb.cut(cyl_uw(u, w, HOLE_D, Z_PCB - 1, Z_PCB_TOP + 1))
+for k in range(J2_N):
+    pcb = pcb.cut(cyl_uw(J2_U, J2_W0 + 2.54 * k, 1.0, Z_PCB - 1, Z_PCB_TOP + 1))
+for k in range(J4_N):
+    pcb = pcb.cut(cyl_uw(J4_U, J4_W0 + 2.54 * k, 0.9, Z_PCB - 1, Z_PCB_TOP + 1))
+parts.append(("MSP_PCB", pcb, (0.75, 0.10, 0.10)))
+
+tape = box_uw(LCD_U0 + 0.5, LCD_U1 - 0.5, 0.5, PCB_W - 0.5, Z_PCB_TOP, Z_PCB_TOP + TAPE_T)
+parts.append(("MSP_Tape", tape, (0.9, 0.9, 0.9)))
+parts.append(("MSP_LCD", box_uw(LCD_U0, LCD_U1, 0, PCB_W, Z_PCB_TOP + TAPE_T, Z_GLASS), (0.12, 0.12, 0.15)))
+parts.append(("MSP_Active_Area", box_uw(AA_U0, AA_U1, AA_W0, AA_W1, Z_GLASS - 0.05, Z_GLASS), (0.0, 0.0, 0.0)))
+parts.append(("MSP_FPC", box_uw(FPC_U0, LCD_U0, FPC_W0, FPC_W1, Z_PCB_TOP, Z_PCB_TOP + TAPE_T + LCD_T - 0.3), (0.8, 0.5, 0.1)))
+
+bu0, bu1, bw0, bw1, bh = J2_BODY
+parts.append(("MSP_J2_Body", box_uw(bu0, bu1, bw0, bw1, Z_PCB - bh, Z_PCB), (0.05, 0.05, 0.05)))
+pins = None
+for k in range(J2_N):
+    u, w = J2_U, J2_W0 + 2.54 * k
+    p = box_uw(u - PIN_SQ / 2, u + PIN_SQ / 2, w - PIN_SQ / 2, w + PIN_SQ / 2, Z_PCB - PIN_BELOW, Z_PCB + PIN_ABOVE)
+    pins = p if pins is None else pins.fuse(p)
+parts.append(("MSP_J2_Pins", pins, (0.85, 0.7, 0.2)))
+su0, su1, sw0, sw1, sh = SD_BOX
+parts.append(("MSP_SD_Socket", box_uw(su0, su1, sw0, sw1, Z_PCB - sh, Z_PCB), (0.6, 0.6, 0.65)))
+
+# ---- screw bosses and shell edit --------------------------------------------
+holes_xy = [mxy(u, w) for (u, w) in HOLES]
+print("Mounting holes (model x, y):", [(round(x, 2), round(y, 2)) for x, y in holes_xy])
+
+x0, x1, y0, y1, z0, z1 = REGION
+region = Part.makeBox(x1 - x0, y1 - y0, z1 - z0, V(x0, y0, z0))
+work = shell.Shape.common(region)
+rest = shell.Shape.cut(region)
+
+
+def step(name, shp):
+    print("  %-18s valid=%s solids=%d" % (name, shp.isValid(), len(shp.Solids)))
+    return shp
+
+
+for i, (cx0, cx1, cy0, cy1) in enumerate(CLIPS):
+    work = step("remove clip %d" % (i + 1),
+                work.cut(Part.makeBox(cx1 - cx0, cy1 - cy0, Z_FACE - Z_CLIP_LOW, V(cx0, cy0, Z_CLIP_LOW))))
+
+# two small corner nubs of the old shell that would touch the (higher) PCB top
+for (nx0, nx1, ny0, ny1) in [(-43.1, -41.2, 61.95, 63.1), (-43.1, -41.2, 103.9, 104.8)]:
+    work = step("trim nub", work.cut(Part.makeBox(nx1 - nx0, ny1 - ny0, 0.7, V(nx0, ny0, Z_PCB_TOP - 0.55))))
+
+# polycarbonate sheet pocket: the old pocket is filled flat, then a new one is cut
+# PC_POCKET_DEPTH deep (the 0.5 mm sheet sits flush, glued with RTV); window stays open
+yc = Y1 - PCB_W / 2.0                       # window / pocket centre along y
+px, py = PC_W / 2.0 + PC_FIT, PC_H / 2.0 + PC_FIT
+fill = Part.makeBox(2 * px, 2 * py, 0.9, V(SCREEN_X - px, yc - py, Z_FACE))
+wx, wy = AA_W_MODEL / 2.0 + WIN_MARGIN, AA_H_MODEL / 2.0 + WIN_MARGIN
+win = Part.makeBox(2 * wx, 2 * wy, 2.0, V(SCREEN_X - wx, yc - wy, Z_FACE - 0.5))
+work = step("fill PC pocket", work.fuse(fill.cut(win)).removeSplitter())
+pocket = Part.makeBox(2 * px, 2 * py, PC_POCKET_DEPTH, V(SCREEN_X - px, yc - py, Z_FACE))
+work = step("cut %.1f mm pocket" % PC_POCKET_DEPTH, work.cut(pocket.cut(win)).removeSplitter())
+
+for i, (hx, hy) in enumerate(holes_xy):
+    boss = Part.makeCylinder(BOSS_D / 2.0, Z_FACE - Z_PCB_TOP, V(hx, hy, Z_PCB_TOP))
+    work = step("boss %d" % (i + 1), work.fuse(boss).removeSplitter())
+# ribs: from each boss outward (away from the display centre) in x and y, up to the first wall
+cx_mid, cy_mid = X0 + PCB_L / 2.0, Y1 - PCB_W / 2.0
+rib_z0, rib_z1 = Z_PCB_TOP + RIB_LOW, Z_FACE
+for i, (hx, hy) in enumerate(holes_xy):
+    for (dx, dy) in ((1 if hx > cx_mid else -1, 0), (0, 1 if hy > cy_mid else -1)):
+        r = BOSS_D / 2.0
+        # probe: a 1 mm wide strip at mid-rib height, from the boss edge outward
+        if dx:
+            x_a, x_b = (hx + dx * r, hx + dx * (r + RIB_REACH))
+            probe = Part.makeBox(abs(x_b - x_a), 1.0, 1.0, V(min(x_a, x_b), hy - 0.5, rib_z0 + 0.5))
+        else:
+            y_a, y_b = (hy + dy * r, hy + dy * (r + RIB_REACH))
+            probe = Part.makeBox(1.0, abs(y_b - y_a), 1.0, V(hx - 0.5, min(y_a, y_b), rib_z0 + 0.5))
+        hit = work.common(probe)
+        if hit.Volume < 1e-3:
+            print("  rib %d (%+d,%+d): no wall within %.0f mm, skipped" % (i + 1, dx, dy, RIB_REACH))
+            continue
+        hb = hit.BoundBox
+        if dx:
+            far = hb.XMin if dx > 0 else hb.XMax          # nearest face of the wall
+            x_end = far + dx * 0.4                         # 0.4 mm into the wall
+            rx0, rx1 = sorted((hx, x_end))
+            rib = Part.makeBox(rx1 - rx0, RIB_T, rib_z1 - rib_z0, V(rx0, hy - RIB_T / 2.0, rib_z0))
+        else:
+            far = hb.YMin if dy > 0 else hb.YMax
+            y_end = far + dy * 0.4
+            ry0, ry1 = sorted((hy, y_end))
+            rib = Part.makeBox(RIB_T, ry1 - ry0, rib_z1 - rib_z0, V(hx - RIB_T / 2.0, ry0, rib_z0))
+        work = step("rib %d (%+d,%+d)" % (i + 1, dx, dy), work.fuse(rib).removeSplitter())
+
+for i, (hx, hy) in enumerate(holes_xy):
+    pilot = Part.makeCylinder(PILOT_D / 2.0, PILOT_TOP - Z_PCB_TOP + 0.01, V(hx, hy, Z_PCB_TOP - 0.01))
+    work = step("pilot %d" % (i + 1), work.cut(pilot))
+
+result = rest.fuse(work).removeSplitter()
+print("Front_Shell: valid=%s solids=%d volume %.1f -> %.1f mm3" %
+      (result.isValid(), len(result.Solids), shell.Shape.Volume, result.Volume))
+if not result.isValid():
+    raise RuntimeError("Shell result is not a valid solid; nothing was created.")
+
+bosses = None
+for (hx, hy) in holes_xy:
+    b = Part.makeCylinder(BOSS_D / 2.0, Z_FACE - Z_PCB_TOP, V(hx, hy, Z_PCB_TOP))
+    b = b.cut(Part.makeCylinder(PILOT_D / 2.0, PILOT_TOP - Z_PCB_TOP + 0.01, V(hx, hy, Z_PCB_TOP - 0.01)))
+    bosses = b if bosses is None else bosses.fuse(b)
+
+# ---- create the objects -----------------------------------------------------
+grp = doc.addObject("App::DocumentObjectGroup", "Display_MSP2401")
+objs = []
+for (name, shp, col) in parts:
+    o = doc.addObject("Part::Feature", name)
+    o.Shape = shp
+    grp.addObject(o)
+    objs.append((o, col))
+if REPLACE_FRONT_SHELL:
+    backup = doc.addObject("Part::Feature", "Front_Shell_before_screws")
+    backup.Shape = shell.Shape.copy()
+    backup.Placement = shell.Placement
+    shell.Shape = result                    # the main front case now has the screw bosses
+    new = shell
+else:
+    backup = None
+    new = doc.addObject("Part::Feature", "Front_Shell_ScrewMount")
+    new.Shape = result
+    new.Placement = shell.Placement
+bo = doc.addObject("Part::Feature", "Display_Screw_Bosses"); bo.Shape = bosses
+
+if App.GuiUp:
+    import FreeCADGui as Gui
+
+    def vis(o, on):
+        try:
+            o.Visibility = on
+        except Exception:
+            pass
+        try:
+            o.ViewObject.Visibility = on
+        except Exception:
+            pass
+
+    def paint(o, col):
+        for attr in ("ShapeColor",):
+            try:
+                setattr(o.ViewObject, attr, col)
+            except Exception:
+                pass
+
+    for (o, col) in objs:
+        paint(o, col)
+        vis(o, True)
+    paint(bo, (1.0, 0.5, 0.0))
+    if backup is not None:
+        paint(backup, shell.ViewObject.ShapeColor)
+        vis(backup, False)
+    elif new is not shell:
+        paint(new, shell.ViewObject.ShapeColor)
+        vis(shell, False)
+    # hide the OLD display: the Display_TFT group and every Disp_* object in the file
+    hidden = []
+    for o in doc.Objects:
+        if o.Name == "Display_TFT" or o.Name.startswith("Disp_"):
+            vis(o, False)
+            hidden.append(o.Name)
+    print("  hidden old display objects: %d" % len(hidden))
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(bo)
+doc.recompute()
+print("Done.")
+
+
+# ---- 3. the yellow rim ribbon ----------------------------------------------
+YELLOW = (1.0, 0.85, 0.0)
+for rn in ("Front_Rim", "Back_Rim"):
+    ro = doc.getObject(rn)
+    if ro is None:
+        print("  %s not found, skipped" % rn)
+        continue
+    if App.GuiUp:
+        ro.ViewObject.ShapeColor = YELLOW
+        ro.ViewObject.Visibility = True
+    print("  %s: yellow, volume %.0f mm3" % (rn, ro.Shape.Volume))
+
+# does the updated case still fit the rim? (should be 0)
+fr = doc.getObject("Front_Rim")
+if fr is not None:
+    ov = shell.Shape.common(fr.Shape).Volume
+    print("  Front_Rim overlap with Front_Shell: %.3f mm3" % ov)
+
+# ---- 4. print files: front case + front rim, face down on the bed ----------
+import os
+base_path = os.path.splitext(doc.FileName)[0] if doc.FileName else os.path.join(os.path.expanduser("~"), "FCI")
+
+
+def print_step(obj, tag):
+    s = obj.Shape.copy()
+    s.rotate(V(0, 0, 0), V(1, 0, 0), 180)                 # front face down
+    try:
+        bb_ = s.optimalBoundingBox(True, False)           # exact bounds
+    except Exception:
+        bb_ = s.BoundBox
+    s.translate(V(-(bb_.XMin + bb_.XMax) / 2.0, -(bb_.YMin + bb_.YMax) / 2.0, -bb_.ZMin))
+    po = doc.addObject("Part::Feature", "Print_" + tag)
+    po.Shape = s
+    path_ = "%s_%s.step" % (base_path, tag.lower())
+    Part.export([po], path_)
+    doc.removeObject(po.Name)                             # keep the model tree clean
+    print("  wrote %s" % path_)
+
+
+try:
+    print_step(doc.getObject("Front_Shell"), "front_case")
+    if fr is not None:
+        print_step(fr, "front_rim")
+except Exception as e:
+    print("  STEP export skipped: %s" % e)
+
+if App.GuiUp:
+    import FreeCADGui as Gui
+    Gui.SendMsgToActiveView("ViewFit")
+doc.recompute()
+print("ALL DONE: front case updated, new display in, rims yellow.")

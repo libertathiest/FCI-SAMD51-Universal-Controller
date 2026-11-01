@@ -24,7 +24,7 @@ kicad/jlcpcb/project.db
 *.FCBak
 
 # Enclosure exports (regenerate with export_handheld.py)
-mechanical/enclosure/FCI-Handheld*.step
+FCI-controller/mechanical/enclosure-handheld/FCI-Handheld*.step
 
 # Third-party datasheets: kept locally, not redistributed (see docs/datasheets/README.md)
 docs/datasheets/*.pdf
