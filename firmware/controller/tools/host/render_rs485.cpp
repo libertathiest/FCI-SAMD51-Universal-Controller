@@ -16,6 +16,9 @@ static std::deque<Byte> q; static Stats st; static uint32_t baud = 9600;
 const char *formatName(Format f) { static const char *const N[] = { "8N1", "8E1", "8O1" }; return N[f]; }
 void begin(uint32_t b, Format) { baud = b; q.clear(); }
 void end() {}
+void poll() {}
+TxState txState() { return TX_IDLE; }
+bool send(const uint8_t *, uint8_t, bool) { return false; }
 bool read(Byte &b) { if (q.empty()) return false; b = q.front(); q.pop_front(); return true; }
 Stats stats() { return st; }
 void clearStats() { st = Stats(); }
@@ -49,7 +52,7 @@ int main(int argc, char **argv) {
   std::string dir = argc > 1 ? argv[1] : ".";
   auto S = [&](const char *n) { snap((dir + "/" + n + ".bmp").c_str()); };
   ui::begin(); ui::flushAll();
-  app.enter(); step(300); S("rs485_1_idle");
+  app.enter(); press(); step(300); S("rs485_1_idle");
   for (int i = 0; i < 7; i++) turn(1);                                   // 9600 -> 187500
   press(); turn(1); step(100);                                          // format 8E1
   rs485::feed({ 0xDC, 0x02, 0x01 }); step(40);                          // token
@@ -59,5 +62,11 @@ int main(int argc, char **argv) {
   rs485::feed({ 0xDC, 0x03, 0x02 }, 1); step(40);                       // token with a parity error
   rs485::feed({ 0x10, 0x07, 0x02, 0x49, 0x58, 0x16 }); step(1200);
   S("rs485_2_traffic");
+  // the submenu and each test screen, reached the way the panel and knob reach them
+  auto panel = [] { board::Event e = { board::EV_PANEL, 0, 0, 0 }; app.input(e); step(30); };
+  panel(); step(100); S("rs485_3_menu");
+  turn(1); press(); step(100); S("rs485_4_port");                        // Port settings / pins
+  panel(); step(60); turn(1); press(); step(60); S("rs485_5_tx");        // TX 0x55 burst
+  panel(); step(60); turn(1); press(); step(60); S("rs485_6_self");      // Local self-echo
   return 0;
 }

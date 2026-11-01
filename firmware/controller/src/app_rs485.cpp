@@ -1,13 +1,4 @@
-// RS-485 tester, first version: LISTEN ONLY (the driver stays off, so it cannot disturb a live bus).
-//
-//   Turn: change the selected setting (baud rate or format)    Push: switch between baud and format
-//   Hold the knob: clear the counters and the list             Panel button: back to the products
-//
-// Shows the bus state, byte / frame / rate counters, parity, framing and overrun error counters, and the latest frames as hex.
-// A frame is a burst of bytes ended by an idle gap of 38.5 bit times (PROFIBUS needs at least 33 bit times between telegrams;
-// Modbus RTU needs 3.5 characters).  Bytes with a receive error make their line orange.
-// Formats: 8N1 (Modbus RTU), 8E1 (PROFIBUS DP and Modbus with parity), 8O1.  Baud rates include the PROFIBUS ones up to 1.5 Mbit/s.
-// Later: decoding (PROFIBUS SD1/SD2/SD3/SD4/SC, Modbus RTU), station list, timing statistics, capture export over USB.
+// RS-485 diagnostics. Passive by default; active tests require a deliberate hold.
 #include "app.h"
 #include "ui.h"
 #include "rs485_rx.h"
@@ -15,6 +6,18 @@
 #include <string.h>
 
 namespace {
+
+constexpr uint16_t GOLD = 0xFFE0, NAVY = 0x018B;
+
+enum Page { PAGE_MENU, PAGE_MONITOR, PAGE_PORT_INFO, PAGE_TRANSMIT, PAGE_SELF, PAGE_EXTERNAL };
+Page page = PAGE_MENU;
+uint8_t menuSel = 0;
+const char *const choices[] = {"Receive monitor", "Port settings / pins", "TX 0x55 burst", "Local self-echo", "External echo"};
+const uint8_t pattern[] = {0x55, 0xAA, 0x00, 0xFF, 0x46, 0x43, 0x49, 0x0D};
+uint8_t echoed = 0;
+bool testing = false, mismatch = false;
+uint32_t testStart = 0;
+const char *result = "Ready - driver off";
 
 constexpr uint8_t LINES = 7, SHOWN_BYTES = 12;
 
@@ -39,6 +42,7 @@ void startRx() {
 
 void clearAll() {
   rs485::clearStats();
+  lastRateMs = millis();
   memset(lines, 0, sizeof lines); memset(&cur, 0, sizeof cur);
   frames = 0; rate = 0; lastRateBytes = 0; dirty = true;
 }
@@ -58,7 +62,7 @@ bool caretOn() { return (millis() / 500) & 1; }          // the caret blinks at 
 void box(int16_t x, const char *title, const char *value, bool selected) {
   ui::tft.fillRoundRect(x, 29, 154, 36, 5, selected ? ui::ACCENT : ui::PANEL);
   if (selected) ui::tft.drawRoundRect(x, 29, 154, 36, 5, ui::FG);      // white frame on the selected field
-  ui::label(x + 7, 33, title, 1, selected ? ui::FG : ui::DIM);
+  ui::put(ui::FNT_TEXT, x + 7, 29, 136, 18, title, selected ? ui::FG : ui::DIM);
   ui::put(ui::FNT_TEXTB, x + 6, 43, 136, 21, value, ui::FG);           // Sans Bold 9 pt
 }
 
@@ -77,16 +81,70 @@ void drawCaret() {
   char b[56] = "";
   int16_t x = 6;
   if (lines[0].len) { rowText(0, b, sizeof b); x = 6 + (int16_t)strlen(b) * 6; }
-  else x = 6 + (int16_t)strlen("No traffic yet. Listening on A/B (driver off).") * 6;
-  ui::tft.fillRect(x, 98, 5, 8, caretOn() ? ui::FG : ui::BG);
+  else x = 306;
+  ui::tft.fillRect(x, 112, 5, 8, caretOn() ? ui::FG : ui::BG);
+}
+
+void frame(const char *title) {
+  ui::put(ui::FNT_TEXTB, 8, 30, 304, 24, title, GOLD);
+  ui::tft.drawFastHLine(8, 56, 304, ui::DIM);
+}
+void row(uint8_t i, const char *label, const char *value, uint16_t color = ui::FG) {
+  int16_t y = 61 + i * 27;
+  ui::put(ui::FNT_TEXT, 9, y, 157, 25, label, ui::FG);
+  ui::put(ui::FNT_TEXTB, 168, y, 143, 25, value, color, ui::AL_RIGHT);
+}
+void note(const char *text, uint16_t color) { ui::put(ui::FNT_TEXT, 8, 174, 304, 28, text, color, ui::AL_CENTER); }
+
+void drawDiagnostic() {
+  ui::header("RS-485", "DIAGNOSTICS", ui::STATUS_COL, NAVY);
+  ui::tft.fillRect(0, 27, ui::W, ui::STATUS_Y - 27, ui::BG);
+  char b[80];
+  if (page == PAGE_MENU) {
+    for (uint8_t i = 0; i < 5; ++i) {
+      bool selected = i == menuSel;
+      ui::tft.fillRoundRect(6, 33 + 34*i, 306, 29, 4, selected ? GOLD : ui::PANEL);
+      ui::put(ui::FNT_TEXTB, 14, 33 + 34*i, 287, 29, choices[i], selected ? ui::BG : ui::FG);
+    }
+    ui::status("Turn: select  Push: open  Red: exit");
+    return;
+  }
+  // same layout as the HART browser: gold title over a rule, label/value rows, centred note at the foot
+  snprintf(b, sizeof b, "%lu baud", (unsigned long)rs485::BAUDS[baudIdx]);
+  const char *fmtText = rs485::formatName((rs485::Format)fmt);
+  if (page == PAGE_PORT_INFO) {
+    frame("Port settings / pins");
+    row(0, "Baud", b, sel == 0 ? GOLD : ui::FG);
+    row(1, "Format", fmtText, sel == 1 ? GOLD : ui::FG);
+    row(2, "TX / RX", "PB02 / PB03");
+    row(3, "DE / /RE", "PA05 / PA04");
+    note("J11: check A/B and termination", ui::DIM);
+    ui::status("Turn: change  Push: field  Red: back");
+    return;
+  }
+  frame(page == PAGE_TRANSMIT ? choices[2] : page == PAGE_SELF ? choices[3] : choices[4]);
+  rs485::Stats stats = rs485::stats();
+  char counts[40];
+  snprintf(counts, sizeof counts, "%lu / %lu / %lu", (unsigned long)stats.bytes,
+    (unsigned long)(stats.parity + stats.framing + stats.overrun), (unsigned long)stats.lost);
+  row(0, "Baud", b);
+  row(1, "Format", fmtText);
+  row(2, "RX / err / lost", counts);
+  row(3, "Bench", "unplug live bus", ui::WARN);
+  uint16_t color = strncmp(result, "PASS", 4) == 0 ? ui::OK :
+    (strncmp(result, "FAIL", 4) == 0 || strstr(result, "timeout")) ? ui::WARN : ui::FG;
+  bool idle = strncmp(result, "Ready", 5) == 0;
+  note(idle ? "Never short A to B" : result, idle ? ui::DIM : color);
+  ui::status("Hold: run once  Red: back");
 }
 
 void draw() {
   lastDrawMs = millis();
   dirty = false;
-  bool active = millis() - lastRxMs < 1000;
+  if (page != PAGE_MONITOR) { drawDiagnostic(); return; }
+  bool active = rs485::stats().bytes && millis() - lastRxMs < 1000;
   wasActive = active;
-  ui::header("RS-485 tester", "", 0);
+  ui::header("RS-485 monitor", "", 0, NAVY);
   // state badge: big and high-contrast, so IDLE and RX read from across the bench
   ui::tft.fillRoundRect(ui::W - 74, 4, 70, 18, 4, active ? ui::OK : ui::FG);
   ui::put(ui::FNT_TEXTB, ui::W - 74, 4, 70, 18, active ? "RX" : "IDLE", ui::BG, ui::AL_CENTER);
@@ -98,23 +156,27 @@ void draw() {
   box(162, "FORMAT", rs485::formatName((rs485::Format)fmt), sel == 1);
 
   rs485::Stats s = rs485::stats();
-  snprintf(b, sizeof b, "bytes %lu   frames %lu   %lu B/s", (unsigned long)s.bytes, (unsigned long)frames, (unsigned long)rate);
-  ui::label(6, 70, b, 1, ui::FG);
-  snprintf(b, sizeof b, "parity %lu   framing %lu   overrun %lu%s", (unsigned long)s.parity, (unsigned long)s.framing,
+  snprintf(b, sizeof b, "RX %lu   frames %lu   %lu B/s", (unsigned long)s.bytes, (unsigned long)frames, (unsigned long)rate);
+  ui::put(ui::FNT_TEXT, 6, 66, 308, 21, b, ui::FG);
+  snprintf(b, sizeof b, "P %lu   F %lu   overrun %lu%s", (unsigned long)s.parity, (unsigned long)s.framing,
            (unsigned long)s.overrun, s.lost ? "   LOST" : "");
-  ui::label(6, 82, b, 1, (s.parity || s.framing || s.overrun || s.lost) ? ui::WARN : ui::DIM);
+  ui::put(ui::FNT_TEXT, 6, 87, 308, 21, b, (s.parity || s.framing || s.overrun || s.lost) ? ui::WARN : ui::DIM);
 
   for (uint8_t i = 0; i < LINES; i++) {
     if (!lines[i].len) continue;
     rowText(i, b, sizeof b);
-    ui::label(6, 98 + i * 14, b, 1, lines[i].err ? ui::WARN : (i == 0 ? ui::FG : ui::DIM));
+    ui::label(6, 112 + i * 12, b, 1, lines[i].err ? ui::WARN : (i == 0 ? ui::FG : ui::DIM));
   }
-  if (!lines[0].len) ui::label(6, 98, "No traffic yet. Listening on A/B (driver off).", 1, ui::DIM);
+  if (!lines[0].len) {
+    ui::put(ui::FNT_TEXT, 8, 116, 304, 25, "No traffic yet", ui::DIM);
+    ui::put(ui::FNT_TEXT, 8, 142, 304, 25, "Listening on A/B - driver off", ui::DIM);
+  }
   drawCaret();
   ui::status("Turn: change  Push: next  Hold: clear");
 }
 
 void enter() {
+  page = PAGE_MENU; testing = false;
   clearAll();
   lastRxMs = 0; lastRateMs = millis();
   startRx();
@@ -124,8 +186,13 @@ void enter() {
 void leave() { rs485::end(); }
 
 void run() {
+  rs485::poll();
   rs485::Byte b;
-  while (rs485::read(b)) {
+  for (unsigned drained = 0; drained < 256 && rs485::read(b); ++drained) {
+    if (testing && page != PAGE_TRANSMIT) {
+      if (echoed >= sizeof pattern || b.data != pattern[echoed] || b.err) mismatch = true;
+      if (echoed < 255) ++echoed;
+    }
     if (cur.len && (uint32_t)(b.us - lastByteUs) > gapUs) finishFrame();
     if (cur.len < SHOWN_BYTES) cur.bytes[cur.len] = b.data;
     if (cur.len < 0xFFFF) cur.len++;
@@ -137,23 +204,61 @@ void run() {
   if (cur.len && (uint32_t)(micros() - lastByteUs) > gapUs) finishFrame();    // the gap has passed: the frame is complete
 
   uint32_t now = millis();
+  if (testing) {
+    if (rs485::txState() == rs485::TX_TIMEOUT) { result = "TX timeout - reopen screen to retry"; testing = false; }
+    else if (rs485::txState() == rs485::TX_DONE && page == PAGE_TRANSMIT) { result = "TX complete - driver off"; testing = false; }
+    else if (now - testStart >= 2000) {
+      result = echoed == sizeof pattern && !mismatch && !rs485::stats().lost &&
+        !rs485::stats().parity && !rs485::stats().framing && !rs485::stats().overrun ?
+        "PASS: exact echo received" : echoed ? "FAIL: echo mismatch / RX error" : "FAIL: no echo (2 second timeout)";
+      testing = false;
+    }
+    dirty = true;
+  }
   if (now - lastRateMs >= 1000) {
     uint32_t total = rs485::stats().bytes;
     rate = total - lastRateBytes; lastRateBytes = total; lastRateMs = now; dirty = true;
   }
-  bool active = now - lastRxMs < 1000;
+  bool active = rs485::stats().bytes && now - lastRxMs < 1000;
   if (active != wasActive) dirty = true;
   static bool lastCaret = false;
-  if (caretOn() != lastCaret) { lastCaret = caretOn(); drawCaret(); }   // cursor blink: a few pixels, no full redraw
+  if (page == PAGE_MONITOR && caretOn() != lastCaret) { lastCaret = caretOn(); drawCaret(); }   // cursor blink: a few pixels, no full redraw
   if (dirty && now - lastDrawMs >= 100) draw();
 }
 
+bool atTop() { return page == PAGE_MENU; }
+
 void input(board::Event e) {
+  if (e.type == board::EV_PANEL) {
+    rs485::end(); testing = false; page = PAGE_MENU; startRx(); dirty = true; return;
+  }
+  if (page == PAGE_MENU) {
+    if (e.type == board::EV_TURN) menuSel = (menuSel + (e.clicks > 0 ? 1 : 4)) % 5;
+    if (e.type == board::EV_PRESS) {
+      page = (Page)(menuSel + 1); result = "Ready - driver off";
+      startRx(); clearAll();
+    }
+    dirty = true; return;
+  }
+  if (page == PAGE_TRANSMIT || page == PAGE_SELF || page == PAGE_EXTERNAL) {
+    if (e.type == board::EV_LONG && !testing) {
+      uint8_t burst[16]; memset(burst, 0x55, sizeof burst);
+      bool sent = rs485::send(page == PAGE_TRANSMIT ? burst : pattern,
+                             page == PAGE_TRANSMIT ? sizeof burst : sizeof pattern, page == PAGE_SELF);
+      if (sent) {
+        clearAll(); echoed = 0; mismatch = false; testing = true;
+        testStart = millis(); result = "Running...";
+      } else result = "Not sent: busy bus / reopen to retry";
+      dirty = true;
+    }
+    return;
+  }
   if (e.type == board::EV_TURN) {
     int d = e.clicks > 0 ? 1 : -1;
     if (sel == 0) baudIdx = (uint8_t)(((int)baudIdx + d + (int)rs485::N_BAUDS) % (int)rs485::N_BAUDS);
     else          fmt = (uint8_t)(((int)fmt + d + rs485::N_FORMATS) % rs485::N_FORMATS);
     startRx();
+    clearAll();
     board::beep(2400, 3);
     dirty = true;
   } else if (e.type == board::EV_PRESS) {
@@ -165,4 +270,4 @@ void input(board::Event e) {
 
 }  // namespace
 
-const App appRs485 = { "RS-485 tester", enter, leave, run, input, nullptr };
+const App appRs485 = { "RS-485 tester", enter, leave, run, input, atTop };

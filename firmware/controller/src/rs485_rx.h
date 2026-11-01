@@ -1,6 +1,3 @@
-// RS-485 listen-only receiver for the tester: SERCOM5 (THVD2450 RO on PB03), own interrupt so parity, framing and overrun
-// errors are counted per byte, with a microsecond time stamp for every byte.  The driver (DE) is held off and the receiver on,
-// so the tester can never disturb a live bus.  Max baud with the core's 48 MHz SERCOM clock and 16x oversampling: 3 Mbit/s.
 #pragma once
 #include <stdint.h>
 
@@ -15,6 +12,12 @@ struct Byte { uint8_t data; uint8_t err; uint32_t us; };            // err: bit0
 struct Stats { uint32_t bytes, parity, framing, overrun, lost; };   // lost = dropped because the software ring was full
 
 void begin(uint32_t baud, Format f);   // (re)start listening; clears the ring, keeps the counters
+// Single-shot, <=32 bytes. Caller explicitly authorizes bench transmission.
+// poll() advances TX without blocking; timeout/end always release DE.
+enum TxState : uint8_t { TX_IDLE, TX_BUSY, TX_DONE, TX_TIMEOUT };
+bool send(const uint8_t *data, uint8_t len, bool selfEcho);
+void poll();
+TxState txState();
 void end();                            // stop, give SERCOM5 back to Serial2
 bool read(Byte &b);                    // oldest unread byte, false if none
 Stats stats();

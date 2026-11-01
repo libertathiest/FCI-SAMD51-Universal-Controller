@@ -5,6 +5,17 @@
 namespace rs485 {
 namespace {
 
+uint8_t txData[32], txLen = 0, txPos = 0;
+TxState tx = TX_IDLE;
+uint32_t txStart = 0, txLimit = 0, portBaud = 9600, listenStart = 0;
+volatile uint32_t lastWireUs = 0;
+bool running = false;
+
+void releaseDriver() {
+  digitalWrite(PIN_RS485_DE, LOW);
+  digitalWrite(PIN_RS485_RE_N, LOW);
+}
+
 constexpr uint16_t RING = 1024;                       // power of two
 volatile uint8_t  ringData[RING], ringErr[RING];
 volatile uint32_t ringUs[RING];
@@ -23,6 +34,7 @@ void isr() {
     if (st & (SERCOM_USART_STATUS_PERR | SERCOM_USART_STATUS_FERR | SERCOM_USART_STATUS_BUFOVF))
       sc->USART.STATUS.reg = st & (SERCOM_USART_STATUS_PERR | SERCOM_USART_STATUS_FERR | SERCOM_USART_STATUS_BUFOVF);   // write 1 to clear
     nBytes++;
+    lastWireUs = micros();
     uint16_t h = head, n = (h + 1) & (RING - 1);
     if (n == tail) { nLost++; continue; }
     ringData[h] = d; ringErr[h] = e; ringUs[h] = micros();
@@ -43,6 +55,9 @@ void begin(uint32_t baud, Format f) {
   pinMode(PIN_RS485_DE, OUTPUT);   digitalWrite(PIN_RS485_DE, LOW);      // driver off: listen only
   pinMode(PIN_RS485_RE_N, OUTPUT); digitalWrite(PIN_RS485_RE_N, LOW);    // receiver on
   pinPeripheral(PIN_RS485_RX, g_APinDescription[PIN_RS485_RX].ulPinType);
+  pinPeripheral(PIN_RS485_TX, g_APinDescription[PIN_RS485_TX].ulPinType);
+  portBaud = baud;
+  listenStart = lastWireUs = micros();
   head = tail = 0;
   sercom5_hook = isr;
   sercom5.initUART(UART_INT_CLOCK, SAMPLE_RATE_x16, baud);
@@ -50,11 +65,56 @@ void begin(uint32_t baud, Format f) {
   sercom5.initFrame(UART_CHAR_SIZE_8_BITS, LSB_FIRST, p, SERCOM_STOP_BIT_1);
   sercom5.initPads(UART_TX_PAD_0, SERCOM_RX_PAD_1);
   sercom5.enableUART();
+  running = true;
 }
 
 void end() {
+  releaseDriver();
+  running = false;
+  tx = TX_IDLE;
   sercom5_hook = nullptr;
   sercom5.resetUART();
+}
+
+TxState txState() { return tx; }
+
+bool send(const uint8_t *data, uint8_t len, bool selfEcho) {
+  if (!running || tx == TX_BUSY || !data || !len || len > sizeof txData) return false;
+  // Quiet-time gate is a bench aid, not multi-master collision arbitration.
+  uint32_t quiet = 44000000UL / portBaud + 1000;
+  if ((uint32_t)(micros() - lastWireUs) < quiet ||
+      (uint32_t)(micros() - listenStart) < quiet || head != tail) return false;
+  for (uint8_t i = 0; i < len; ++i) txData[i] = data[i];
+  txLen = len; txPos = 0;
+  digitalWrite(PIN_RS485_RE_N, selfEcho ? LOW : HIGH);
+  SERCOM5->USART.INTFLAG.reg = SERCOM_USART_INTFLAG_TXC;
+  digitalWrite(PIN_RS485_DE, HIGH);
+  txStart = micros();
+  txLimit = (uint32_t)len * 11000000UL / portBaud + 100000UL;
+  tx = TX_BUSY;
+  return true;
+}
+
+void poll() {
+  if (tx != TX_BUSY) return;
+  uint32_t elapsed = micros() - txStart;
+  if (elapsed > txLimit) {
+    // Abort any queued byte before another diagnostic can start.
+    releaseDriver();
+    sercom5.resetUART();
+    running = false;
+    tx = TX_TIMEOUT;
+    return;
+  }
+  if (elapsed < 10) return; // allow the transceiver to enable
+  while (txPos < txLen && SERCOM5->USART.INTFLAG.bit.DRE)
+    SERCOM5->USART.DATA.reg = txData[txPos++];
+  // DRE is not sufficient: wait for the final stop bit to leave the shifter.
+  if (txPos == txLen && SERCOM5->USART.INTFLAG.bit.TXC) {
+    releaseDriver();
+    lastWireUs = micros();
+    tx = TX_DONE;
+  }
 }
 
 bool read(Byte &b) {

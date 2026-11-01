@@ -22,6 +22,7 @@ extern const App appSt51;
 extern const App appGenerator;
 extern const App appRs485;
 extern const App appService;
+extern const App appHart;
 
 #define FW_NUMBER  "0.1.0"
 #define FW_VERSION FW_NUMBER " " __DATE__

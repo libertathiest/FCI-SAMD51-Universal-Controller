@@ -13,7 +13,7 @@
 #include "ui.h"
 #include "fetch_proto.h"
 
-static const App *const PRODUCTS[] = { &appFs10, &appSt51, &appGenerator, &appRs485, &appService };
+static const App *const PRODUCTS[] = { &appFs10, &appSt51, &appGenerator, &appRs485, &appHart, &appService };
 constexpr uint8_t N_PRODUCTS = sizeof PRODUCTS / sizeof PRODUCTS[0];
 constexpr uint8_t SERVICE_INDEX = N_PRODUCTS - 1;
 
@@ -149,8 +149,21 @@ static void splashAnimate() {
   ui::flushAll();
 }
 
+// Update entry without opening the case: hold the knob push while the unit powers up. The bootloader (uf2-samdx1) stays in
+// FCIBOOT when this flag word is at the top of RAM at reset (the same word the Arduino core's reset writes; the core's own
+// 1200-baud trigger is blocked, see no_autoreset.cpp). Nothing is drawn or beeped: the only sign is the FCIBOOT drive.
+static void bootloaderIfKnobHeld() {
+  if (digitalRead(PIN_ENC_SW) != LOW) return;                 // knob push is active low (board pull-up R18)
+  delay(250);                                                 // held, not a bounce or a brush
+  if (digitalRead(PIN_ENC_SW) != LOW) return;
+  *(volatile uint32_t *)(HSRAM_ADDR + HSRAM_SIZE - 4) = 0xf01669efUL;   // DOUBLE_TAP_MAGIC, must match the bootloader
+  NVIC_SystemReset();
+  while (true) {}
+}
+
 void setup() {
   board::begin();
+  bootloaderIfKnobHeld();
   Serial.begin(115200);           // USB CDC (the FS10 bridge uses it as the PC port)
   ui::begin();
   for (uint8_t i = 0; i < N_PRODUCTS; i++) names[i] = PRODUCTS[i]->name;

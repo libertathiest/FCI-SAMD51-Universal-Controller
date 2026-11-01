@@ -5,6 +5,7 @@ int g_pinLevel[64];
 namespace board {
 void led(bool, bool, bool) {}
 void flash(bool, bool, bool, uint16_t) {}
+void flash(Rgb, uint16_t) {}
 void beep(uint16_t, uint16_t) {}
 void beep2(uint16_t, uint16_t, uint16_t, uint16_t) {}
 bool usbPresent() { return false; }

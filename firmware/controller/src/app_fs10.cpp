@@ -877,16 +877,17 @@ void programmerInput(board::Event e) {
 }
 
 // ---------------------------------------------------------------- screen
-ui::Field fFlow    = { 8, 44, 0, 0, ui::FG, "", ui::FNT_HUGE, 184, 38, ui::AL_LEFT };
-ui::Field fRelay   = { 204, 56, 0, 0, ui::FG, "", ui::FNT_HUGE, 104, 46, ui::AL_CENTER };
-ui::Field fTemp    = { 54, 120, 0, 0, ui::FG, "", ui::FNT_BOLD, 108, 22, ui::AL_LEFT };
-ui::Field fDr      = { 54, 142, 0, 0, ui::FG, "", ui::FNT_BOLD, 108, 22, ui::AL_LEFT };
-ui::Field fLoop    = { 54, 164, 0, 0, ui::FG, "", ui::FNT_BOLD, 108, 22, ui::AL_LEFT };
-ui::Field fSerial  = { 54, 186, 0, 0, ui::FG, "", ui::FNT_BOLD, 108, 22, ui::AL_LEFT };
-ui::Field fSwPt    = { 208, 120, 0, 0, ui::FG, "", ui::FNT_BOLD, 104, 22, ui::AL_LEFT };
-ui::Field fMin     = { 208, 142, 0, 0, ui::FG, "", ui::FNT_BOLD, 104, 22, ui::AL_LEFT };
-ui::Field fMax     = { 208, 164, 0, 0, ui::FG, "", ui::FNT_BOLD, 104, 22, ui::AL_LEFT };
-ui::Field fVin     = { 208, 186, 0, 0, ui::FG, "", ui::FNT_BOLD, 104, 22, ui::AL_LEFT };
+// rows: labels and values share one y per row (118, 140, 162, 184), clear of the trend bar and the status line
+ui::Field fFlow    = { 8, 48, 0, 0, ui::FG, "", ui::FNT_HUGE, 184, 34, ui::AL_LEFT };
+ui::Field fRelay   = { 204, 62, 0, 0, ui::FG, "", ui::FNT_HUGE, 104, 44, ui::AL_CENTER };
+ui::Field fTemp    = { 70, 118, 0, 0, ui::FG, "", ui::FNT_BOLD, 90, 22, ui::AL_LEFT };
+ui::Field fDr      = { 70, 140, 0, 0, ui::FG, "", ui::FNT_BOLD, 90, 22, ui::AL_LEFT };
+ui::Field fLoop    = { 66, 162, 0, 0, ui::FG, "", ui::FNT_BOLD, 100, 22, ui::AL_LEFT };
+ui::Field fSerial  = { 70, 184, 0, 0, ui::FG, "", ui::FNT_BOLD, 90, 22, ui::AL_LEFT };
+ui::Field fSwPt    = { 226, 118, 0, 0, ui::FG, "", ui::FNT_BOLD, 88, 22, ui::AL_LEFT };
+ui::Field fMin     = { 226, 140, 0, 0, ui::FG, "", ui::FNT_BOLD, 88, 22, ui::AL_LEFT };
+ui::Field fMax     = { 226, 162, 0, 0, ui::FG, "", ui::FNT_BOLD, 88, 22, ui::AL_LEFT };
+ui::Field fVin     = { 226, 184, 0, 0, ui::FG, "", ui::FNT_BOLD, 88, 22, ui::AL_LEFT };
 ui::Field *const FIELDS[] = { &fFlow, &fRelay, &fTemp, &fDr, &fLoop, &fSerial, &fSwPt, &fMin, &fMax, &fVin };
 
 void fmt(char *b, size_t n, float v, const char *f, const char *unit = "") {
@@ -897,12 +898,12 @@ void fmt(char *b, size_t n, float v, const char *f, const char *unit = "") {
 void drawStatic() {
   ui::clear();
   ui::header("FS10", usbMode ? "USB BRIDGE" : "STAND ALONE", usbMode ? ILI9341_CYAN : ui::OK);
-  fsLabel(8, 34, "FLOW");
+  fsLabel(8, 27, "FLOW");
   ui::tft.drawRect(200, 34, 112, 78, ui::DIM);
   fsLabel(208, 40, "SWITCH");
   ui::tft.drawRect(GX - 1, GY - 1, GW + 2, GH + 2, ui::PANEL);
   const char *L[] = { "TEMP", "dR", "LOOP", "SN" }, *R[] = { "SW PT", "MIN", "MAX", "24V IN" };
-  for (int i = 0; i < 4; i++) { fsLabel(8, 126 + i * 22, L[i]); fsLabel(166, 126 + i * 22, R[i]); }
+  for (int i = 0; i < 4; i++) { fsLabel(8, 118 + i * 22, L[i]); fsLabel(166, 118 + i * 22, R[i]); }
   for (ui::Field *f : FIELDS) ui::fieldReset(*f);
   shownRelay = -2;
   needStatic = false;
@@ -938,7 +939,7 @@ void drawValues() {
   if (r != shownRelay) {
     shownRelay = r;
     uint16_t c = r == 1 ? ui::OK : r == 0 ? ui::WARN : ui::DIM;
-    ui::tft.fillRect(201, 52, 110, 58, ui::BG);
+    ui::tft.fillRect(201, 62, 110, 48, ui::BG);            // below the SWITCH label, over the HI/LO value only
     ui::field(fRelay, r == 1 ? "HI" : r == 0 ? "LO" : "--", c);
   }
   drawTrend();

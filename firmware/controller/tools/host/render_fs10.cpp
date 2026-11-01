@@ -28,7 +28,14 @@ struct Fs10Serial : HardwareSerial {
     else if (c.compare(1, 4, "EXIT") == 0) { if (level2) for (int i = 0; i < 13; i++) bank0[i] = items[i].v; level2 = false; }
     else if (c.compare(1, 3, "RCL") == 0) { for (int i = 0; i < 13; i++) items[i].v = bank0[i]; }
     else if (isdigit((unsigned char)c[1])) {
-      int id = atoi(c.c_str() + 1), i = find(id); size_t eq = c.find('=');
+      size_t colon = c.find(':');
+      int bank = colon == std::string::npos ? -1 : atoi(c.c_str() + 1);
+      int id = atoi(c.c_str() + (colon == std::string::npos ? 1 : colon + 1)), i = find(id); size_t eq = c.find('=');
+      if (id == 81 && eq == std::string::npos) {
+        if (bank < 0) reply("081=LOW POWER");
+        else { snprintf(out, sizeof out, "%d:081=STORED BANK %d", bank, bank); reply(out); }
+        return;
+      }
       if (eq != std::string::npos) { if (level2 && i >= 0) items[i].v = strtof(c.c_str() + eq + 1, nullptr); }
       else if (i >= 0) { snprintf(out, sizeof out, "%03d>%.6E", id, items[i].v); reply(out); }
     }
@@ -79,5 +86,8 @@ int main(int argc, char **argv) {
   press(); step(300); S("fs10_09_writing"); step(6000); S("fs10_10_result");
   press(); step(300); select(2); press(); step(5000); S("fs10_11_advanced_list");
   turn(1); press(); S("fs10_12_edit"); turn(6); S("fs10_13_edit_changed"); press(); S("fs10_14_confirm");
+  panel(); panel(); panel(); turn(1); press(); step(2500); S("fs10_15_banks");
+  press(); S("fs10_16_bank_actions"); press(); S("fs10_17_recall_confirm");
+  panel(); turn(1); press(); S("fs10_18_save_confirm");
   return 0;
 }
