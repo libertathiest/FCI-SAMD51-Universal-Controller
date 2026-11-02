@@ -118,6 +118,9 @@ WIRE_D = 6.0                  # wire hole from the speaker chamber to the grip
 COLOR_MODE = 2                # colours when run in FreeCAD: 0 = leave as they are, 1 = standard scheme, 2 = random (new colours every run)
 WIRE_Z = -0.75                # wire hole centre where it reaches the grip: from the speaker's back face (negative = behind it)
 POCKET_DEPTH = 1.5             # wire pocket drawn by hand on the seam face (x = 0.4), cut this deep to each side of that face, through both halves (2026-10-31)
+POCKET_DZ = -9.5              # slide the wire pocket along the speaker axis from where it was sketched (- = toward the speaker's rear).
+                              # The sketch landed it at the speaker's front rim; the wires come off the back, so it moves back to the
+                              # rear half, beside the folded terminal board (user, 2026-11-01)
 WIRE_CANAL = 0               # 1 = wire hole + closed duct from the speaker chamber to the grip; 0 = none (2026-10-31: eliminated)
 WIRE_Z0 = 7.5                 # wire hole centre where it leaves the speaker chamber: from the speaker's back face (7.5 = middle of the rear half, where the wires come out of the speaker; the hole slants down to the grip)
 ROOF_ANGLE = 40.0             # support-free print (2026-10-31): every round hollow along the split face gets a pointed roof whose
@@ -171,6 +174,7 @@ PARAMS = [
     ("WIRE_D", "wire hole speaker chamber to grip"),
     ("WIRE_Z", "wire hole position at the grip, from the speaker back face (- = behind)"),
     ("POCKET_DEPTH", "wire pocket depth to each side of the seam face"),
+    ("POCKET_DZ", "wire pocket shift along the speaker axis (- = toward the rear)"),
     ("WIRE_CANAL", "1 wire hole and duct from the speaker chamber to the grip, 0 none"),
     ("WIRE_Z0", "wire hole position at the speaker chamber, from the speaker back face (7.5 = middle of the rear half)"),
     ("COLOR_MODE", "colours: 0 keep, 1 standard, 2 random every run (FreeCAD window only)"),
@@ -673,12 +677,16 @@ print((f"Seam chamfer {SEAM_CHAMFER:.1f} mm on the outside split-face edge: "
       if SEAM_CHAMFER > 0 else "Seam chamfer: off")
 
 
-# wire pocket: the user's sketch on the seam face (x = 0.4): y -23 .. -13.2755, z -50.6972 .. -47.2991
+# wire pocket: the user's sketch on the seam face (x = 0.4): y -23 .. -13.2755, z -50.6972 .. -47.2991,
+# slid along the speaker axis by POCKET_DZ
+_pz = -50.6972 + POCKET_DZ
 if POCKET_DEPTH > 0:
-    _pk = Part.makeBox(2 * POCKET_DEPTH, 23.0 - 13.2755, 50.6972 - 47.2991, V(0.4 - POCKET_DEPTH, -23.0, -50.6972))
+    _pk = Part.makeBox(2 * POCKET_DEPTH, 23.0 - 13.2755, 50.6972 - 47.2991, V(0.4 - POCKET_DEPTH, -23.0, _pz))
     left = left.cut(_pk)
     right = right.cut(_pk)
-    print(f"Wire pocket: {POCKET_DEPTH:g} mm each side of x = 0.4, left {len(left.Solids)} / right {len(right.Solids)} solid(s)")
+    print(f"Wire pocket: {POCKET_DEPTH:g} mm each side of x = 0.4, z {_pz:.3f}..{_pz + 3.3981:.3f} "
+          f"(speaker back face {Z_SPK_B:.2f}, step {Z_SPK_STEP:.2f}), "
+          f"left {len(left.Solids)} / right {len(right.Solids)} solid(s)")
 
 
 def add(name, shape):
