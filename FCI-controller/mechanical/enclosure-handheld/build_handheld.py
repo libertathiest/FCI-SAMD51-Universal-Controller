@@ -83,6 +83,7 @@ STAMP_LEN = 52.0                      # at most this long
 STAMP_H = 3.0                         # at most this tall
 STAMP_EMBOSS = 0.3                    # raised height (negative = engraved)
 CHECK_FIT = 0                         # 1 = also check every board part against the shells (slow: about 3 minutes)
+CHECK_GEOM = 1                        # 1 = BOP-check the printed solids before they are exported (slow: about a minute)
 COLOR_MODE = 2                        # 0 keep my colours, 1 standard scheme, 2 random
 FIT = 0.3
 CORNER_R = 4.0
@@ -258,6 +259,7 @@ PARAMS = [
     ("BACK_FILLET", "round on the back edge (0 = sharp)"),
     ("COLOR_MODE", "colours on rebuild: 0 keep mine, 1 standard, 2 random"),
     ("CHECK_FIT", "1 = check board parts against the shells too (slow, about 3 min); 0 = skip"),
+    ("CHECK_GEOM", "1 = BOP-check the printed solids (slow, about 1 min); 0 = skip"),
     ("LOGO_ON", "FCI logo on the grip side (1 on, 0 off)"),
     ("LOGO_SIDE", "logo side: 1 right, -1 left"),
     ("LOGO_LEN", "logo length"), ("LOGO_Y", "logo centre along the grip"),
@@ -1567,6 +1569,25 @@ v = front.common(back).Volume
 if v > 0.01:
     msg = f"INTERFERENCE Front_Shell x Back_Shell: {v:.2f} mm^3"
     print(msg); App.Console.PrintWarning(msg + "\n")
+# Are the solids we just built actually sound?  isValid(), isClosed() and "1 solid" all pass on a shell whose
+# own faces cross each other - that is how the logo letters' self-intersecting offset got as far as the
+# slicer, which resolved inside from outside differently layer by layer and printed holes and blobs.  Only
+# the BOP check sees it: this is Part -> Check geometry with "Run BOP check" ticked, which is not the default.
+bad_geom = 0
+for nm, sh in ((("Front_Shell", front), ("Back_Shell", back), ("Button_Plunger", plunger),
+                ("Logo_Inlay", logo_inlay), ("Front_Rim", rim_front), ("Back_Rim", rim_back))
+               if CHECK_GEOM else ()):
+    if sh is None:
+        continue
+    try:
+        sh.check(True)
+    except Exception as exc:
+        bad_geom += 1
+        msg = (f"WARNING: {nm} fails the geometry check with {str(exc).count('Error in')} BOP error(s)"
+               f" - fix it before exporting, a plate sliced from this prints holes\n")
+        print(msg, end=""); App.Console.PrintError(msg)
+print(f"geometry check: {bad_geom} of the printed parts have BOP errors" if CHECK_GEOM
+      else "geometry check skipped (CHECK_GEOM = 0)")
 print(f"Screw boss fins: {n_fins} triangle fins ({GUSSET_L:g} long x {GUSSET_H:g} high x {GUSSET_T:g} thick) at the base of {len(HEAD_BOSSES + EAR_BOSSES)} bosses" if GUSSET_ON else "Screw boss fins: off")
 print(f"RJ12 jack: front face {'flush with' if RJ_FACE_OUT < 0.05 else str(round(RJ_FACE_OUT, 2)) + ' mm out of'} the end wall; {rj_collar_note}; wall slot {RJ_SLOT_W:.2f} x {RJ_SLOT_H:.2f} mm")
 summary = (f"FCI handheld: done - {ob.XLength:.1f} x {ob.YLength:.1f} x {Z_OUT_TOP - Z_OUT_BOT:.1f} mm, "
