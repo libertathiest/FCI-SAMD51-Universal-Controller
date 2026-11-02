@@ -86,6 +86,10 @@ CHECK_FIT = 0                         # 1 = also check every board part against 
 CHECK_GEOM = 1                        # 1 = BOP-check the printed solids before they are exported (slow: about a minute)
 COLOR_MODE = 2                        # 0 keep my colours, 1 standard scheme, 2 random
 FIT = 0.3
+# Text scaled to exactly its max_len lands ON its limit, so a strict < fires on floating-point noise:
+# the build stamp carries the build time, and '08:06' tripped it where '07:41' did not.  Ignore a touch
+# this small - it is a tenth of a nozzle width, far below anything the print can show.
+FIT_EPS = 0.01                        # how far text may sit outside its box before it is reported, mm
 CORNER_R = 4.0
 
 BOARD_HW, BOARD_HH = 33.0, 50.0       # half width / height of the PCB
@@ -944,7 +948,8 @@ if LOGO_ON and abs(LOGO_EMBOSS) > 0.01 and os.path.exists(LOGO_FILE):
     lb = logo.BoundBox
     y_lo, y_hi = max(gy0 + CORNER_R, EAR_Y + EAR_D / 2 + 1.0), FLARE_Y0 - 1.0
     z_lo, z_hi = SPLIT_Z + 0.5, Z_OUT_TOP - FACE_FILLET - 0.3
-    if lb.YMin < y_lo or lb.YMax > y_hi or lb.ZMin < z_lo or lb.ZMax > z_hi:
+    if (lb.YMin < y_lo - FIT_EPS or lb.YMax > y_hi + FIT_EPS
+            or lb.ZMin < z_lo - FIT_EPS or lb.ZMax > z_hi + FIT_EPS):
         msg = (f"WARNING: logo runs off the flat side (fits Y {y_lo:.1f}..{y_hi:.1f}, Z {z_lo:.1f}..{z_hi:.1f};"
                f" logo is Y {lb.YMin:.1f}..{lb.YMax:.1f}, Z {lb.ZMin:.1f}..{lb.ZMax:.1f})\n")
         print(msg, end=""); App.Console.PrintWarning(msg)
@@ -1068,7 +1073,8 @@ def side_text(lines, ratio, side, x_wall, y, z, max_len, max_h, emboss, fit, lab
     solid.translate(V(side * (x_wall - (0.05 if emboss > 0 else abs(emboss))), y, z))
     sb = solid.BoundBox
     (y_lo, y_hi), (z_lo, z_hi) = fit
-    if sb.YMin < y_lo or sb.YMax > y_hi or sb.ZMin < z_lo or sb.ZMax > z_hi:
+    if (sb.YMin < y_lo - FIT_EPS or sb.YMax > y_hi + FIT_EPS
+            or sb.ZMin < z_lo - FIT_EPS or sb.ZMax > z_hi + FIT_EPS):
         msg = (f"WARNING: {label} runs off the flat side (fits Y {y_lo:.1f}..{y_hi:.1f}, Z {z_lo:.1f}..{z_hi:.1f};"
                f" it is Y {sb.YMin:.1f}..{sb.YMax:.1f}, Z {sb.ZMin:.1f}..{sb.ZMax:.1f})\n")
         print(msg, end=""); App.Console.PrintWarning(msg)
