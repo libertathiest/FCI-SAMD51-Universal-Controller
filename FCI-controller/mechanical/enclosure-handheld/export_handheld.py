@@ -57,9 +57,11 @@ def write_step(shape, f):
 
 
 for o in parts:
-    # front shell as NURBS: the plain STEP re-reads with 0 solids (open shells, 4 bad faces)
-    shape = o.Shape.toNurbs() if o.Name == "Front_Shell" else o.Shape
-    write_step(shape, os.path.join(out, f"FCI-Handheld-{o.Name}.step"))
+    # The front shell used to need toNurbs() here, because the plain STEP re-read with 0 solids.  That was
+    # the logo letters' offset crossing itself, fixed in build_handheld.py; the plain shell now round-trips
+    # closed and volume-exact, while toNurbs re-fitted every face into a spline and handed the file back
+    # with 506 faces failing the geometry check.  Write the exact solid.
+    write_step(o.Shape, os.path.join(out, f"FCI-Handheld-{o.Name}.step"))
 board = doc.getObject("Board_Solid")
 if board is not None:                 # full-detail board, colours kept
     f = os.path.join(out, "FCI-Handheld-Board_model.step")

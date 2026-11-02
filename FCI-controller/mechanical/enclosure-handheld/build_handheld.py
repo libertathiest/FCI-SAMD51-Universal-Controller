@@ -961,7 +961,10 @@ if LOGO_FRONT_ON and os.path.exists(LOGO_FILE):
     sc2 = LOGO_FRONT_LEN / art2.BoundBox.YLength
     m_sc = App.Matrix(); m_sc.scale(sc2, sc2, sc2)
     m_face = App.Matrix(0, 1, 0, 0,  0, 0, 1, 0,  1, 0, 0, 0)    # art (x raise, y along, z up) -> face (x across, y up, z out)
-    flat = [poly_face(f.transformed(m_sc)).transformGeometry(m_face) for f in art2.Faces
+    # Polygonise in the FINAL frame.  poly_face(...).transformGeometry(...) rebuilds the polygon's lines
+    # and leaves each wire only approximately closed, which the mitred offset below rejects outright
+    # ("Wire is not closed"); the old arc join silently tolerated it and produced crossing arcs instead.
+    flat = [poly_face(f.transformed(m_sc).transformGeometry(m_face)) for f in art2.Faces
             if f.Surface.__class__.__name__ == "Plane" and f.BoundBox.XLength < 1e-6]
     lb = Part.makeCompound(flat).BoundBox
     if LOGO_SNAP:
@@ -984,7 +987,11 @@ if LOGO_FRONT_ON and os.path.exists(LOGO_FILE):
         letters.append(s if s.Volume > 0 else s.reversed())
         if LOGO_SNAP:
             src = f.Faces[0] if f.Faces else f
-            fo = src.makeOffset2D(LOGO_SNAP_FIT) if LOGO_SNAP_FIT > 0 else src.copy()   # zero clearance: the letter outline itself
+            # join=2 (intersection, i.e. mitred corners).  The default arc join fans a little arc off every
+            # vertex of the discretised glyph outline, and on 9 of the 52 letters those arcs crossed each
+            # other: that is where the front shell's 2165 self-intersecting facet pairs came from, all of
+            # them inside the outer 0.45 mm.  Mitres keep the outline a simple closed polygon.
+            fo = src.makeOffset2D(LOGO_SNAP_FIT, 2) if LOGO_SNAP_FIT > 0 else src.copy()   # zero clearance: the letter outline itself
             fo.translate(V(0, 0, -LOGO_SNAP_FIT))
             so = fo.extrude(V(0, 0, depth + LOGO_SNAP_FIT + 1.0))
             fits.append(so if so.Volume > 0 else so.reversed())

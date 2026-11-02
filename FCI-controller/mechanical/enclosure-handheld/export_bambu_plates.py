@@ -13,6 +13,7 @@ import MeshPart
 
 V = App.Vector
 DEV = 0.02                      # mesh deviation, mm
+SPECK = 10                      # drop loose shells smaller than this many facets (tessellation crumbs)
 GAP = 12.0                      # space between parts on the bed
 
 doc = App.ActiveDocument
@@ -53,11 +54,37 @@ for plate, items in PLATES:
     for n, s in shapes:
         s.translate(V(x + s.BoundBox.XLength / 2, 0, 0))      # left to right, centred on the bed
         x += s.BoundBox.XLength + GAP
+        msh = MeshPart.meshFromShape(Shape=s, LinearDeflection=DEV, AngularDeflection=0.15, Relative=False)
+        # The tessellator leaves duplicate points and the odd non-manifold edge along a seam, which is what
+        # Bambu Studio puts a warning triangle on.  Clean it here rather than letting the slicer repair it,
+        # and say whether the result is actually a closed solid - a slicer cannot be trusted to guess.
+        before = (msh.CountFacets, msh.hasNonManifolds(), msh.hasSelfIntersections())
+        msh.removeDuplicatedPoints()
+        msh.removeDuplicatedFacets()
+        # No fixDegenerations()/fixSelfIntersections() here, on purpose.  Both were tried and both made
+        # things worse: fixDegenerations turned a closed shell non-manifold and the following
+        # removeNonManifolds then punched holes in it, and fixSelfIntersections cleared the crossings by
+        # deleting 12% of the volume.  A mesh that needs either of them has a CAD bug behind it, so this
+        # refuses the plate rather than repairing it.
+        msh.removeNonManifolds()
+        msh.removeNonManifoldPoints()
+        msh.removeComponents(SPECK)
+        msh.harmonizeNormals()
+        # Drop on to the bed from the MESH, not the shape: OCC's bounding box disagreed with the
+        # tessellation and left the front shell floating 0.5 mm over the plate.
+        msh.translate(0, 0, -msh.BoundBox.ZMin)
         m = doc.addObject("Mesh::Feature", f"plate_{n}")
-        m.Mesh = MeshPart.meshFromShape(Shape=s, LinearDeflection=DEV, AngularDeflection=0.15, Relative=False)
-        b = s.BoundBox
+        m.Mesh = msh
+        b = msh.BoundBox
+        state = "solid" if msh.isSolid() else "NOT a closed solid"
         print(f"PLATE {plate}: {n:12s} {b.XLength:6.1f} x {b.YLength:6.1f} x {b.ZLength:5.1f} mm, "
-              f"{m.Mesh.CountFacets} facets", flush=True)
+              f"{before[0]} -> {msh.CountFacets} facets, non-manifold {before[1]} -> "
+              f"{msh.hasNonManifolds()}, self-intersecting {before[2]} -> "
+              f"{msh.hasSelfIntersections()}, {msh.countComponents()} shell(s), {state}", flush=True)
+        # A plate that is not a closed solid slices into guesswork.  Never write one.
+        if not msh.isSolid() or msh.hasSelfIntersections():
+            raise RuntimeError(f"{n}: {state}, {len(msh.getSelfIntersections())} self-intersecting pairs, "
+                               f"{msh.countComponents()} shell(s) - refusing to export")
         meshes.append(m)
     f = os.path.join(out, f"FCI-Handheld-{plate}.3mf")
     Mesh.export(meshes, f)
