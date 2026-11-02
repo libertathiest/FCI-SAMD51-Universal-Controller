@@ -62,6 +62,10 @@ RIM_BACK_DEPTH = 1.5                  # back rim depth from the back panel (past
 RIM_BRIDGE_Y = (-41.5, -38.5)         # y band where the back rim has a gap at the grip transition (probed 2026-10-28)
 RIM_EAR_R = 8.5                       # radius of the round rim zone around each grip ear (the screw pillar)
 RIM_BRIDGE_IN = 1.5                  # how far the back rim bridge runs into the shell (the screw pillar side)
+RIM_FIT = 0.2                        # gap between rim and shell on the faces that mate (2026-11-01): the rim and its
+                                     # recess were modelled to meet exactly, which only works in something that gives.
+                                     # A rigid rim (PLA) has to be forced in and a 2 mm wide ring cracks.  Taken off the
+                                     # inner wall and the depth shoulder only - never the outer skin, which would step.
 NAME_ON = 1                         # product name on the other grip side (0 = none)
 NAME_LINE1, NAME_LINE2 = "SAMD51", "Universal Controller"   # text (edit here)
 NAME_FONT = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
@@ -182,6 +186,19 @@ MDC_X = 0.0                            # across the case (0 = centred)
 MDC_Z_OFFSET = -3.0                    # from the parting line (0 = centred on it); -3 clears the TFT's back SD socket
 MDC_NUT_AF = 20.0                      # inside jam nut across flats - check yours
 MDC_DEPTH_IN = 20.0                    # connector body depth behind the wall (approx.)
+MDC_FRONT_CLR = 0.4                    # the front half's half-hole is opened out by this much on the radius, so the cover
+                                       # lifts off without bearing on the connector body (user, 2026-11-01: a connector
+                                       # clamped by both halves gets pried every time the case is opened)
+
+# 3.5 mm TRS jack for the Modbus/RS-485 link (tip A, ring B, sleeve common; user 2026-11-01).
+# Switchcraft 35PRM3, same part as the bioresonance probe uses.  Mounted from INSIDE: the flange
+# seats in a recess in the back half and the knurled nut goes on outside, so the hole sits ENTIRELY
+# below the parting line and the front half never touches it.
+AUX_HOLE_D = 6.2                       # M6 thread hole
+AUX_X = 25.0                           # across (+ = right of the M12 held face-up); mirrors the RJ12 at -25
+AUX_Z_OFFSET = -6.0                    # from the parting line: low enough that the flange recess clears the lip
+AUX_PANEL_T = 1.4                      # wall left at the jack (thread 3.5 - nut 2.0 - 0.1)
+AUX_SPOT_D = 10.5                      # inside recess for the 9.5 mm flange
 
 # 6P6C (RJ12) jack with wire leads for the ST51 serial link (FCI cable 025859-01
 # uses positions 1, 2, 3, 6).  Kobiconn KC-300612 / 623K6.  PANEL-MOUNT STYLE: the jack's
@@ -254,6 +271,7 @@ PARAMS = [
     ("LOGO_SNAP_BEAD_H", "snap bead height"), ("LOGO_SNAP_FIT", "snap clearance per side"),
     ("LOGO_SNAP_LIP_Z", "snap lip underside above the inside face"), ("LOGO_SNAP_LIP_T", "snap lip thickness"),
     ("RIM_ON", "colour rim round the front face and back panel edges (1 on, 0 off)"),
+    ("RIM_FIT", "gap between rim and shell on the mating faces (0 = exact, as modelled before)"),
     ("RIM_W", "rim width"), ("RIM_FRONT_DEPTH", "front rim depth"), ("RIM_BACK_DEPTH", "back rim depth"),
     ("NAME_ON", "product name on the opposite grip side (1 on, 0 off)"),
     ("NAME_LEN", "name: widest line at most this long"), ("NAME_H", "name: both lines at most this tall"),
@@ -321,6 +339,12 @@ PARAMS = [
     ("MDC_Z_OFFSET", "M12 connector height from the parting line (0 = on it)"),
     ("MDC_NUT_AF", "M12 connector jam nut across flats (inside)"),
     ("MDC_DEPTH_IN", "M12 connector body depth behind the wall"),
+    ("MDC_FRONT_CLR", "front half notch opened out on the radius, so the cover clears the M12"),
+    ("AUX_HOLE_D", "3.5 mm jack bushing hole"),
+    ("AUX_X", "3.5 mm jack position across (+ = right held face-up)"),
+    ("AUX_Z_OFFSET", "3.5 mm jack height from the parting line (- = down into the back half)"),
+    ("AUX_PANEL_T", "wall thickness left at the 3.5 mm jack (max 1.5 for 35PRM3)"),
+    ("AUX_SPOT_D", "inside recess diameter for the jack flange"),
     ("RJ_X", "RJ12 jack position across (- = left held face-up)"),
     ("RJ_Z_OFFSET", "RJ12 jack centre from the parting line"),
     ("RJ_FACE_W", "RJ12 nose width (very front)"), ("RJ_FACE_H", "RJ12 nose height"),
@@ -377,7 +401,6 @@ for r in range(2, 400):
 OBSOLETE = ("PCB_SKIP_HOLE",
             "STANDOFF_HOLE_D", "SO_BASE_W", "SO_POCKET_DEPTH", "SO_POCKET_FIT",
             "AUX_NUT_AF", "AUX_BODY_W", "AUX_BODY_H", "AUX_DEPTH_IN",
-            "AUX_HOLE_D", "AUX_X", "AUX_Z_OFFSET", "AUX_PANEL_T", "AUX_SPOT_D",   # audio jack is bioresonator only
             "KEY_X", "KEY_Z_OFFSET", "KEY_CUT_W", "KEY_CUT_H", "KEY_PANEL_T", "KEY_DEPTH",
             "RJ_DEPTH", "RJ_CRADLE_T")
 for name in OBSOLETE:                 # rows from an older version of this script
@@ -635,6 +658,14 @@ for name, c in cutters:
 mdc_z = SPLIT_Z + MDC_Z_OFFSET
 y_wall_in, y_wall_out = HEAD_TOP, HEAD_TOP + WALL
 shell = shell.cut(ycyl(MDC_X, mdc_z, y_wall_in - 1, y_wall_out + 1, MDC_HOLE_D))
+# 3.5 mm jack: bushing hole right through, plus a recess on the inside for the flange.  Both sit
+# below SPLIT_Z, so this is a closed hole in the back half - the nut can be torqued and the front
+# half lifts away without touching it.
+aux_z = SPLIT_Z + AUX_Z_OFFSET
+aux_seat = y_wall_in + max(0.0, WALL - AUX_PANEL_T)        # where the flange seats
+shell = shell.cut(ycyl(AUX_X, aux_z, y_wall_in - 1, y_wall_out + 1, AUX_HOLE_D))
+if AUX_SPOT_D > AUX_HOLE_D:
+    shell = shell.cut(ycyl(AUX_X, aux_z, y_wall_in - 1, aux_seat, AUX_SPOT_D))
 # RJ12 jack.  The jack's groove runs all the way round it and the case goes into the groove.
 #  - RJ_FACE_OUT 0 (flush): the groove is inside the case, so a collar (below) stands off the wall with a tongue in the groove;
 #    the wall slot is just the size of the nose.
@@ -658,6 +689,11 @@ shell = shell.cut(box(RJ_X - RJ_SLOT_W / 2, y_slot_lo, _slot_z - RJ_SLOT_H / 2,
 
 back = shell.common(box(-200, -200, Z_OUT_BOT - 1, 200, 200, SPLIT_Z))
 front = shell.common(box(-200, -200, SPLIT_Z, 200, 200, Z_OUT_TOP + 1))
+# The M12 is too big to fit under the parting line, so the front half still takes a bite of its hole.
+# Open that bite out by MDC_FRONT_CLR on the radius: the back half alone holds the connector and the
+# cover comes off without levering on it.
+if MDC_FRONT_CLR > 0:
+    front = front.cut(ycyl(MDC_X, mdc_z, y_wall_in - 1, y_wall_out + 1, MDC_HOLE_D + 2 * MDC_FRONT_CLR))
 
 # triangle fins at the base of each screw boss: the back half's bosses stand on the floor, the front half's hang from the face.
 # They run out along the axes into the cavity (never through a wall), so a boss can't snap off at its neck.
@@ -738,6 +774,7 @@ for name, c in cutters:
     lip = lip.cut(box(bb.XMin - 1, bb.YMin, SPLIT_Z - LIP_H - 1, bb.XMax + 1, bb.YMax + 6, z_notch))
 # clear the lip where the connector's jam nut sits on the wall
 lip = lip.cut(ycyl(MDC_X, mdc_z, y_wall_in - 8, y_wall_in + 1, MDC_NUT_AF * 2 / 3 ** 0.5 + 2))
+lip = lip.cut(ycyl(AUX_X, aux_z, y_wall_in - 8, y_wall_in + 1, AUX_SPOT_D + 2))
 rj_clear_w = max(pad_w, RJ_BODY_W + 2 * RJ_FIT + 2 * 1.6) / 2 + 1
 rj_clear_h = max(pad_h, RJ_BODY_H + 2 * RJ_FIT + 2 * 1.6) / 2 + 1
 rj_clear_d = (y_face - RJ_T_G1 - 1.0) if not RJ_PAD_MODE else (y_wall_in - 8)
@@ -1241,6 +1278,15 @@ mdc = mdc.fuse(ycyl(MDC_X, mdc_z, y_wall_out + 4.0, y_wall_out + 14.0, 12.0))
 mdc = mdc.fuse(ycyl(MDC_X, mdc_z, y_wall_in - MDC_DEPTH_IN, y_wall_out, min(15.0, MDC_HOLE_D - 0.3)))
 mdc = mdc.fuse(yhex(MDC_X, mdc_z, MDC_NUT_AF, y_wall_in - 5.8, y_wall_in))
 
+# Switchcraft 35PRM3 from its drawing: thread, flange, body, solder lugs, nut
+y_fl = aux_seat - 2.1                                  # back of the flange
+aux = ycyl(AUX_X, aux_z, aux_seat, aux_seat + 3.5, min(6.0, AUX_HOLE_D - 0.2))   # thread
+aux = aux.fuse(ycyl(AUX_X, aux_z, y_fl, aux_seat, 9.5))                         # flange
+aux = aux.fuse(ycyl(AUX_X, aux_z, y_fl - 14.2, y_fl, 7.9))                      # body
+aux = aux.fuse(box(AUX_X - 2.0, y_fl - 14.2 - 6.3, aux_z - 3.9,                  # lugs
+                   AUX_X + 2.0, y_fl - 14.2, aux_z + 3.9))
+aux = aux.fuse(ycyl(AUX_X, aux_z, y_wall_out, y_wall_out + 2.0, 9.5))            # knurled nut
+
 
 # RJ12 jack reference, built from the Waycomm 623K drawing (6P6C, wire leads; 623K-622XX.pdf).
 # t = distance back from the front face; h = height up from the latch side of the body (the nose sits flush
@@ -1371,12 +1417,33 @@ if RIM_ON and RIM_W > 0:
         ear_zone = back.common(cyl(x, y, Z_OUT_BOT - 2, zb, RIM_EAR_R))
         bridge = ear_zone if bridge is None else bridge.fuse(ear_zone).removeSplitter()
     bridge = back.common(bridge).removeSplitter()          # only the part that sits on the shell (no stub past the wall)
-    rim_front = front.common(band_f).removeSplitter()
-    rim_back = back.common(band_b).fuse(bridge).removeSplitter()
+    # The SHELL keeps the full-size recess; the RIM is taken from a band RIM_FIT smaller on the two faces
+    # that mate - the inner wall and the depth shoulder.  The outer skin and the outer face are untouched,
+    # so the rim still finishes flush; shrink those and you get a visible step all the way round.
+    if RIM_FIT > 0:
+        ring_fit = outer_face.makeOffset2D(-(RIM_W - RIM_FIT), join=0)
+        band_f_fit = prism(outer_face, zf + RIM_FIT, Z_OUT_TOP + 1).cut(prism(ring_fit, zf - 1, Z_OUT_TOP + 2))
+        band_b_fit = prism(outer_face, Z_OUT_BOT - 1, zb - RIM_FIT).cut(prism(ring_fit, Z_OUT_BOT - 2, zb + 1))
+        bridge_fit = None
+        for x, y in EAR_BOSSES:                  # cyl() takes a DIAMETER, so a RIM_FIT gap costs twice that
+            ez = back.common(cyl(x, y, Z_OUT_BOT - 2, zb - RIM_FIT, max(1.0, RIM_EAR_R - 2 * RIM_FIT)))
+            bridge_fit = ez if bridge_fit is None else bridge_fit.fuse(ez).removeSplitter()
+        bridge_fit = back.common(bridge_fit).removeSplitter()
+    else:
+        band_f_fit, band_b_fit, bridge_fit = band_f, band_b, bridge
+    rim_front = front.common(band_f_fit).removeSplitter()
+    rim_back = back.common(band_b_fit).fuse(bridge_fit).removeSplitter()
     front = front.cut(band_f).removeSplitter()
     back = back.cut(band_b).cut(bridge).removeSplitter()
     App.Console.PrintMessage(f"FCI handheld: edge rims {RIM_W:g} mm wide, front {RIM_FRONT_DEPTH:g} deep "
                              f"({len(rim_front.Solids)} piece), back {RIM_BACK_DEPTH:g} deep ({len(rim_back.Solids)} piece)\n")
+    # RIM_FIT only works if makeOffset2D actually shrank the ring; that call fails quietly on some shapes
+    # and would hand back an exact-fit rim.  The bands are what the rim is cut from, so compare those.
+    for _rn, _fit, _full in (("front", band_f_fit, band_f), ("back", band_b_fit, band_b)):
+        _pc = 100.0 * (1.0 - _fit.Volume / _full.Volume) if _full.Volume else 0.0
+        _ok = "ok" if (RIM_FIT == 0 or _pc > 1.0) else "PROBLEM: the offset did not shrink it - rim is still exact-fit"
+        App.Console.PrintMessage(f"FCI handheld: {_rn} rim band {_fit.Volume:.0f} of {_full.Volume:.0f} mm^3, "
+                                 f"{_pc:.1f}% taken off for clearance (RIM_FIT {RIM_FIT:g}) {_ok}\n")
 
 o_back = add("Back_Shell", back, (0.15, 0.15, 0.17))
 o_front = add("Front_Shell", front, (0.10, 0.45, 0.85), 0)
@@ -1405,10 +1472,9 @@ pc_frame = box(PC_FRAME_X - 35.0, aa_cy - 26.25, 0.0, PC_FRAME_X + 35.0, aa_cy +
     box(PC_FRAME_X - PC_W / 2, aa_cy - PC_H / 2, -1.0, PC_FRAME_X + PC_W / 2, aa_cy + PC_H / 2, 4.0)).removeSplitter()
 o_pcf = add("PC_Cut_Frame_reference", pc_frame, (0.95, 0.6, 0.1))
 o_mdc = add("M12_Connector_reference", mdc, (0.75, 0.75, 0.78))
+o_aux = add("Audio_Jack_reference", aux, (0.2, 0.2, 0.22))
 if doc.getObject("RJ12_Keystone_reference") is not None:      # replaced by the 623K jack
     doc.removeObject("RJ12_Keystone_reference")
-if doc.getObject("Audio_Jack_reference") is not None:         # audio jack is bioresonator only
-    doc.removeObject("Audio_Jack_reference")
 o_rj = add("RJ12_Jack_reference", rj, (0.85, 0.85, 0.82))
 o_m12p = add("M12_Contacts_reference", m12_pins, GOLD, fixed=True)
 o_rjp = add("RJ12_Contacts_reference", rj_pins, GOLD, fixed=True)
@@ -1438,7 +1504,7 @@ print(f"Outer: {ob.XLength:.1f} wide (head) x {ob.YLength:.1f} long x {Z_OUT_TOP
       f"grip {2 * (gx + WALL):.1f} wide")
 checked = 0
 for pn, ps in ((("Front", front), ("Back", back), ("Plunger", plunger), ("Display", disp), ("Encoder", enc),
-               ("M12 connector", mdc), ("RJ12 jack", rj),
+               ("M12 connector", mdc), ("RJ12 jack", rj), ("3.5 mm jack", aux),
                ("Amplifier", amp), ("Battery", bat)) if CHECK_FIT else ()):
     for sol in board_shape.Solids:
         if not ps.BoundBox.intersect(sol.BoundBox):
@@ -1453,7 +1519,7 @@ for pn, ps in ((("Front", front), ("Back", back), ("Plunger", plunger), ("Displa
 print(f"interference check: {checked} part pairs near the shell" if CHECK_FIT else "board-part interference check skipped (CHECK_FIT = 0)")
 # loose parts against the case itself
 for pn, ps in (("Encoder", enc), ("Knob", knob), ("Display", disp), ("Plunger", plunger), ("PC window", pc_sheet),
-               ("M12 connector", mdc), ("RJ12 jack", rj),
+               ("M12 connector", mdc), ("RJ12 jack", rj), ("3.5 mm jack", aux),
                ("Amplifier", amp), ("Battery", bat), ("Board screws", sup)):
     for sn, ss in (("Front_Shell", front), ("Back_Shell", back)):
         v = ps.common(ss).Volume
@@ -1462,6 +1528,11 @@ for pn, ps in (("Encoder", enc), ("Knob", knob), ("Display", disp), ("Plunger", 
             print(msg)
             App.Console.PrintWarning(msg + "\n")   # shows in FreeCAD's Report view
 for an, a_, bn, b_ in (("M12 connector", mdc, "RJ12 jack", rj),
+                       ("3.5 mm jack", aux, "M12 connector", mdc),
+                       ("3.5 mm jack", aux, "RJ12 jack", rj),
+                       ("3.5 mm jack", aux, "Display", disp),
+                       ("3.5 mm jack", aux, "Amplifier", amp),
+                       ("3.5 mm jack", aux, "Battery", bat),
                        ("Display", disp, "RJ12 jack", rj),
                        ("Display", disp, "M12 connector", mdc),
                        ("Amplifier", amp, "Battery", bat), ("Amplifier", amp, "Display", disp),
