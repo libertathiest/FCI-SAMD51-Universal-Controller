@@ -47,6 +47,12 @@ LOGO_FRONT_X, LOGO_FRONT_Y = 0.0, 0.0 # its centre on the face (board centre = w
 LOGO_FRONT_LEN = 64.0                 # logo length across the face (the old side logo's length)
 LOGO_FRONT_DEPTH = 1.2                # letters are clear this deep from the outside; the shell colour covers the rest
 LOGO_FRONT_MARGIN = 1.5               # clear back layer extends this far past the letters (light spreads in it)
+LOGO_FRONT_MIN_W = 1.0                # drop logo glyphs whose stroke is thinner than this (0 = keep the lot).
+# The artwork carries three weights: FCI at 1.52-1.59 mm stroke, a 2.8 mm text row at 0.59-0.73, and a row of
+# fine print at 0.14-0.33.  A 0.4 mm nozzle lays a 0.42 mm line, so the fine print cannot be printed - and
+# worse, its letter holes sit 0.10-0.21 mm apart in the face, which leaves shell ribs 0.004-0.07 mm wide that
+# the slicer fills in solid.  Scaling cannot fix it: the thinnest stroke needs a 187 mm logo to reach one line.
+# The threshold is in mm of printed stroke, so it re-selects itself if LOGO_FRONT_LEN changes.
 # snap-in logo insert (separate clear PETG part, pushed in from inside; 1 = snap, 0 = the old two-body inlay)
 LOGO_SNAP = 1
 LOGO_INS_T = 1.5                      # insert plate thickness (under the letters)
@@ -272,6 +278,7 @@ PARAMS = [
     ("LOGO_FRONT_X", "front logo centre across the face"), ("LOGO_FRONT_Y", "front logo centre along the face"),
     ("LOGO_FRONT_LEN", "front logo length"), ("LOGO_FRONT_DEPTH", "front logo letter depth (clear from outside)"),
     ("LOGO_FRONT_MARGIN", "clear back layer margin around the front logo"),
+    ("LOGO_FRONT_MIN_W", "drop logo glyphs thinner than this stroke, mm (0 = keep all)"),
     ("LOGO_SNAP", "snap-in logo insert (1) or the old two-body inlay (0)"),
     ("LOGO_INS_T", "snap insert plate thickness"), ("LOGO_SNAP_BEAD", "snap bead outstand"),
     ("LOGO_SNAP_BEAD_H", "snap bead height"), ("LOGO_SNAP_FIT", "snap clearance per side"),
@@ -971,8 +978,24 @@ if LOGO_FRONT_ON and os.path.exists(LOGO_FILE):
     # Polygonise in the FINAL frame.  poly_face(...).transformGeometry(...) rebuilds the polygon's lines
     # and leaves each wire only approximately closed, which the mitred offset below rejects outright
     # ("Wire is not closed"); the old arc join silently tolerated it and produced crossing arcs instead.
-    flat = [poly_face(f.transformed(m_sc).transformGeometry(m_face)) for f in art2.Faces
-            if f.Surface.__class__.__name__ == "Plane" and f.BoundBox.XLength < 1e-6]
+    art_faces = [f.transformed(m_sc).transformGeometry(m_face) for f in art2.Faces
+                 if f.Surface.__class__.__name__ == "Plane" and f.BoundBox.XLength < 1e-6]
+    # Stroke width of a glyph, the way a slicer sees it: 2 x area / perimeter, which for a letterform is the
+    # mean width of its strokes.  Anything under LOGO_FRONT_MIN_W goes, it and its hole in the shell both.
+    def glyph_w(f):
+        per = sum(w.Length for w in f.Wires)
+        return 2.0 * f.Area / per if per else 0.0
+    keep = [f for f in art_faces if LOGO_FRONT_MIN_W <= 0 or glyph_w(f) >= LOGO_FRONT_MIN_W]
+    if not keep:
+        raise RuntimeError(f"no logo glyph has a {LOGO_FRONT_MIN_W} mm stroke - lower LOGO_FRONT_MIN_W")
+    if len(keep) < len(art_faces):
+        ws = sorted(glyph_w(f) for f in art_faces)
+        App.Console.PrintMessage(
+            f"FCI handheld: front logo keeps {len(keep)} of {len(art_faces)} glyphs, the ones with a stroke of "
+            f"{LOGO_FRONT_MIN_W:g} mm or more (thinnest kept {min(glyph_w(f) for f in keep):.2f}, "
+            f"thickest dropped {max(glyph_w(f) for f in art_faces if glyph_w(f) < LOGO_FRONT_MIN_W):.2f}, "
+            f"artwork range {ws[0]:.2f}..{ws[-1]:.2f} mm)\n")
+    flat = [poly_face(f) for f in keep]
     lb = Part.makeCompound(flat).BoundBox
     if LOGO_SNAP:
         z_lip_b = Z_IN_TOP + LOGO_SNAP_LIP_Z
