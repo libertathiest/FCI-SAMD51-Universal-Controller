@@ -7,16 +7,35 @@
 # different filaments on one plate means a tool change on every layer they share, and the purge
 # costs more than the rims weigh.
 # Each part is rotated print-side-down, dropped to z = 0 and spread out on the bed.
+#
+# These are Bambu PROJECT files, not bare meshes.  FreeCAD's own 3MF export writes only
+# 3D/3dmodel.model, and Studio answers that with "The 3mf file has invalid config, load geometry
+# data only" every time, throwing away the part names and the print profile with it.  The reason is
+# one line in Studio's importer (bbs_3mf.cpp, _handle_end_metadata): it reads the project config
+# ONLY if the model's <metadata name="Application"> starts with "BambuStudio-" and a parseable
+# version.  Anything else sets dont_load_config, the config comes back empty, and Plater.cpp then
+# fails both is_bbl_vendor_config and check_project_config and shows the dialog.  So the zip is
+# written here: that tag plus the project's own settings, copied from REF_PROJECT - a project the
+# user saves out of Studio.  Nothing is invented; if REF_PROJECT is missing the file is written as
+# a plain model, honestly tagged as FreeCAD's, and Studio goes back to asking.
+# Verified headless: BambuStudio --export-settings dumps printer_model "Bambu Lab A1" out of these
+# plates, exactly as it does out of REF_PROJECT, where a plain FreeCAD 3MF gives an empty one.
 
+import datetime
 import os
+import zipfile
+from xml.sax.saxutils import escape
+
 import FreeCAD as App
-import Mesh
 import MeshPart
 
 V = App.Vector
 DEV = 0.02                      # mesh deviation, mm
 SPECK = 10                      # drop loose shells smaller than this many facets (tessellation crumbs)
 GAP = 12.0                      # space between parts on the bed
+BED = (256.0, 256.0)            # A1 bed, mm.  A project's coordinates start at the bed's front left
+                                # corner, not its centre, so every part is moved over by half of this.
+REF_PROJECT = "FCI-Handheld.3mf"   # a project saved from Bambu Studio; its profile is copied in
 
 doc = App.ActiveDocument
 if doc is None or doc.getObject("Back_Shell") is None:
@@ -30,15 +49,138 @@ out = os.path.dirname(doc.FileName)
 
 # (object, flip): flip = turn 180 degrees about X so the printed-down face ends up on the bed.
 # The front shell and its rim print face-down; the back shell and its rim sit floor-down as modelled.
-PLATES = (("Shells-Black-PLA",  (("Front_Shell", True), ("Back_Shell", False))),
-          ("Rims-Yellow-PLA",   (("Front_Rim", True),   ("Back_Rim", False))),
+# The last number is the filament slot the plate's parts are assigned to.
+PLATES = (("Shells-Black-PLA",  (("Front_Shell", True), ("Back_Shell", False)), 3),
+          ("Rims-Yellow-PLA",   (("Front_Rim", True),   ("Back_Rim", False)),   1),
           # The inlay is the one part that does NOT print face-down.  Flipped, its only contact with
           # the bed would be the three 9.3 x 1.5 mm bars, with the whole 1.5 mm plate bridging off
           # them.  As modelled every face is supported: the retaining bead shares the first layer
           # with the plate, and the step at the top of the bead faces inward, so nothing overhangs.
           # The cost is that the bars' outer faces are top layers rather than plate-smooth - polish
           # them if the light looks cloudy.
-          ("Inlay-Clear-PETG",  (("Logo_Inlay", False),)))
+          ("Inlay-Clear-PETG",  (("Logo_Inlay", False),),                       4))
+
+CONTENT_TYPES = """<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+ <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+ <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>
+ <Default Extension="png" ContentType="image/png"/>
+</Types>
+"""
+
+RELS = """<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+ <Relationship Target="/3D/3dmodel.model" Id="rel0"\
+ Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>
+</Relationships>
+"""
+
+SLICE_INFO = """<?xml version="1.0" encoding="UTF-8"?>
+<config>
+  <header>
+    <header_item key="X-BBL-Client-Type" value="slicer"/>
+  </header>
+</config>
+"""
+
+
+def ref_member(member):
+    """One file out of the reference project, or None if there is no usable reference."""
+    path = os.path.join(out, REF_PROJECT)
+    if not os.path.exists(path):
+        return None
+    try:
+        with zipfile.ZipFile(path) as z:
+            return z.read(member)
+    except (KeyError, OSError, zipfile.BadZipFile):
+        return None
+
+
+def ref_application():
+    """The reference project's generator tag, e.g. BambuStudio-02.08.02.61 - the key to the config."""
+    model = ref_member("3D/3dmodel.model")
+    if not model:
+        return None
+    import re
+    m = re.search(r'<metadata name="Application">(BambuStudio-[^<]+)</metadata>', model.decode())
+    return m.group(1) if m else None
+
+
+def model_xml(items, app):
+    """3D/3dmodel.model: one object per part, placed on the bed by its build item."""
+    x = ['<?xml version="1.0" encoding="UTF-8"?>',
+         '<model unit="millimeter" xml:lang="en-US"'
+         ' xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"'
+         ' xmlns:BambuStudio="http://schemas.bambulab.com/package/2021"'
+         ' xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06">',
+         f' <metadata name="Application">{app or "FreeCAD"}</metadata>',
+         ' <metadata name="BambuStudio:3mfVersion">1</metadata>',
+         ' <metadata name="Origin">FreeCAD export_bambu_plates.py</metadata>',
+         f' <metadata name="CreationDate">{datetime.date.today():%Y-%m-%d}</metadata>',
+         ' <resources>']
+    for oid, (_, msh) in enumerate(items, 1):
+        pts, facets = msh.Topology
+        x.append(f'  <object id="{oid}" type="model">')
+        x.append('   <mesh>')
+        x.append('    <vertices>')
+        x += [f'     <vertex x="{p.x:.6f}" y="{p.y:.6f}" z="{p.z:.6f}"/>' for p in pts]
+        x.append('    </vertices>')
+        x.append('    <triangles>')
+        x += [f'     <triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in facets]
+        x.append('    </triangles>')
+        x.append('   </mesh>')
+        x.append('  </object>')
+    x.append(' </resources>')
+    x.append(' <build>')
+    for oid in range(1, len(items) + 1):
+        x.append(f'  <item objectid="{oid}" printable="1" transform="1 0 0 0 1 0 0 0 1'
+                 f' {BED[0] / 2:.6f} {BED[1] / 2:.6f} 0"/>')
+    x.append(' </build>')
+    x.append('</model>')
+    return "\n".join(x) + "\n"
+
+
+def settings_xml(plate, items, filament):
+    """Metadata/model_settings.config: the names, the filament slot and the plate they sit on."""
+    x = ['<?xml version="1.0" encoding="UTF-8"?>', '<config>']
+    for oid, (name, msh) in enumerate(items, 1):
+        n = escape(name)
+        x += [f'  <object id="{oid}">',
+              f'    <metadata key="name" value="{n}"/>',
+              f'    <metadata key="extruder" value="{filament}"/>',
+              '    <part id="1" subtype="normal_part">',
+              f'      <metadata key="name" value="{n}"/>',
+              '      <metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>',
+              f'      <mesh_stat face_count="{msh.CountFacets}" edges_fixed="0" degenerate_facets="0"'
+              ' facets_removed="0" facets_reversed="0" backwards_edges="0"/>',
+              '    </part>',
+              '  </object>']
+    x += ['  <plate>',
+          '    <metadata key="plater_id" value="1"/>',
+          f'    <metadata key="plater_name" value="{escape(plate)}"/>',
+          '    <metadata key="locked" value="false"/>']
+    for oid in range(1, len(items) + 1):
+        x += ['    <model_instance>',
+              f'      <metadata key="object_id" value="{oid}"/>',
+              '      <metadata key="instance_id" value="0"/>',
+              '    </model_instance>']
+    x += ['  </plate>', '</config>']
+    return "\n".join(x) + "\n"
+
+
+def write_project(path, plate, items, filament):
+    """The 3MF itself.  Returns whether it carries the project profile."""
+    profile = ref_member("Metadata/project_settings.config")
+    app = ref_application() if profile else None
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", CONTENT_TYPES)
+        z.writestr("_rels/.rels", RELS)
+        z.writestr("3D/3dmodel.model", model_xml(items, app))
+        z.writestr("Metadata/model_settings.config", settings_xml(plate, items, filament))
+        z.writestr("Metadata/slice_info.config", SLICE_INFO)
+        if profile:
+            z.writestr("Metadata/project_settings.config", profile)
+    return bool(profile and app)
 
 
 def ready(name, flip):
@@ -54,12 +196,12 @@ def ready(name, flip):
     return s
 
 
-for plate, items in PLATES:
-    shapes = [(n, ready(n, f)) for n, f in items]
+for plate, parts, filament in PLATES:
+    shapes = [(n, ready(n, f)) for n, f in parts]
     widths = [s.BoundBox.XLength for _, s in shapes]
     total = sum(widths) + GAP * (len(shapes) - 1)
     x = -total / 2
-    meshes = []
+    items = []
     for n, s in shapes:
         s.translate(V(x + s.BoundBox.XLength / 2, 0, 0))      # left to right, centred on the bed
         x += s.BoundBox.XLength + GAP
@@ -82,8 +224,6 @@ for plate, items in PLATES:
         # Drop on to the bed from the MESH, not the shape: OCC's bounding box disagreed with the
         # tessellation and left the front shell floating 0.5 mm over the plate.
         msh.translate(0, 0, -msh.BoundBox.ZMin)
-        m = doc.addObject("Mesh::Feature", f"plate_{n}")
-        m.Mesh = msh
         b = msh.BoundBox
         state = "solid" if msh.isSolid() else "NOT a closed solid"
         print(f"PLATE {plate}: {n:12s} {b.XLength:6.1f} x {b.YLength:6.1f} x {b.ZLength:5.1f} mm, "
@@ -94,13 +234,12 @@ for plate, items in PLATES:
         if not msh.isSolid() or msh.hasSelfIntersections():
             raise RuntimeError(f"{n}: {state}, {len(msh.getSelfIntersections())} self-intersecting pairs, "
                                f"{msh.countComponents()} shell(s) - refusing to export")
-        meshes.append(m)
+        items.append((n, msh))
     f = os.path.join(out, f"FCI-Handheld-{plate}.3mf")
-    Mesh.export(meshes, f)
-    for m in meshes:
-        doc.removeObject(m.Name)
+    as_project = write_project(f, plate, items, filament)
     bb = [s.BoundBox for _, s in shapes]
     print(f"PLATE {plate}: footprint {max(b.XMax for b in bb) - min(b.XMin for b in bb):.0f} x "
-          f"{max(b.YMax for b in bb) - min(b.YMin for b in bb):.0f} mm -> {f} "
-          f"({os.path.getsize(f) / 1e6:.1f} MB)", flush=True)
+          f"{max(b.YMax for b in bb) - min(b.YMin for b in bb):.0f} mm, filament slot {filament}, "
+          f"{'project profile from ' + REF_PROJECT if as_project else 'PLAIN MODEL: no usable ' + REF_PROJECT}"
+          f" -> {f} ({os.path.getsize(f) / 1e6:.1f} MB)", flush=True)
 print("PLATE done", flush=True)
