@@ -47,6 +47,13 @@ LOGO_FRONT_X, LOGO_FRONT_Y = 0.0, -13.6    # its centre on the face (15 mm up fr
 LOGO_FRONT_LEN = 55.0                 # logo width across the face (75 mm grip less 10 mm each side)
 LOGO_FRONT_DEPTH = 1.2                # letters are clear this deep from the outside; the shell colour covers the rest
 LOGO_FRONT_MARGIN = 1.5               # clear back layer extends this far past the letters (light spreads in it)
+LOGO_FRONT_MIN_W = 0.42               # drop logo glyphs whose stroke is thinner than this (0 = keep the lot).
+# A 0.4 mm nozzle lays a 0.42 mm line, so anything thinner than one line cannot be printed: the slicer either
+# skips it or fills it solid, and the hole it leaves in the face can leave shell ribs too thin to exist.  That
+# is what the FCI logo did (18 of its 52 glyphs ran 0.14-0.33 mm).  This artwork is kinder - its 20 glyphs run
+# 0.59-1.05 mm with one 3.47 mm block - so at one nozzle line the filter keeps all 20 and only stands guard.
+# Raise it if a print shows thin strokes breaking up.  The threshold is in mm of printed stroke, so it
+# re-selects itself if LOGO_FRONT_LEN changes.
 # snap-in logo insert (separate clear PETG part, pushed in from inside; 1 = snap, 0 = the old two-body inlay)
 LOGO_SNAP = 1
 LOGO_INS_T = 1.5                      # insert plate thickness (under the letters)
@@ -63,6 +70,10 @@ RIM_BACK_DEPTH = 1.5                  # back rim depth from the back panel (past
 RIM_BRIDGE_Y = (-41.5, -38.5)         # y band where the back rim has a gap at the grip transition (probed 2026-10-28)
 RIM_EAR_R = 8.5                       # radius of the round rim zone around each grip ear (the screw pillar)
 RIM_BRIDGE_IN = 1.5                  # how far the back rim bridge runs into the shell (the screw pillar side)
+RIM_FIT = 0.2                        # gap between rim and shell on the faces that mate (2026-11-01): the rim and its
+                                     # recess were modelled to meet exactly, which only works in something that gives.
+                                     # A rigid rim (PLA) has to be forced in and a 2 mm wide ring cracks.  Taken off the
+                                     # inner wall and the depth shoulder only - never the outer skin, which would step.
 NAME_ON = 1                         # product name on the other grip side (0 = none)
 NAME_LINE1, NAME_LINE2 = "SAMD51", "Universal Controller"   # text (edit here)
 NAME_FONT = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
@@ -80,8 +91,13 @@ STAMP_LEN = 52.0                      # at most this long
 STAMP_H = 3.0                         # at most this tall
 STAMP_EMBOSS = 0.3                    # raised height (negative = engraved)
 CHECK_FIT = 0                         # 1 = also check every board part against the shells (slow: about 3 minutes)
+CHECK_GEOM = 1                        # 1 = BOP-check the printed solids before they are exported (slow: about a minute)
 COLOR_MODE = 2                        # 0 keep my colours, 1 standard scheme, 2 random
 FIT = 0.3
+# Text scaled to exactly its max_len lands ON its limit, so a strict < fires on floating-point noise:
+# the build stamp carries the build time, and '08:06' tripped it where '07:41' did not.  Ignore a touch
+# this small - it is a tenth of a nozzle width, far below anything the print can show.
+FIT_EPS = 0.01                        # how far text may sit outside its box before it is reported, mm
 CORNER_R = 4.0
 
 BOARD_HW, BOARD_HH = 33.0, 50.0       # half width / height of the PCB
@@ -254,6 +270,7 @@ PARAMS = [
     ("BACK_FILLET", "round on the back edge (0 = sharp)"),
     ("COLOR_MODE", "colours on rebuild: 0 keep mine, 1 standard, 2 random"),
     ("CHECK_FIT", "1 = check board parts against the shells too (slow, about 3 min); 0 = skip"),
+    ("CHECK_GEOM", "1 = BOP-check the printed solids (slow, about 1 min); 0 = skip"),
     ("LOGO_ON", "FCI logo on the grip side (1 on, 0 off)"),
     ("LOGO_SIDE", "logo side: 1 right, -1 left"),
     ("LOGO_LEN", "logo length"), ("LOGO_Y", "logo centre along the grip"),
@@ -262,12 +279,14 @@ PARAMS = [
     ("LOGO_FRONT_X", "front logo centre across the face"), ("LOGO_FRONT_Y", "front logo centre along the face"),
     ("LOGO_FRONT_LEN", "front logo length"), ("LOGO_FRONT_DEPTH", "front logo letter depth (clear from outside)"),
     ("LOGO_FRONT_MARGIN", "clear back layer margin around the front logo"),
+    ("LOGO_FRONT_MIN_W", "drop logo glyphs thinner than this stroke, mm (0 = keep all)"),
     ("LOGO_SNAP", "snap-in logo insert (1) or the old two-body inlay (0)"),
     ("LOGO_INS_T", "snap insert plate thickness"), ("LOGO_SNAP_BEAD", "snap bead outstand"),
     ("LOGO_SNAP_BEAD_H", "snap bead height"), ("LOGO_SNAP_FIT", "snap clearance per side"),
     ("LOGO_SNAP_LIP_FIT", "snap clearance per side in the narrow lip hole"),
     ("LOGO_SNAP_LIP_Z", "snap lip underside above the inside face"), ("LOGO_SNAP_LIP_T", "snap lip thickness"),
     ("RIM_ON", "colour rim round the front face and back panel edges (1 on, 0 off)"),
+    ("RIM_FIT", "gap between rim and shell on the mating faces (0 = exact, as modelled before)"),
     ("RIM_W", "rim width"), ("RIM_FRONT_DEPTH", "front rim depth"), ("RIM_BACK_DEPTH", "back rim depth"),
     ("NAME_ON", "product name on the opposite grip side (1 on, 0 off)"),
     ("NAME_LEN", "name: widest line at most this long"), ("NAME_H", "name: both lines at most this tall"),
@@ -939,7 +958,8 @@ if LOGO_ON and abs(LOGO_EMBOSS) > 0.01 and os.path.exists(LOGO_FILE):
     lb = logo.BoundBox
     y_lo, y_hi = max(gy0 + CORNER_R, EAR_Y + EAR_D / 2 + 1.0), FLARE_Y0 - 1.0
     z_lo, z_hi = SPLIT_Z + 0.5, Z_OUT_TOP - FACE_FILLET - 0.3
-    if lb.YMin < y_lo or lb.YMax > y_hi or lb.ZMin < z_lo or lb.ZMax > z_hi:
+    if (lb.YMin < y_lo - FIT_EPS or lb.YMax > y_hi + FIT_EPS
+            or lb.ZMin < z_lo - FIT_EPS or lb.ZMax > z_hi + FIT_EPS):
         msg = (f"WARNING: logo runs off the flat side (fits Y {y_lo:.1f}..{y_hi:.1f}, Z {z_lo:.1f}..{z_hi:.1f};"
                f" logo is Y {lb.YMin:.1f}..{lb.YMax:.1f}, Z {lb.ZMin:.1f}..{lb.ZMax:.1f})\n")
         print(msg, end=""); App.Console.PrintWarning(msg)
@@ -958,8 +978,31 @@ if LOGO_FRONT_ON and os.path.exists(LOGO_FRONT_FILE):
     sc2 = LOGO_FRONT_LEN / art2.BoundBox.YLength
     m_sc = App.Matrix(); m_sc.scale(sc2, sc2, sc2)
     m_face = App.Matrix(0, 1, 0, 0,  0, 0, 1, 0,  1, 0, 0, 0)    # art (x raise, y along, z up) -> face (x across, y up, z out)
-    flat = [poly_face(f.transformed(m_sc)).transformGeometry(m_face) for f in art2.Faces
-            if f.Surface.__class__.__name__ == "Plane" and f.BoundBox.XLength < 1e-6]
+    # Polygonise in the FINAL frame.  poly_face(...).transformGeometry(...) rebuilds the polygon's lines
+    # and leaves each wire only approximately closed, which the mitred offset below rejects outright
+    # ("Wire is not closed"); the old arc join silently tolerated it and produced crossing arcs instead.
+    art_faces = [f.transformed(m_sc).transformGeometry(m_face) for f in art2.Faces
+                 if f.Surface.__class__.__name__ == "Plane" and f.BoundBox.XLength < 1e-6]
+    # Stroke width of a glyph, the way a slicer sees it: 2 x area / perimeter, which for a letterform is the
+    # mean width of its strokes.  Anything under LOGO_FRONT_MIN_W goes, it and its hole in the shell both.
+    def glyph_w(f):
+        per = sum(w.Length for w in f.Wires)
+        return 2.0 * f.Area / per if per else 0.0
+    keep = [f for f in art_faces if LOGO_FRONT_MIN_W <= 0 or glyph_w(f) >= LOGO_FRONT_MIN_W]
+    if not keep:
+        raise RuntimeError(f"no logo glyph has a {LOGO_FRONT_MIN_W} mm stroke - lower LOGO_FRONT_MIN_W")
+    if len(keep) < len(art_faces):
+        ws = sorted(glyph_w(f) for f in art_faces)
+        App.Console.PrintMessage(
+            f"Bioresonator handheld: front logo keeps {len(keep)} of {len(art_faces)} glyphs, the ones with a "
+            f"stroke of {LOGO_FRONT_MIN_W:g} mm or more (thinnest kept {min(glyph_w(f) for f in keep):.2f}, "
+            f"thickest dropped {max(glyph_w(f) for f in art_faces if glyph_w(f) < LOGO_FRONT_MIN_W):.2f}, "
+            f"artwork range {ws[0]:.2f}..{ws[-1]:.2f} mm)\n")
+    else:
+        App.Console.PrintMessage(
+            f"Bioresonator handheld: front logo keeps all {len(keep)} glyphs (every stroke is "
+            f"{min(glyph_w(f) for f in keep):.2f} mm or more, threshold {LOGO_FRONT_MIN_W:g})\n")
+    flat = [poly_face(f) for f in keep]
     lb = Part.makeCompound(flat).BoundBox
     if LOGO_SNAP:
         z_lip_b = Z_IN_TOP + LOGO_SNAP_LIP_Z
@@ -1061,7 +1104,8 @@ def side_text(lines, ratio, side, x_wall, y, z, max_len, max_h, emboss, fit, lab
     solid.translate(V(side * (x_wall - (0.05 if emboss > 0 else abs(emboss))), y, z))
     sb = solid.BoundBox
     (y_lo, y_hi), (z_lo, z_hi) = fit
-    if sb.YMin < y_lo or sb.YMax > y_hi or sb.ZMin < z_lo or sb.ZMax > z_hi:
+    if (sb.YMin < y_lo - FIT_EPS or sb.YMax > y_hi + FIT_EPS
+            or sb.ZMin < z_lo - FIT_EPS or sb.ZMax > z_hi + FIT_EPS):
         msg = (f"WARNING: {label} runs off the flat side (fits Y {y_lo:.1f}..{y_hi:.1f}, Z {z_lo:.1f}..{z_hi:.1f};"
                f" it is Y {sb.YMin:.1f}..{sb.YMax:.1f}, Z {sb.ZMin:.1f}..{sb.ZMax:.1f})\n")
         print(msg, end=""); App.Console.PrintWarning(msg)
@@ -1427,12 +1471,33 @@ if RIM_ON and RIM_W > 0:
         ear_zone = back.common(cyl(x, y, Z_OUT_BOT - 2, zb, RIM_EAR_R))
         bridge = ear_zone if bridge is None else bridge.fuse(ear_zone).removeSplitter()
     bridge = back.common(bridge).removeSplitter()          # only the part that sits on the shell (no stub past the wall)
-    rim_front = front.common(band_f).removeSplitter()
-    rim_back = back.common(band_b).fuse(bridge).removeSplitter()
+    # The SHELL keeps the full-size recess; the RIM is taken from a band RIM_FIT smaller on the two faces
+    # that mate - the inner wall and the depth shoulder.  The outer skin and the outer face are untouched,
+    # so the rim still finishes flush; shrink those and you get a visible step all the way round.
+    if RIM_FIT > 0:
+        ring_fit = outer_face.makeOffset2D(-(RIM_W - RIM_FIT), join=0)
+        band_f_fit = prism(outer_face, zf + RIM_FIT, Z_OUT_TOP + 1).cut(prism(ring_fit, zf - 1, Z_OUT_TOP + 2))
+        band_b_fit = prism(outer_face, Z_OUT_BOT - 1, zb - RIM_FIT).cut(prism(ring_fit, Z_OUT_BOT - 2, zb + 1))
+        bridge_fit = None
+        for x, y in EAR_BOSSES:                  # cyl() takes a DIAMETER, so a RIM_FIT gap costs twice that
+            ez = back.common(cyl(x, y, Z_OUT_BOT - 2, zb - RIM_FIT, max(1.0, RIM_EAR_R - 2 * RIM_FIT)))
+            bridge_fit = ez if bridge_fit is None else bridge_fit.fuse(ez).removeSplitter()
+        bridge_fit = back.common(bridge_fit).removeSplitter()
+    else:
+        band_f_fit, band_b_fit, bridge_fit = band_f, band_b, bridge
+    rim_front = front.common(band_f_fit).removeSplitter()
+    rim_back = back.common(band_b_fit).fuse(bridge_fit).removeSplitter()
     front = front.cut(band_f).removeSplitter()
     back = back.cut(band_b).cut(bridge).removeSplitter()
     App.Console.PrintMessage(f"Bioresonator handheld: edge rims {RIM_W:g} mm wide, front {RIM_FRONT_DEPTH:g} deep "
                              f"({len(rim_front.Solids)} piece), back {RIM_BACK_DEPTH:g} deep ({len(rim_back.Solids)} piece)\n")
+    # RIM_FIT only works if makeOffset2D actually shrank the ring; that call fails quietly on some shapes
+    # and would hand back an exact-fit rim.  The bands are what the rim is cut from, so compare those.
+    for _rn, _fit, _full in (("front", band_f_fit, band_f), ("back", band_b_fit, band_b)):
+        _pc = 100.0 * (1.0 - _fit.Volume / _full.Volume) if _full.Volume else 0.0
+        _ok = "ok" if (RIM_FIT == 0 or _pc > 1.0) else "PROBLEM: the offset did not shrink it - rim is still exact-fit"
+        App.Console.PrintMessage(f"Bioresonator handheld: {_rn} rim band {_fit.Volume:.0f} of {_full.Volume:.0f} mm^3, "
+                                 f"{_pc:.1f}% taken off for clearance (RIM_FIT {RIM_FIT:g}) {_ok}\n")
 
 o_back = add("Back_Shell", back, (0.15, 0.15, 0.17))
 o_front = add("Front_Shell", front, (0.10, 0.45, 0.85), 0)
@@ -1548,6 +1613,25 @@ v = front.common(back).Volume
 if v > 0.01:
     msg = f"INTERFERENCE Front_Shell x Back_Shell: {v:.2f} mm^3"
     print(msg); App.Console.PrintWarning(msg + "\n")
+# Are the solids we just built actually sound?  isValid(), isClosed() and "1 solid" all pass on a shell whose
+# own faces cross each other - that is how the logo letters' self-intersecting offset got as far as the
+# slicer, which resolved inside from outside differently layer by layer and printed holes and blobs.  Only
+# the BOP check sees it: this is Part -> Check geometry with "Run BOP check" ticked, which is not the default.
+bad_geom = 0
+for nm, sh in ((("Front_Shell", front), ("Back_Shell", back), ("Button_Plunger", plunger),
+                ("Logo_Inlay", logo_inlay), ("Front_Rim", rim_front), ("Back_Rim", rim_back))
+               if CHECK_GEOM else ()):
+    if sh is None:
+        continue
+    try:
+        sh.check(True)
+    except Exception as exc:
+        bad_geom += 1
+        msg = (f"WARNING: {nm} fails the geometry check with {str(exc).count('Error in')} BOP error(s)"
+               f" - fix it before exporting, a plate sliced from this prints holes\n")
+        print(msg, end=""); App.Console.PrintError(msg)
+print(f"geometry check: {bad_geom} of the printed parts have BOP errors" if CHECK_GEOM
+      else "geometry check skipped (CHECK_GEOM = 0)")
 print(f"Screw boss fins: {n_fins} triangle fins ({GUSSET_L:g} long x {GUSSET_H:g} high x {GUSSET_T:g} thick) at the base of {len(HEAD_BOSSES + EAR_BOSSES)} bosses" if GUSSET_ON else "Screw boss fins: off")
 if RJ_ON:
     print(f"RJ12 jack: front face {'flush with' if RJ_FACE_OUT < 0.05 else str(round(RJ_FACE_OUT, 2)) + ' mm out of'} the end wall; {rj_collar_note}; wall slot {RJ_SLOT_W:.2f} x {RJ_SLOT_H:.2f} mm")

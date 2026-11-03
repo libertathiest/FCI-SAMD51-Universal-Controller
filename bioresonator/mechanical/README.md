@@ -26,6 +26,21 @@ NURBS like the FCI export; its face check reports 634 faces (the FCI front shell
 Display mount (2026-10-31): the snap clips are gone and the display now screws to four bosses with ribs,
 the same code and numbers as the FCI handheld (`DISP_SCREW_*`, `DISP_PILOT_*`, `DISP_RIB_*`).
 
+Checks from the FCI build ported in (2026-11-03), which this copy predated:
+- `CHECK_GEOM` - BOP-checks every printed solid at the end of the build. A shell whose own faces cross each
+  other passes `isValid()`, `isClosed()` and "1 solid"; only the BOP check sees it, and it is what caught the
+  FCI logo's self-intersecting letter offsets before they reached the slicer. Reports 0 errors here.
+- `FIT_EPS` (0.01 mm) - text scaled to exactly its box lands ON the limit, so the old strict `<` fired on
+  floating-point noise. The build stamp tripped it at one build time and not the next.
+- `LOGO_FRONT_MIN_W` (0.42 mm, one nozzle line) - drops logo glyphs too thin to print. This artwork's 20
+  glyphs run 0.59-1.05 mm with one 3.47 mm block, so nothing is dropped; the FCI logo lost 18 of 52. It
+  stands guard if the artwork changes.
+- `RIM_FIT` (0.2 mm) - the rim and its recess were modelled to meet exactly, which only works in something
+  that gives; a rigid 2 mm PLA ring has to be forced in and cracks. Taken off the inner wall and the depth
+  shoulder only, never the outer skin. Reports 15.3% off the front band and 17.1% off the back.
+- The front logo is now polygonised in its FINAL frame, not before the transform. The old order left each
+  wire only approximately closed, which is what made the FCI letter offsets cross themselves.
+
 Built headless in FreeCAD 1.x with no errors. Output: `BioResonator-Handheld.FCStd` (95.0 x 169.2 x 33.8 mm).
 Not yet checked by eye or printed.
 
@@ -35,4 +50,7 @@ Not yet checked by eye or printed.
 - Display: the generator's screen shows fork, on/off and volume; check the window size.
 - Encoder/plunger: keep as-is or change the controls.
 - Name and stamp text on the case.
-- Export: STEP only at the end, as with the handheld.
+- Export: STEP only at the end, as with the handheld.  The STEP files are from 2026-10-31 03:36 and the
+  model has been rebuilt since; re-run `export_bioresonator.py` before printing anything.
+- Bambu plates: no `export_bambu_plates.py` equivalent here yet (the FCI one writes real Studio project
+  files, so plates open with the A1 profile instead of "invalid config, load geometry data only").
