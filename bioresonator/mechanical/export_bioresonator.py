@@ -50,9 +50,12 @@ def write_step(shape, f):
 
 
 for o in parts:
-    # front shell as NURBS: the plain STEP re-reads with 0 solids (open shells, bad faces)
-    shape = o.Shape.toNurbs() if o.Name == "Front_Shell" else o.Shape
-    write_step(shape, os.path.join(out, f"BioResonator-Handheld-{o.Name}.step"))
+    # The front shell used to need toNurbs() here, because the plain STEP re-read with 0 solids.  That was
+    # the logo letters' offset crossing itself, fixed in build_bioresonator.py (2026-11-03); the plain shell
+    # now round-trips as one closed solid, volume-exact to four decimals, with 4 of its 2415 faces failing
+    # the per-face check.  toNurbs re-fitted every face into a spline and handed the file back with 631
+    # failing faces and 1267 BOP errors on the solid.  Write the exact solid.
+    write_step(o.Shape, os.path.join(out, f"BioResonator-Handheld-{o.Name}.step"))
 
 # display test coupon: just the head of the front half - window, bevel, polycarbonate pocket,
 # rails and the four display screw bosses.  Prints face-down, quickly.

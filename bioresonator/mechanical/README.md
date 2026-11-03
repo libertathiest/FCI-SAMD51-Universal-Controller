@@ -19,9 +19,15 @@ Variant changes made (2026-10-28):
 - Sheet values `AUX_X` 25 and `AUX_Z_OFFSET` 0 are migrated to the new values.
 - Logo: not changed yet (the user will send more).
 
-Export (2026-10-31): `export_bioresonator.py` now writes every print part (shells, plunger, rims, logo inlay,
-assembly, display coupon), STEP only. All read back as one closed solid each. The front shell is written as
-NURBS like the FCI export; its face check reports 634 faces (the FCI front shell reports 528) but it meshes closed.
+Export: `export_bioresonator.py` writes every print part (shells, plunger, rims, logo inlay, assembly,
+display coupon), STEP only. All read back as one closed solid each.
+
+The front shell is no longer converted with `toNurbs()` (2026-11-03). That was a workaround for the plain
+STEP re-reading with 0 solids, and the cause of that was the logo letters' self-crossing offset, fixed in the
+build the same day. Writing the exact solid instead: 4 of its 2415 faces fail the per-face check, where
+toNurbs gave 631 failing faces and 1267 BOP errors on the solid, and the file came down from 14.0 to 12.7 MB.
+The round trip is volume-exact to four decimals (52534.0 mm3) and meshes as one closed shell with no
+self-intersections. The FCI export dropped the same workaround for the same reason.
 
 Display mount (2026-10-31): the snap clips are gone and the display now screws to four bosses with ribs,
 the same code and numbers as the FCI handheld (`DISP_SCREW_*`, `DISP_PILOT_*`, `DISP_RIB_*`).
@@ -50,7 +56,5 @@ Not yet checked by eye or printed.
 - Display: the generator's screen shows fork, on/off and volume; check the window size.
 - Encoder/plunger: keep as-is or change the controls.
 - Name and stamp text on the case.
-- Export: STEP only at the end, as with the handheld.  The STEP files are from 2026-10-31 03:36 and the
-  model has been rebuilt since; re-run `export_bioresonator.py` before printing anything.
 - Bambu plates: no `export_bambu_plates.py` equivalent here yet (the FCI one writes real Studio project
   files, so plates open with the A1 profile instead of "invalid config, load geometry data only").
