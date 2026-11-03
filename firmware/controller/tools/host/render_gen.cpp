@@ -3,6 +3,8 @@
 #include "ui.h"
 #include "gen_engine.h"
 #include <string>
+#include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -16,6 +18,7 @@ void start() { on = true; } void stop() { on = false; } bool running() { return 
 const char *waveName(Wave) { return "SINE"; }
 }
 namespace board {                                  // settings kept in RAM
+void led(Rgb) {}
 static Settings s;
 Settings &settings() { return s; }
 void saveSettings() {}
@@ -49,11 +52,58 @@ int main(int argc, char **argv) {
   ui::begin(); ui::flushAll();
   app.enter(); step(200); S("gen_1_fork");
   turn(1); turn(1); step(100); S("gen_2_fork_chosen");
-  press(); step(100); S("gen_3_on");
+  assert(!gen::running());
+  press(); assert(!gen::running());
+  float previousHz = gen::hz;
+  turn(1); assert(gen::hz == previousHz); // short press selects volume
+  app.input({board::EV_LONG,0,0,0});
+  turn(1); assert(gen::hz != previousHz && !gen::running());
+  auto panel = [&]() { app.input({board::EV_PANEL,0,0,0}); step(100); };
+  panel(); assert(gen::running()); S("gen_3_on");
   turn(-1); step(100); S("gen_4_on_other_fork");
   press(); step(100); S("gen_5_volume");
   for (int i = 0; i < 30; i++) turn(1);
   step(100); S("gen_6_volume_up");
-  press(); step(100); S("gen_7_stopped");
+  press(); assert(gen::running());
+  app.input({board::EV_SELECT,0,0,0}); app.input({board::EV_LONG,0,0,0});
+  previousHz = gen::hz; turn(1);
+  assert(gen::hz != previousHz && gen::running()); // long press selects frequency while playing
+  press(); previousHz = gen::hz; turn(1);
+  assert(gen::hz == previousHz && gen::running());
+  press(); previousHz = gen::hz; turn(1);
+  assert(gen::hz != previousHz && gen::running()); // short press exits volume
+  press(); previousHz = gen::hz; turn(1);
+  assert(gen::hz == previousHz && gen::running()); // next short press returns to volume
+  step(10000); assert(gen::running());
+  panel(); assert(!gen::running()); S("gen_7_stopped");
+  press(); turn(1); assert(!gen::running());
+  panel(); assert(gen::running()); panel(); assert(!gen::running());
+  assert(app.atTop && !app.atTop());
+  app.input({board::EV_LONG,0,0,0});
+  previousHz = gen::hz;
+  app.input({board::EV_FINE,1,1,3});
+  assert(fabsf(gen::hz - previousHz - 0.1f) < 0.001f);
+  previousHz = gen::hz;
+  app.input({board::EV_TURN,1,1,3}); assert(gen::hz == previousHz); // no double counting
+  app.input({board::EV_FINE,8,1,50}); assert(fabsf(gen::hz - previousHz - 80.0f) < 0.001f);
+  app.input({board::EV_FINE,32767,4095,50}); assert(gen::hz == gen::MAX_HZ);
+  S("gen_continuous_max");
+  app.input({board::EV_FINE,-32767,-4095,50}); assert(gen::hz == gen::MIN_HZ);
+  S("gen_continuous_min");
+  app.input({board::EV_LONG,0,0,0}); // continuous -> fixed, without needing a turn
+  assert(gen::hz > gen::MIN_HZ);
+  previousHz = gen::hz;
+  app.input({board::EV_FINE,1,1,3}); assert(gen::hz == previousHz);
+  app.input({board::EV_LONG,0,0,0}); // fixed -> continuous
+  app.input({board::EV_FINE,-32767,-4095,50}); assert(gen::hz == gen::MIN_HZ);
+  app.leave(); assert(!gen::running());
+  app.enter(); assert(gen::hz == gen::MIN_HZ && !gen::running());
+  turn(1); assert(gen::hz != gen::MIN_HZ); // choosing preset exits custom frequency
+  app.leave();
+  puts("PASS: panel latch, knob independence, persistent output, short-press volume, long-press frequency, stop and restart");
+  for (unsigned i = 0; i < 10; ++i) {
+    board::settings().genTitle = i; app.enter(); step(100);
+    char name[32]; snprintf(name, sizeof name, "preset_%u", i); S(name); app.leave();
+  }
   return 0;
 }

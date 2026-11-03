@@ -13,9 +13,11 @@
 #include "ui.h"
 #include "fetch_proto.h"
 
-static const App *const PRODUCTS[] = { &appFs10, &appSt51, &appGenerator, &appRs485, &appHart, &appService };
+static const App *const PRODUCTS[] = { &appFs10, &appSt51, &appRs485, &appHart, &appService, &appGenerator };
 constexpr uint8_t N_PRODUCTS = sizeof PRODUCTS / sizeof PRODUCTS[0];
-constexpr uint8_t SERVICE_INDEX = N_PRODUCTS - 1;
+// Preserve existing saved product IDs independently of display order.
+static const uint8_t PRODUCT_IDS[] = { 0, 1, 3, 4, 5, 2 };
+constexpr uint8_t SERVICE_INDEX = 4;
 
 static const char *names[N_PRODUCTS];
 static ui::Menu menu = { names, N_PRODUCTS, 0, 0, true, 0 };   // blue selection; only the title bar is orange
@@ -31,8 +33,8 @@ static void showMenu() {
 
 static void start(uint8_t i) {
   active = PRODUCTS[i];
-  if (i != SERVICE_INDEX && board::settings().product != i) {
-    board::settings().product = i;
+  if (i != SERVICE_INDEX && board::settings().product != PRODUCT_IDS[i]) {
+    board::settings().product = PRODUCT_IDS[i];
     board::saveSettings();
   }
   ui::clear();
@@ -170,15 +172,34 @@ void setup() {
   splashAnimate();                            // stays on the title until the knob or a button moves
 
   uint8_t p = board::settings().product;
-  if (p < N_PRODUCTS && p != SERVICE_INDEX) { menu.selected = p; start(p); }
-  else showMenu();
+  for (uint8_t i = 0; i < N_PRODUCTS; ++i) {
+    if (PRODUCT_IDS[i] == p && i != SERVICE_INDEX) {
+      menu.selected = i; start(i); return;
+    }
+  }
+  showMenu();
 }
 
 void loop() {
   board::service();
 
+  // Hidden developer exit; normal panel operation remains output ON/OFF.
+  static bool developerHold = false;
+  static uint32_t developerSince = 0;
+  if (active == &appGenerator && board::knobDown() && board::panelDown()) {
+    if (!developerHold) { developerHold = true; developerSince = millis(); }
+    if ((uint32_t)(millis() - developerSince) >= 5000) {
+      stop(); // ramps out audio before opening the product menu
+      board::beep(900, 60);
+      showMenu();
+      developerHold = false;
+    }
+  } else developerHold = false;
+
   board::Event e;
   while ((e = board::nextEvent()).type != board::EV_NONE) {
+    // Generator owns normal controls; only the five-second hold above exits.
+    if (active == &appGenerator) { active->input(e); continue; }
     if (e.type == board::EV_SELECT) {          // knob + panel held: product menu
       stop();
       board::beep(900, 60);

@@ -9,11 +9,47 @@ namespace {
 
 constexpr uint16_t GOLD = 0xFFE0, NAVY = 0x018B;
 
-enum Page { PAGE_MENU, PAGE_MONITOR, PAGE_PORT_INFO, PAGE_TRANSMIT, PAGE_SELF, PAGE_EXTERNAL };
+enum Page { PAGE_MENU, PAGE_MONITOR, PAGE_PORT_INFO, PAGE_TRANSMIT, PAGE_SELF, PAGE_EXTERNAL, PAGE_ST80 };
 Page page = PAGE_MENU;
 uint8_t menuSel = 0;
-const char *const choices[] = {"Receive monitor", "Port settings / pins", "TX 0x55 burst", "Local self-echo", "External echo"};
+const char *const choices[] = {"Receive monitor", "Port settings / pins", "TX 0x55 burst", "Local self-echo", "External echo", "ST80 Modbus read"};
 const uint8_t pattern[] = {0x55, 0xAA, 0x00, 0xFF, 0x46, 0x43, 0x49, 0x0D};
+// Modbus single-shot FC03: slave 1, public registers 4101-4102 (PDU start 4100).
+// FCI manual Table 20 and zero-based note p73; Table 24 already uses 4100.
+// Never sends writes; bus must have no other master.
+uint8_t mbRx[32] = {}, mbLen = 0;
+uint32_t mbTx = 0, mbValid = 0, mbCrcBad = 0;
+bool mbPending = false, mbOverflow = false;
+uint32_t mbLastUs = 0, mbLostStart = 0;
+uint8_t mbSavedBaud = 3, mbSavedFmt = rs485::F_8N1;
+// RX timestamps mark character completion: 1.5 idle characters plus one received character.
+constexpr uint32_t MB_FRAME_US = 4011, MB_CHAR_GAP_US = 2865;
+char mbStatus[44] = "Hold to read flow registers";
+uint16_t modbusCrc(const uint8_t *data, unsigned len) {
+  uint16_t crc = 0xFFFF;
+  for (unsigned i = 0; i < len; ++i) {
+    crc ^= data[i];
+    for (unsigned b = 0; b < 8; ++b) crc = (crc & 1) ? (crc >> 1) ^ 0xA001 : crc >> 1;
+  }
+  return crc;
+}
+void mbFinish() {
+  mbPending = false;
+  if (mbOverflow || rs485::stats().lost != mbLostStart || mbLen < 5) { snprintf(mbStatus, sizeof mbStatus, "Bad length: %u", mbLen); return; }
+  uint16_t crc = modbusCrc(mbRx, mbLen - 2);
+  if (mbRx[mbLen - 2] != (uint8_t)crc || mbRx[mbLen - 1] != (uint8_t)(crc >> 8)) {
+    ++mbCrcBad; snprintf(mbStatus, sizeof mbStatus, "CRC error (%u bytes)", mbLen); return;
+  }
+  if (mbRx[0] != 1) { snprintf(mbStatus, sizeof mbStatus, "Wrong slave: %u", mbRx[0]); return; }
+  if (mbLen == 5 && mbRx[1] == 0x83) {
+    snprintf(mbStatus, sizeof mbStatus, "Modbus exception: %02X", mbRx[2]); return;
+  }
+  if (mbLen != 9 || mbRx[1] != 3 || mbRx[2] != 4) {
+    snprintf(mbStatus, sizeof mbStatus, "Unexpected reply (%u bytes)", mbLen); return;
+  }
+  ++mbValid;
+  snprintf(mbStatus, sizeof mbStatus, "PASS: flow registers received");
+}
 uint8_t echoed = 0;
 bool testing = false, mismatch = false;
 uint32_t testStart = 0;
@@ -101,10 +137,10 @@ void drawDiagnostic() {
   ui::tft.fillRect(0, 27, ui::W, ui::STATUS_Y - 27, ui::BG);
   char b[80];
   if (page == PAGE_MENU) {
-    for (uint8_t i = 0; i < 5; ++i) {
+    for (uint8_t i = 0; i < 6; ++i) {
       bool selected = i == menuSel;
-      ui::tft.fillRoundRect(6, 33 + 34*i, 306, 29, 4, selected ? GOLD : ui::PANEL);
-      ui::put(ui::FNT_TEXTB, 14, 33 + 34*i, 287, 29, choices[i], selected ? ui::BG : ui::FG);
+      ui::tft.fillRoundRect(6, 32 + 29*i, 306, 26, 4, selected ? GOLD : ui::PANEL);
+      ui::put(ui::FNT_TEXTB, 14, 32 + 29*i, 287, 26, choices[i], selected ? ui::BG : ui::FG);
     }
     ui::status("Turn: select  Push: open  Red: exit");
     return;
@@ -120,6 +156,18 @@ void drawDiagnostic() {
     row(3, "DE / /RE", "PA05 / PA04");
     note("J11: check A/B and termination", ui::DIM);
     ui::status("Turn: change  Push: field  Red: back");
+    return;
+  }
+  if (page == PAGE_ST80) {
+    frame("ST80 Modbus RTU - read only");
+    row(0, "Slave / port", "1 / 9600 8E1");
+    row(1, "Function", "03  read holding");
+    row(2, "Registers", "4101 - 4102");
+    snprintf(b, sizeof b, "%lu/%lu/%lu", (unsigned long)mbTx,
+             (unsigned long)mbValid, (unsigned long)mbCrcBad);
+    row(3, "TX / OK / CRC", b);
+    note(mbStatus, strncmp(mbStatus, "PASS", 4) == 0 ? ui::OK : ui::FG);
+    ui::status("Hold: read once  Red: back");
     return;
   }
   frame(page == PAGE_TRANSMIT ? choices[2] : page == PAGE_SELF ? choices[3] : choices[4]);
@@ -176,19 +224,31 @@ void draw() {
 }
 
 void enter() {
-  page = PAGE_MENU; testing = false;
+  page = PAGE_MENU; testing = false; mbPending = false;
   clearAll();
   lastRxMs = 0; lastRateMs = millis();
   startRx();
   draw();
 }
 
-void leave() { rs485::end(); }
+void leave() {
+  rs485::end(); mbPending = false;
+  if (page == PAGE_ST80) { baudIdx = mbSavedBaud; fmt = mbSavedFmt; }
+}
 
 void run() {
   rs485::poll();
   rs485::Byte b;
   for (unsigned drained = 0; drained < 256 && rs485::read(b); ++drained) {
+    if (mbPending && page == PAGE_ST80 && mbLen &&
+        (uint32_t)(b.us - mbLastUs) >= MB_FRAME_US) mbFinish();
+    if (mbPending && page == PAGE_ST80) {
+      if (mbLen && (uint32_t)(b.us - mbLastUs) > MB_CHAR_GAP_US) mbOverflow = true;
+      mbLastUs = b.us;
+      if (mbLen < sizeof mbRx) mbRx[mbLen++] = b.data;
+      else mbOverflow = true;
+      if (b.err) mbOverflow = true;
+    }
     if (testing && page != PAGE_TRANSMIT) {
       if (echoed >= sizeof pattern || b.data != pattern[echoed] || b.err) mismatch = true;
       if (echoed < 255) ++echoed;
@@ -204,6 +264,16 @@ void run() {
   if (cur.len && (uint32_t)(micros() - lastByteUs) > gapUs) finishFrame();    // the gap has passed: the frame is complete
 
   uint32_t now = millis();
+  if (mbPending && page == PAGE_ST80) {
+    // Frame boundaries use captured byte times, even when display work delays draining.
+    if (mbLen && (uint32_t)(micros() - mbLastUs) >= MB_FRAME_US) {
+      mbFinish(); dirty = true;
+    } else if (now - testStart > 1000) {
+      mbPending = false;
+      snprintf(mbStatus, sizeof mbStatus, "Timeout (%u bytes)", mbLen);
+      dirty = true;
+    }
+  }
   if (testing) {
     if (rs485::txState() == rs485::TX_TIMEOUT) { result = "TX timeout - reopen screen to retry"; testing = false; }
     else if (rs485::txState() == rs485::TX_DONE && page == PAGE_TRANSMIT) { result = "TX complete - driver off"; testing = false; }
@@ -230,15 +300,46 @@ bool atTop() { return page == PAGE_MENU; }
 
 void input(board::Event e) {
   if (e.type == board::EV_PANEL) {
-    rs485::end(); testing = false; page = PAGE_MENU; startRx(); dirty = true; return;
+    rs485::end(); testing = false; mbPending = false;
+    if (page == PAGE_ST80) { baudIdx = mbSavedBaud; fmt = mbSavedFmt; }
+    page = PAGE_MENU; startRx(); dirty = true; return;
   }
   if (page == PAGE_MENU) {
-    if (e.type == board::EV_TURN) menuSel = (menuSel + (e.clicks > 0 ? 1 : 4)) % 5;
+    if (e.type == board::EV_TURN) menuSel = (menuSel + (e.clicks > 0 ? 1 : 5)) % 6;
     if (e.type == board::EV_PRESS) {
       page = (Page)(menuSel + 1); result = "Ready - driver off";
+      if (page == PAGE_ST80) { mbSavedBaud = baudIdx; mbSavedFmt = fmt; baudIdx = 3; fmt = rs485::F_8E1; mbPending = false;
+        strcpy(mbStatus, "Hold to read flow registers"); }
       startRx(); clearAll();
     }
     dirty = true; return;
+  }
+  if (page == PAGE_ST80) {
+    if (e.type == board::EV_LONG && !mbPending) {
+      // Public register 4101 -> on-wire address 4100 (0x1004).
+      uint8_t request[8] = {1, 3, 0x10, 0x04, 0, 2, 0, 0};
+      uint16_t crc = modbusCrc(request, 6);
+      request[6] = (uint8_t)crc; request[7] = (uint8_t)(crc >> 8);
+      // Empty queued receive data from any previous test.
+      rs485::Byte discard;
+      while (rs485::read(discard)) {}
+      if (!rs485::send(request, sizeof request, false)) {
+        strcpy(mbStatus, "Not sent: bus busy");
+      } else {
+        // Continuous DRE servicing prevents illegal intra-frame RTU gaps.
+        // Bounded driver watchdog prevents an infinite loop on UART failure.
+        while (rs485::txState() == rs485::TX_BUSY) rs485::poll();
+        if (rs485::txState() == rs485::TX_TIMEOUT) {
+          strcpy(mbStatus, "TX timeout; reopen menu");
+        } else {
+          ++mbTx; mbLen = 0; mbOverflow = false; mbPending = true;
+          mbLostStart = rs485::stats().lost;
+          testStart = millis(); strcpy(mbStatus, "Waiting for ST80 reply...");
+        }
+      }
+      dirty = true;
+    }
+    return;
   }
   if (page == PAGE_TRANSMIT || page == PAGE_SELF || page == PAGE_EXTERNAL) {
     if (e.type == board::EV_LONG && !testing) {

@@ -3,6 +3,7 @@
 #include "ui.h"
 #include "rs485_rx.h"
 #include <deque>
+#include <vector>
 #include <assert.h>
 #include <string>
 #include <stdio.h>
@@ -15,7 +16,9 @@ uint32_t micros() { return g_us; }
 namespace rs485 {                                   // stand-in receiver
 static std::deque<Byte> q; static Stats st; static uint32_t baud = 9600;
 const char *formatName(Format f) { static const char *const N[] = { "8N1", "8E1", "8O1" }; return N[f]; }
-void begin(uint32_t b, Format) { baud = b; q.clear(); }
+static Format format;
+static std::vector<uint8_t> sent;
+void begin(uint32_t b, Format f) { format = f; baud = b; q.clear(); }
 static TxState tx = TX_IDLE;
 static int sends = 0, mode = 0;
 static bool echoRequested = false;
@@ -23,6 +26,8 @@ void end() { tx = TX_IDLE; }
 void poll() {}
 TxState txState() { return tx; }
 bool send(const uint8_t *data, uint8_t len, bool echo) {
+  if (mode == 5) return false;
+  sent.assign(data, data + len);
   ++sends; echoRequested = echo;
   tx = mode == 4 ? TX_TIMEOUT : TX_DONE;
   if (mode == 0 || mode == 2 || mode == 3) {
@@ -82,5 +87,45 @@ int main(int argc, char **argv) {
   }
   back(); turn(1); press(); rs485::mode = 0; hold(); assert(!rs485::echoRequested); step(2100); S("external_pass"); assert(strncmp(result, "PASS", 4) == 0);
   hold(); back(); assert(app.atTop()); app.leave(); assert(rs485::txState() == rs485::TX_IDLE);
+  app.enter(); menuSel = 5;
+  const auto oldBaud = baudIdx, oldFmt = fmt;
+  int before = rs485::sends; press(); S("st80_ready");
+  assert(page == PAGE_ST80 && rs485::baud == 9600 && rs485::format == rs485::F_8E1);
+  press(); turn(1); step(1500); assert(rs485::sends == before);
+  const uint8_t check[] = "123456789"; assert(modbusCrc(check, 9) == 0x4B37);
+  auto start = [&]() { rs485::mode = 1; hold(); assert(mbPending); };
+  auto reply = [&](std::vector<uint8_t> v, bool corrupt = false, bool uartError = false, bool gap = false) {
+    uint16_t crc = modbusCrc(v.data(), v.size());
+    v.push_back(crc & 255); v.push_back(crc >> 8);
+    if (corrupt) v.back() ^= 1;
+    for (unsigned i = 0; i < v.size(); ++i) {
+      if (gap && i == 4) g_us += 5000;
+      rs485::q.push_back({v[i], (uint8_t)(uartError && i == 2), g_us}); g_us += 1146;
+    }
+    step(10);
+  };
+  start();
+  const std::vector<uint8_t> expected = {1,3,0x10,4,0,2,129,10};
+  assert(rs485::sent == expected && !rs485::echoRequested);
+  before = rs485::sends; hold(); assert(rs485::sends == before);
+  auto valid = mbValid; reply({1,3,4,0x3f,0x80,0,0});
+  assert(!mbPending && mbValid == valid + 1); S("st80_pass");
+  step(2000); assert(rs485::sends == before);
+  start(); reply({1,0x83,2}); assert(strstr(mbStatus,"exception")); S("st80_exception");
+  start(); auto bad = mbCrcBad; reply({1,3,4,0,0,0,0},true); assert(mbCrcBad == bad + 1);
+  start(); reply({2,3,4,0,0,0,0}); assert(strstr(mbStatus,"Wrong slave"));
+  start(); reply({1,4,4,0,0,0,0}); assert(strstr(mbStatus,"Unexpected"));
+  start(); reply({1,3,2,0,0}); assert(strstr(mbStatus,"Unexpected"));
+  valid = mbValid;
+  start(); reply({1,3,4,0,0,0,0},false,true); assert(mbValid == valid);
+  start(); reply({1,3,4,0,0,0,0},false,false,true); assert(mbValid == valid);
+  start(); reply(std::vector<uint8_t>(40,0)); assert(mbValid == valid && !mbPending);
+  start(); rs485::st.lost++; reply({1,3,4,0,0,0,0}); assert(mbValid == valid);
+  start(); step(1100); assert(!mbPending && strstr(mbStatus,"Timeout")); S("st80_timeout");
+  rs485::mode = 5; before = rs485::sends; hold(); assert(!mbPending && rs485::sends == before && strstr(mbStatus,"busy"));
+  rs485::mode = 4; hold(); assert(!mbPending && strstr(mbStatus,"TX timeout"));
+  start(); back(); assert(!mbPending && baudIdx == oldBaud && fmt == oldFmt);
+  press(); start(); app.leave(); assert(!mbPending && baudIdx == oldBaud && fmt == oldFmt);
+  puts("ST80: request CRC, port, single-shot, reply validation, exceptions, errors, timeout, busy, exit passed.");
   puts("Navigation, explicit TX, echo modes, failure paths and exit checks passed.");
 }
