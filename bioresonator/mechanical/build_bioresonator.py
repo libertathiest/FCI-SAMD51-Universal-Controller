@@ -87,8 +87,17 @@ STAMP_ON = 1                          # file name + build date/time on the head 
 STAMP_SIDE = -1                       # -1 left side of the head, +1 right
 STAMP_Y = 82.0                        # centre along the head
 STAMP_Z = 15.25                       # centre height
-STAMP_LEN = 52.0                      # at most this long
-STAMP_H = 3.0                         # at most this tall
+STAMP_LEN = 52.0                      # at most this long.  Not more: the flat band on the side of the head
+# runs Y 56..110, so 54 mm is all there is, and a 70 mm stamp hung its end glyphs over the corner round and
+# broke the front shell into 8 loose pieces.
+STAMP_LINES = 2                       # 1 = file name and build time on one line, 2 = one line each.
+# The stamp carries the file name plus the build time, and 'BioResonator-Handheld  2026-11-03 10:25' is 39
+# characters where the FCI case's is 30.  On one line in 52 mm it scaled down to about 2.2 mm tall and its
+# glyphs crowded each other close enough that the front shell meshed with 7 self-intersecting pairs - which
+# the plate exporter refuses, rightly, and which a 0.4 mm nozzle would have printed as a blob.  Two lines
+# give the longest of them 21 characters instead of 39, so the text sets at full height with room between
+# the glyphs, and the file name stays legible - which is the whole point of stamping it.
+STAMP_H = 7.0                         # both lines together at most this tall (the flat band allows 14.4)
 STAMP_EMBOSS = 0.3                    # raised height (negative = engraved)
 CHECK_FIT = 0                         # 1 = also check every board part against the shells (slow: about 3 minutes)
 CHECK_GEOM = 1                        # 1 = BOP-check the printed solids before they are exported (slow: about a minute)
@@ -297,6 +306,7 @@ PARAMS = [
     ("STAMP_SIDE", "build stamp side of the head: -1 left, 1 right"),
     ("STAMP_Y", "build stamp centre along the head"), ("STAMP_Z", "build stamp centre height"),
     ("STAMP_LEN", "build stamp at most this long"), ("STAMP_H", "build stamp at most this tall"),
+    ("STAMP_LINES", "build stamp on 1 line or 2 (2 = file name, then date/time)"),
     ("STAMP_EMBOSS", "build stamp raised height (negative = engraved)"),
     ("CORNER_R", "outside corner radius"), ("EDGE_GAP", "board edge to wall (sides)"),
     ("BOARD_END_GAP", "board connector edge to bottom wall (connectors go through the wall)"),
@@ -436,6 +446,8 @@ CHANGED = {"LOGO_ON": ((1.0,), 0.0), "LOGO_FRONT_LEN": ((40.0, 64.0, 75.0), 55.0
            # the user's measurements and decisions from 2026-10-06/07, still holding old defaults
            "DISP_GLASS_T": ((2.7,), 3.37), "DISP_AA_OFFSET_X": ((4.85,), 4.40),
            "AMP_L": ((46.0,), 47.0), "AMP_W": ((35.0,), 35.5), "AMP_Y": ((70.0,), 72.0),
+           "STAMP_LEN": ((70.0,), 52.0),          # 70 hung off the flat band, 2026-11-03
+           "STAMP_H": ((3.0,), 7.0),              # the stamp is two lines now, 2026-11-03
            "MDC_Z_OFFSET": ((0.0,), -3.0), "AUX_X": ((25.0,), 0.0), "AUX_Z_OFFSET": ((0.0,), -3.0), "OPEN_CLR_DC": ((0.75,), 0.3), "OPEN_CLR_SWITCH": ((0.5,), 0.3)}
 for name, (olds, new) in CHANGED.items():   # only rows still holding an old default
     if name in rows:
@@ -1129,9 +1141,11 @@ if NAME_ON and abs(NAME_EMBOSS) > 0.01 and have_font:
 if STAMP_ON and abs(STAMP_EMBOSS) > 0.01 and have_font:
     import datetime
     fname = os.path.splitext(os.path.basename(doc.FileName or OUT_FCSTD))[0]
-    stamp_text = f"{fname}  {datetime.datetime.now():%Y-%m-%d %H:%M}"
+    when = f"{datetime.datetime.now():%Y-%m-%d %H:%M}"
+    stamp_lines = [fname, when] if STAMP_LINES >= 2 else [f"{fname}  {when}"]
+    stamp_text = "  ".join(stamp_lines)
     side = 1 if STAMP_SIDE >= 0 else -1
-    stamp = side_text([stamp_text], 1.0, side, HEAD_HW + WALL, STAMP_Y, STAMP_Z,
+    stamp = side_text(stamp_lines, 1.0, side, HEAD_HW + WALL, STAMP_Y, STAMP_Z,
                       STAMP_LEN, STAMP_H, STAMP_EMBOSS,
                       ((FLARE_Y1 + CORNER_R, HEAD_TOP - CORNER_R), z_fit), "build stamp")
     front = front.fuse(stamp) if STAMP_EMBOSS > 0 else front.cut(stamp)

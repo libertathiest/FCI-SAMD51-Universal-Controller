@@ -55,18 +55,24 @@ plates (shells, rims, clear inlay) written as real Studio project files, so they
 instead of "invalid config, load geometry data only". REF_PROJECT points at the FCI project, since there is
 no BioResonator project saved out of Studio yet and the profile is the same either way.
 
-It will not write the shells plate yet, and it is right not to: the front shell's mesh has 7 self-intersecting
-pairs, and a plate that is not a closed solid slices into guesswork. The cause is the build stamp. All 7 sit
-on the left wall of the head at x -47.50, y 87..100, z 14.6..15.4, inside the stamp's y 56..108 band; cutting
-the raised stamp off the shell gives 0 pairs, cutting the name off the other side still gives 7. The stamp
-zone is BOP-clean as a solid, and the crossings grow with tessellation (0 pairs at angular 0.5, 7 at 0.15,
-442 at 0.05), so these are faces that very nearly touch rather than a broken solid.
+All three plates write and every part passes the exporter's mesh check as a closed solid with no
+self-intersections. Headless check: `BambuStudio --export-settings` pulls 583 config keys and
+`printer_model = 'Bambu Lab A1'` out of the shells plate, where a plain model gives an empty one.
 
-Why here and not on the FCI case: the stamp text is the file name plus the build time, and
-"BioResonator-Handheld  2026-11-03 10:25" is 39 characters against the FCI's 30, squeezed into the same
-52 mm `STAMP_LEN`. At `STAMP_H` 3.0 that string needs about 70 mm, so it was scaled down to roughly 2.2 mm
-tall and its glyphs crowd each other. Raising `STAMP_LEN` to about 70 (the head is 169 mm long) or shortening
-the stamp text would open the gaps back up. Not changed here - it is a spreadsheet value.
+Getting there took a fix to the build stamp (2026-11-03). On one line the stamp read
+"BioResonator-Handheld  2026-11-03 10:25" - 39 characters where the FCI case's is 30 - and in 52 mm it
+scaled down to about 2.2 mm tall with its glyphs crowding each other close enough that the front shell
+meshed with 7 self-intersecting pairs. The exporter refused the plate, which is what it is for; a 0.4 mm
+nozzle would have printed those glyphs as a blob anyway. All 7 sat inside the stamp's band on the left wall
+of the head, cutting the stamp off gave 0 pairs and cutting the name off the other side still gave 7, and
+the crossings grew with tessellation (0 at angular 0.5, 7 at 0.15, 442 at 0.05) - faces that nearly touch,
+not a broken solid, which is why the build's BOP check passed.
+
+Widening `STAMP_LEN` does not work: the flat band on the side of the head runs Y 56..110, so 54 mm is all
+there is, and 70 mm hung the end glyphs over the corner round and broke the front shell into 8 loose pieces.
+The fix is `STAMP_LINES = 2` - file name on one line, date and time on the next, `STAMP_H` 7.0 for the pair
+(the band allows 14.4). The longest line is 21 characters instead of 39, so the text sets at full height
+with room between the glyphs and the file name stays legible. Set `STAMP_LINES = 1` for the old one-liner.
 
 ## Still to decide
 
