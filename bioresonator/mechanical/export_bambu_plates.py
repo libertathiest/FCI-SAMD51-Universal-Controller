@@ -26,6 +26,7 @@
 # back to asking.
 
 import datetime
+import json
 import os
 import zipfile
 from xml.sax.saxutils import escape
@@ -64,14 +65,20 @@ out = os.path.dirname(doc.FileName)
 # What does break the mapping is Sync info: it REPLACES the project's filament list with whatever the
 # printer currently holds, while each object keeps pointing at its index, so index 3 stops being black.
 # Re-open the plate rather than syncing it, or re-pick the filament per object afterwards.
-PLATES = (("Shells-Black-PLA",  (("Front_Shell", True), ("Back_Shell", False)), 3),
-          ("Rims-Yellow-PLA",   (("Front_Rim", True),   ("Back_Rim", False)),   1),
+# The last item says whether the plate is written with supports on.  Only the shells need them, and only
+# for the back shell: the back rim's ear zone hands the shell's bottom 1.5 mm to the rim across a disc
+# centred on each grip-ear screw pillar, so the pillar starts 3 mm up in mid-air and Studio reports a
+# floating cantilever.  Build-plate-only tree supports cost 1.2 g and eight minutes and land on the faces
+# the rim covers, so nothing shows.  The geometry is the real culprit - the same ear zone is what bridges
+# the rim's gap at the grip transition, so it cannot simply be cut away - and this is the stopgap.
+PLATES = (("Shells-Black-PLA",  (("Front_Shell", True), ("Back_Shell", False)), 3, True),
+          ("Rims-Yellow-PLA",   (("Front_Rim", True),   ("Back_Rim", False)),   1, False),
           # The inlay is the one part that does NOT print face-down.  As modelled the plate lies flat on
           # the bed with the letters standing up, so every face is supported: the retaining bead shares
           # the first layer with the plate.  Flipped, the plate would bridge off 20 separate letter tops.
           # The cost is that the letter faces are top layers rather than plate-smooth - polish them if
           # the light looks cloudy.
-          ("Inlay-Clear-PETG",  (("Logo_Inlay", False),),                       4))
+          ("Inlay-Clear-PETG",  (("Logo_Inlay", False),),                       4, False))
 
 CONTENT_TYPES = """<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -181,10 +188,40 @@ def settings_xml(plate, items, filament):
     return "\n".join(x) + "\n"
 
 
-def write_project(path, plate, items, filament):
+SUPPORT_KEYS = {"enable_support": "1", "support_on_build_plate_only": "1"}
+
+
+def with_supports(profile):
+    """The reference profile with supports switched on, build-plate-only.
+
+    The profile already carries support_type 'tree(auto)' and support_threshold_angle '30', so these are
+    the only two keys that differ from it - the two ticked by hand in Studio's Support tab.
+
+    Setting them is not enough on its own.  Studio keeps 'different_settings_to_system', a list whose first
+    entry names the process settings that differ from the named system preset (print_settings_id, here
+    '0.20mm Standard @BBL A1'), and on load it takes anything NOT named there from that preset instead of
+    from this file.  Written without it, the file says enable_support 1 and Studio shows the box unticked.
+    So the keys are added to that list as well."""
+    try:
+        prof = json.loads(profile)
+    except ValueError:
+        return profile                      # not JSON after all: hand it on untouched rather than guess
+    prof.update(SUPPORT_KEYS)
+    diff = prof.get("different_settings_to_system")
+    if isinstance(diff, list) and diff:     # [0] is the process; the rest are the filaments and the printer
+        named = [k for k in str(diff[0]).split(";") if k]
+        named += [k for k in SUPPORT_KEYS if k not in named]
+        diff[0] = ";".join(named)
+        prof["different_settings_to_system"] = diff
+    return json.dumps(prof, indent=4).encode()
+
+
+def write_project(path, plate, items, filament, supports=False):
     """The 3MF itself.  Returns whether it carries the project profile."""
     profile = ref_member("Metadata/project_settings.config")
     app = ref_application() if profile else None
+    if profile and supports:
+        profile = with_supports(profile)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", CONTENT_TYPES)
         z.writestr("_rels/.rels", RELS)
@@ -209,7 +246,7 @@ def ready(name, flip):
     return s
 
 
-for plate, parts, filament in PLATES:
+for plate, parts, filament, supports in PLATES:
     shapes = [(n, ready(n, f)) for n, f in parts]
     widths = [s.BoundBox.XLength for _, s in shapes]
     total = sum(widths) + GAP * (len(shapes) - 1)
@@ -249,10 +286,11 @@ for plate, parts, filament in PLATES:
                                f"{msh.countComponents()} shell(s) - refusing to export")
         items.append((n, msh))
     f = os.path.join(out, f"BioResonator-Handheld-{plate}.3mf")
-    as_project = write_project(f, plate, items, filament)
+    as_project = write_project(f, plate, items, filament, supports)
     bb = [s.BoundBox for _, s in shapes]
     print(f"PLATE {plate}: footprint {max(b.XMax for b in bb) - min(b.XMin for b in bb):.0f} x "
           f"{max(b.YMax for b in bb) - min(b.YMin for b in bb):.0f} mm, filament slot {filament}, "
+          f"{'supports on, ' if supports else ''}"
           f"{'project profile from ' + REF_PROJECT if as_project else 'PLAIN MODEL: no usable ' + REF_PROJECT}"
           f" -> {f} ({os.path.getsize(f) / 1e6:.1f} MB)", flush=True)
 print("PLATE done", flush=True)
