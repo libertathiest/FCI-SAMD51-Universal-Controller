@@ -47,19 +47,19 @@ LOGO_FRONT_X, LOGO_FRONT_Y = 0.0, -13.6    # its centre on the face (15 mm up fr
 LOGO_FRONT_LEN = 55.0                 # logo width across the face (75 mm grip less 10 mm each side)
 LOGO_FRONT_DEPTH = 1.2                # letters are clear this deep from the outside; the shell colour covers the rest
 LOGO_FRONT_MARGIN = 1.5               # clear back layer extends this far past the letters (light spreads in it)
-LOGO_MARK_EMBOSS = 0.4                # the ring mark, raised this far off the front face to be inked by hand.
-# NEGATIVE engraves it that deep instead; 0 goes back to cutting it through the face as a clear window like the
+LOGO_MARK_EMBOSS = -0.4               # the ring mark, engraved this deep into the front face to be inked by hand.
+# POSITIVE raises it instead; 0 goes back to cutting it through the face as a clear window like the
 # text.  The mark is the concentric rings and the centre dot - three rings, the inner two broken at the bottom,
 # around a 7 mm disc.  In clear PETG it is a light pipe, not a logo: the pattern only reads when it is lit.
 # Inked it reads always, and the rings are 1.04 mm wide, two or three nozzle lines, so they carry ink well.
 # The text keeps the clear insert; this only takes the rings out of it.
 #
-# Which sign to use is a PRINTING decision, not a looks one.  The front shell prints face-down, so a raised
-# mark is the only thing touching the plate: the shell stands on four thin rings and the whole face bridges
-# 0.4 mm of air, which is no way to print the one surface that has to look good.  Engraved, the face lies flat
-# on the plate and the mark prints as a clean void in the first layers - and ink wipes into a groove and off
-# the surface, which is easier by hand than rolling it onto raised ribs.  Raised is kept as the default
-# because it is what was asked for; print a coupon before committing the case to it.
+# The sign is a PRINTING decision, not a looks one.  The front shell prints face-down.  Raised, the mark is
+# the only thing touching the plate: the shell stands on four thin rings and the whole face bridges 0.4 mm of
+# air, which is no way to print the one surface that has to look good.  Engraved, the face lies flat on the
+# plate and the mark prints as a clean void in the first layers; ink wipes into a groove and off the surface,
+# which by hand is easier than rolling it onto ribs.  Hence the negative default.
+# At 0.4 mm deep the groove is two layers at 0.2, so it holds ink without becoming a trench to clean.
 LOGO_FRONT_MIN_W = 0.42               # drop logo glyphs whose stroke is thinner than this (0 = keep the lot).
 # A 0.4 mm nozzle lays a 0.42 mm line, so anything thinner than one line cannot be printed: the slicer either
 # skips it or fills it solid, and the hole it leaves in the face can leave shell ribs too thin to exist.  That
@@ -461,6 +461,7 @@ CHANGED = {"LOGO_ON": ((1.0,), 0.0), "LOGO_FRONT_LEN": ((40.0, 64.0, 75.0), 55.0
            "DISP_GLASS_T": ((2.7,), 3.37), "DISP_AA_OFFSET_X": ((4.85,), 4.40),
            "AMP_L": ((46.0,), 47.0), "AMP_W": ((35.0,), 35.5), "AMP_Y": ((70.0,), 72.0),
            "STAMP_LEN": ((70.0,), 52.0),          # 70 hung off the flat band, 2026-11-03
+           "LOGO_MARK_EMBOSS": ((0.4,), -0.4),    # engraved: the face has to print flat, 2026-11-03
            "STAMP_H": ((3.0,), 7.0),              # the stamp is two lines now, 2026-11-03
            "MDC_Z_OFFSET": ((0.0,), -3.0), "AUX_X": ((25.0,), 0.0), "AUX_Z_OFFSET": ((0.0,), -3.0), "OPEN_CLR_DC": ((0.75,), 0.3), "OPEN_CLR_SWITCH": ((0.5,), 0.3)}
 for name, (olds, new) in CHANGED.items():   # only rows still holding an old default
@@ -1034,7 +1035,7 @@ if LOGO_FRONT_ON and os.path.exists(LOGO_FRONT_FILE):
     # face is the outer ring, and anything whose centre falls inside it belongs to the mark - the other two
     # rings and the dot.  The text sits well clear of that circle, so it stays with the clear insert.
     mark_flat = []
-    if LOGO_MARK_EMBOSS > 0:
+    if LOGO_MARK_EMBOSS != 0:          # raised OR engraved: either way it leaves the clear set
         big = max(flat, key=lambda f: max(f.BoundBox.XLength, f.BoundBox.YLength))
         mc = big.BoundBox.Center
         mr = max(big.BoundBox.XLength, big.BoundBox.YLength) / 2.0
@@ -1043,8 +1044,9 @@ if LOGO_FRONT_ON and os.path.exists(LOGO_FRONT_FILE):
         mark_flat = [flat[i] for i in ins]
         flat = [f for i, f in enumerate(flat) if i not in set(ins)]
         App.Console.PrintMessage(
-            f"Bioresonator handheld: front logo mark is {len(mark_flat)} face(s) raised {LOGO_MARK_EMBOSS:g} mm "
-            f"off the face for inking; {len(flat)} glyph(s) stay clear through it\n")
+            f"Bioresonator handheld: front logo mark is {len(mark_flat)} face(s) "
+            f"{'raised' if LOGO_MARK_EMBOSS > 0 else 'engraved'} {abs(LOGO_MARK_EMBOSS):g} mm for inking; "
+            f"{len(flat)} glyph(s) stay clear through the face\n")
     if LOGO_SNAP:
         z_lip_b = Z_IN_TOP + LOGO_SNAP_LIP_Z
         z_lip_t = z_lip_b + LOGO_SNAP_LIP_T
