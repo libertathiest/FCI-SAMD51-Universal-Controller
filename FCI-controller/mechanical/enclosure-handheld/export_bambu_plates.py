@@ -50,21 +50,24 @@ out = os.path.dirname(doc.FileName)
 # (object, flip): flip = turn 180 degrees about X so the printed-down face ends up on the bed.
 # The front shell and its rim print face-down; the back shell and its rim sit floor-down as modelled.
 # The last number is the filament slot the plate's parts are assigned to.
-# Filament slots follow how every one of these cases is built: the shells black, the rims yellow silk
-# and the logo inlay clear PETG (its own print run).  The numbers are the AMS slots those sit in - 1
-# black Generic PLA, 2 PLA Silk+, 3 PETG Translucent - so they hold only while the AMS is loaded that
-# way.  Studio's Sync info replaces the project's filament list with the printer's but leaves each
-# object pointing at its slot NUMBER, so a spool moved to another slot quietly sends a part to the
-# wrong material.  Check the slots against the printer before a run.
-PLATES = (("Shells-Black-PLA",  (("Front_Shell", True), ("Back_Shell", False)), 1),
-          ("Rims-Yellow-PLA",   (("Front_Rim", True),   ("Back_Rim", False)),   2),
+# Every one of these cases is built the same way: the shells black, the rims yellow silk, the logo
+# inlay clear PETG (its own print run).  The number here is NOT an AMS slot - it is the index into the
+# PROJECT's filament list, the one copied in from REF_PROJECT, which Studio writes as each object's
+# 'extruder'.  That list is 1 PLA Silk+ amber, 2 PLA Matte red, 3 Generic PLA black, 4 PETG
+# Translucent, so black is 3, yellow silk is 1 and clear PETG is 4.  Studio maps those onto the AMS
+# itself at print time (filament_map, 'Auto For Flush'), by material and colour.
+# What does break the mapping is Sync info: it REPLACES the project's filament list with whatever the
+# printer currently holds, while each object keeps pointing at its index, so index 3 stops being black.
+# Re-open the plate rather than syncing it, or re-pick the filament per object afterwards.
+PLATES = (("Shells-Black-PLA",  (("Front_Shell", True), ("Back_Shell", False)), 3),
+          ("Rims-Yellow-PLA",   (("Front_Rim", True),   ("Back_Rim", False)),   1),
           # The inlay is the one part that does NOT print face-down.  Flipped, its only contact with
           # the bed would be the three 9.3 x 1.5 mm bars, with the whole 1.5 mm plate bridging off
           # them.  As modelled every face is supported: the retaining bead shares the first layer
           # with the plate, and the step at the top of the bead faces inward, so nothing overhangs.
           # The cost is that the bars' outer faces are top layers rather than plate-smooth - polish
           # them if the light looks cloudy.
-          ("Inlay-Clear-PETG",  (("Logo_Inlay", False),),                       3))
+          ("Inlay-Clear-PETG",  (("Logo_Inlay", False),),                       4))
 
 CONTENT_TYPES = """<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
