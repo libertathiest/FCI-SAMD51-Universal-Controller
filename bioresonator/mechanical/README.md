@@ -50,6 +50,24 @@ Checks from the FCI build ported in (2026-11-03), which this copy predated:
 Built headless in FreeCAD 1.x with no errors. Output: `BioResonator-Handheld.FCStd` (95.0 x 169.2 x 33.8 mm).
 Not yet checked by eye or printed.
 
+Bambu plates (2026-11-03): `export_bambu_plates.py`, the FCI exporter with this case's part list - three
+plates (shells, rims, clear inlay) written as real Studio project files, so they open with the A1 profile
+instead of "invalid config, load geometry data only". REF_PROJECT points at the FCI project, since there is
+no BioResonator project saved out of Studio yet and the profile is the same either way.
+
+It will not write the shells plate yet, and it is right not to: the front shell's mesh has 7 self-intersecting
+pairs, and a plate that is not a closed solid slices into guesswork. The cause is the build stamp. All 7 sit
+on the left wall of the head at x -47.50, y 87..100, z 14.6..15.4, inside the stamp's y 56..108 band; cutting
+the raised stamp off the shell gives 0 pairs, cutting the name off the other side still gives 7. The stamp
+zone is BOP-clean as a solid, and the crossings grow with tessellation (0 pairs at angular 0.5, 7 at 0.15,
+442 at 0.05), so these are faces that very nearly touch rather than a broken solid.
+
+Why here and not on the FCI case: the stamp text is the file name plus the build time, and
+"BioResonator-Handheld  2026-11-03 10:25" is 39 characters against the FCI's 30, squeezed into the same
+52 mm `STAMP_LEN`. At `STAMP_H` 3.0 that string needs about 70 mm, so it was scaled down to roughly 2.2 mm
+tall and its glyphs crowd each other. Raising `STAMP_LEN` to about 70 (the head is 169 mm long) or shortening
+the stamp text would open the gaps back up. Not changed here - it is a spreadsheet value.
+
 ## Still to decide
 
 - Logo (user to send more).
