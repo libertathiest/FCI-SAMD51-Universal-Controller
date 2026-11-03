@@ -47,6 +47,19 @@ LOGO_FRONT_X, LOGO_FRONT_Y = 0.0, -13.6    # its centre on the face (15 mm up fr
 LOGO_FRONT_LEN = 55.0                 # logo width across the face (75 mm grip less 10 mm each side)
 LOGO_FRONT_DEPTH = 1.2                # letters are clear this deep from the outside; the shell colour covers the rest
 LOGO_FRONT_MARGIN = 1.5               # clear back layer extends this far past the letters (light spreads in it)
+LOGO_MARK_EMBOSS = 0.4                # the ring mark, raised this far off the front face to be inked by hand.
+# NEGATIVE engraves it that deep instead; 0 goes back to cutting it through the face as a clear window like the
+# text.  The mark is the concentric rings and the centre dot - three rings, the inner two broken at the bottom,
+# around a 7 mm disc.  In clear PETG it is a light pipe, not a logo: the pattern only reads when it is lit.
+# Inked it reads always, and the rings are 1.04 mm wide, two or three nozzle lines, so they carry ink well.
+# The text keeps the clear insert; this only takes the rings out of it.
+#
+# Which sign to use is a PRINTING decision, not a looks one.  The front shell prints face-down, so a raised
+# mark is the only thing touching the plate: the shell stands on four thin rings and the whole face bridges
+# 0.4 mm of air, which is no way to print the one surface that has to look good.  Engraved, the face lies flat
+# on the plate and the mark prints as a clean void in the first layers - and ink wipes into a groove and off
+# the surface, which is easier by hand than rolling it onto raised ribs.  Raised is kept as the default
+# because it is what was asked for; print a coupon before committing the case to it.
 LOGO_FRONT_MIN_W = 0.42               # drop logo glyphs whose stroke is thinner than this (0 = keep the lot).
 # A 0.4 mm nozzle lays a 0.42 mm line, so anything thinner than one line cannot be printed: the slicer either
 # skips it or fills it solid, and the hole it leaves in the face can leave shell ribs too thin to exist.  That
@@ -289,6 +302,7 @@ PARAMS = [
     ("LOGO_FRONT_LEN", "front logo length"), ("LOGO_FRONT_DEPTH", "front logo letter depth (clear from outside)"),
     ("LOGO_FRONT_MARGIN", "clear back layer margin around the front logo"),
     ("LOGO_FRONT_MIN_W", "drop logo glyphs thinner than this stroke, mm (0 = keep all)"),
+    ("LOGO_MARK_EMBOSS", "ring mark raised this far off the face for inking (0 = clear window instead)"),
     ("LOGO_SNAP", "snap-in logo insert (1) or the old two-body inlay (0)"),
     ("LOGO_INS_T", "snap insert plate thickness"), ("LOGO_SNAP_BEAD", "snap bead outstand"),
     ("LOGO_SNAP_BEAD_H", "snap bead height"), ("LOGO_SNAP_FIT", "snap clearance per side"),
@@ -1015,7 +1029,22 @@ if LOGO_FRONT_ON and os.path.exists(LOGO_FRONT_FILE):
             f"Bioresonator handheld: front logo keeps all {len(keep)} glyphs (every stroke is "
             f"{min(glyph_w(f) for f in keep):.2f} mm or more, threshold {LOGO_FRONT_MIN_W:g})\n")
     flat = [poly_face(f) for f in keep]
-    lb = Part.makeCompound(flat).BoundBox
+    lb = Part.makeCompound(flat).BoundBox          # placement comes from the whole artwork, mark included
+    # The ring mark is embossed on the face instead of cut through it.  It is found, not listed: the widest
+    # face is the outer ring, and anything whose centre falls inside it belongs to the mark - the other two
+    # rings and the dot.  The text sits well clear of that circle, so it stays with the clear insert.
+    mark_flat = []
+    if LOGO_MARK_EMBOSS > 0:
+        big = max(flat, key=lambda f: max(f.BoundBox.XLength, f.BoundBox.YLength))
+        mc = big.BoundBox.Center
+        mr = max(big.BoundBox.XLength, big.BoundBox.YLength) / 2.0
+        ins = [i for i, f in enumerate(flat)
+               if (f.BoundBox.Center.x - mc.x) ** 2 + (f.BoundBox.Center.y - mc.y) ** 2 <= mr * mr]
+        mark_flat = [flat[i] for i in ins]
+        flat = [f for i, f in enumerate(flat) if i not in set(ins)]
+        App.Console.PrintMessage(
+            f"Bioresonator handheld: front logo mark is {len(mark_flat)} face(s) raised {LOGO_MARK_EMBOSS:g} mm "
+            f"off the face for inking; {len(flat)} glyph(s) stay clear through it\n")
     if LOGO_SNAP:
         z_lip_b = Z_IN_TOP + LOGO_SNAP_LIP_Z
         z_lip_t = z_lip_b + LOGO_SNAP_LIP_T
@@ -1043,6 +1072,22 @@ if LOGO_FRONT_ON and os.path.exists(LOGO_FRONT_FILE):
             fits.append(so if so.Volume > 0 else so.reversed())
     letters = Part.makeCompound(letters)
     lb = letters.BoundBox
+    for f in mark_flat:                            # same placement as the letters, then up onto the face
+        f.translate(mv)
+        f.translate(V(0, 0, Z_OUT_TOP - z_top))
+    if mark_flat:
+        emb = []
+        for f in mark_flat:
+            if LOGO_MARK_EMBOSS < 0:               # engraved: sink it into the face
+                f.translate(V(0, 0, LOGO_MARK_EMBOSS))
+            s2 = f.extrude(V(0, 0, abs(LOGO_MARK_EMBOSS)))
+            emb.append(s2 if s2.Volume > 0 else s2.reversed())
+        emb = Part.makeCompound(emb)
+        front = (front.fuse(emb) if LOGO_MARK_EMBOSS > 0 else front.cut(emb)).removeSplitter()
+        App.Console.PrintMessage(
+            f"Bioresonator handheld: front logo mark {'raised' if LOGO_MARK_EMBOSS > 0 else 'engraved'} "
+            f"{abs(LOGO_MARK_EMBOSS):g} mm, {len(mark_flat)} face(s), "
+            f"{sum(f.Area for f in mark_flat):.1f} mm^2 of ink surface\n")
     if LOGO_SNAP:
         letters_fit = Part.makeCompound(fits)
     wx0, wx1 = lb.XMin - LOGO_FRONT_MARGIN, lb.XMax + LOGO_FRONT_MARGIN
