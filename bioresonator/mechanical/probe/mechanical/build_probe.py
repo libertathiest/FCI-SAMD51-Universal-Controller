@@ -96,6 +96,13 @@ BUTT_PANEL_T = 1.5            # wall left at the jack (35PRM3: max 1.5)
 JACK_HOLE_D = 6.2
 JACK_SPOT_D = 10.5
 JACK_RECESS = 2.5             # flange recess depth inside the butt (35PRM3 flange is 2.1 thick; extra depth absorbs the tilt of the end plane)
+JACK_X = 0.0                  # jack across the butt from the grip centre line (0 = centred, + = into the right half).
+# The shell splits at x = 0, so a centred jack has its hole and flange recess half in each half.  Offsetting it
+# clear of the seam is what the controller's end wall allows, but this butt is a DOME, not a flat panel: measured
+# up from the tip the half-width is 4.26 mm at 0.6, 6.97 at 1.5, 9.80 at 3.0 and 12.36 at 5.0.  The jack needs a
+# 10.5 mm flange recess (r 5.25) at 1.5..4.0 mm in, so even 3 mm of offset runs it out through the flank, and at
+# 14.8 the build's own check reported the jack 262 mm^3 inside the right half's wall.  Centred is what the dome
+# allows; the seam through the thread is the price, and the nut clamping across it does hold the halves together.
 # Switchcraft 35PRM3 (datasheet): M6x0.75 thread 3.5 long, flange 9.5 x 2.1, body 7.9 x 14.2,
 # solder lugs 6.3 past the body, knurled nut 9.5 x 2.0, plug bore 3.6 - reference part only
 # screws (M3 self-tappers)
@@ -164,6 +171,7 @@ PARAMS = [
     ("GRIP_MID", "palm swell position, 0 top .. 1 butt"),
     ("BUTT_PANEL_T", "wall left at the 3.5 mm jack"),
     ("JACK_HOLE_D", "3.5 mm jack bushing hole"), ("JACK_SPOT_D", "jack flange recess"),
+    ("JACK_X", "jack offset across the butt from the centre line (0 = on the split seam)"),
     ("BOSS_D", "screw column diameter"), ("PILOT_D", "M3 pilot hole"), ("CLEAR_D", "M3 clearance hole"),
     ("HEAD_D", "M3 screw head counterbore"), ("CB_DEPTH", "screw-head recess depth (keep under the wall)"),
     ("BOSS_COLLAR", "pillar base flare radius at the wall"), ("BOSS_COLLAR_H", "pillar base flare height"),
@@ -211,7 +219,8 @@ for name in OBSOLETE:
         r = rows.pop(name)
         for col in "ABC":
             sheet.clear(f"{col}{r}")
-CHANGED = {"BUSH_FIT": ((0.1, 0.2), 0.3), "SPK_BACK_PAD": ((1.5, 2.8), 1.4), "JACK_RECESS": ((2.3,), 2.5), "SOFT": ((1.5, 0.6), 1.2), "BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
+CHANGED = {"JACK_X": ((14.8,), 0.0),   # the dome has no room for the offset, 2026-11-03
+           "BUSH_FIT": ((0.1, 0.2), 0.3), "SPK_BACK_PAD": ((1.5, 2.8), 1.4), "JACK_RECESS": ((2.3,), 2.5), "SOFT": ((1.5, 0.6), 1.2), "BUSH_OD": ((12.0,), 10.6), "BUSH_L": ((8.0, 10.0, 12.0), 12.4), "FLANGE_T": ((2.0,), 1.5),     # nylon bushings
            "CAP_D": ((30.0, 31.2), 28.5), "CAP_T": ((10.0,), 2.0), "CAP_LIP_T": ((2.0,), 4.5), "PIN_CLEAR": ((0.3,), 0.6),                # Fischer pin heat sink
            "R_FRONT": ((9.5, 11.5, 12.0), 13.5), "HEAD_FILLET": ((5.0,), 3.0),
            "STUD_H": ((2.5, 3.0, 6.0), 2.65), "SHAFT_GAP": ((6.0, 4.5), 4.0),
@@ -508,7 +517,7 @@ shell = shell.cut(zhole(Z_RC - 1.0, 1.0, SHAFT_D + 1.0))                  # shaf
 
 # jack in the butt: along the grip centre line (local z = along T, 0 = butt end face)
 Tb = tangent(GRIP_L)
-Cb = centre(GRIP_L)
+Cb = centre(GRIP_L) + V(JACK_X, 0, 0)      # across the seam, into the right half
 
 
 def tcyl(radius, z0, z1):
