@@ -1,9 +1,11 @@
-# FCI handheld -> Bambu Studio plates.  Writes two 3MF files next to FCI-Handheld.FCStd:
+# FCI handheld -> Bambu Studio plates.  Writes three 3MF files next to FCI-Handheld.FCStd:
 #   FCI-Handheld-Shells-Black-PLA.3mf   front shell (face-down) + back shell (floor-down)
 #   FCI-Handheld-Rims-Yellow-PLA.3mf    front rim + back rim, laid the same way up as their shells
-# No plunger.  Both are PLA (black in AMS 3, yellow silk in AMS 1), but they stay on separate plates:
-# two objects of different filaments on one plate means a tool change on every layer they share,
-# and the purge costs more than the rims weigh.
+#   FCI-Handheld-Inlay-Clear-PETG.3mf   the logo insert, bars up (clear PETG over the status LED)
+# No plunger.  The first two are PLA (black in AMS 3, yellow silk in AMS 1) and the third is a
+# different material again, but they would stay on separate plates regardless: two objects of
+# different filaments on one plate means a tool change on every layer they share, and the purge
+# costs more than the rims weigh.
 # Each part is rotated print-side-down, dropped to z = 0 and spread out on the bed.
 
 import os
@@ -29,7 +31,14 @@ out = os.path.dirname(doc.FileName)
 # (object, flip): flip = turn 180 degrees about X so the printed-down face ends up on the bed.
 # The front shell and its rim print face-down; the back shell and its rim sit floor-down as modelled.
 PLATES = (("Shells-Black-PLA",  (("Front_Shell", True), ("Back_Shell", False))),
-          ("Rims-Yellow-PLA",   (("Front_Rim", True),   ("Back_Rim", False))))
+          ("Rims-Yellow-PLA",   (("Front_Rim", True),   ("Back_Rim", False))),
+          # The inlay is the one part that does NOT print face-down.  Flipped, its only contact with
+          # the bed would be the three 9.3 x 1.5 mm bars, with the whole 1.5 mm plate bridging off
+          # them.  As modelled every face is supported: the retaining bead shares the first layer
+          # with the plate, and the step at the top of the bead faces inward, so nothing overhangs.
+          # The cost is that the bars' outer faces are top layers rather than plate-smooth - polish
+          # them if the light looks cloudy.
+          ("Inlay-Clear-PETG",  (("Logo_Inlay", False),)))
 
 
 def ready(name, flip):
