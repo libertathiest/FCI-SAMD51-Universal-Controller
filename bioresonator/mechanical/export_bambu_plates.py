@@ -55,16 +55,20 @@ out = os.path.dirname(doc.FileName)
 # (object, flip): flip = turn 180 degrees about X so the printed-down face ends up on the bed.
 # The front shell and its rim print face-down; the back shell and its rim sit floor-down as modelled.
 # The last number is the filament slot the plate's parts are assigned to.
-# The filament slots are the FCI case's (black PLA in AMS 3, yellow silk in 1, clear PETG in 4).
-# This case has no colour scheme of its own yet; change them here when it does.
-PLATES = (("Shells-Black-PLA",  (("Front_Shell", True), ("Back_Shell", False)), 3),
-          ("Rims-Yellow-PLA",   (("Front_Rim", True),   ("Back_Rim", False)),   1),
+# Filament slots follow how every one of these cases is built: the shells black, the rims yellow silk
+# and the logo inlay clear PETG (its own print run).  The numbers are the AMS slots those sit in - 1
+# black Generic PLA, 2 PLA Silk+, 3 PETG Translucent - so they hold only while the AMS is loaded that
+# way.  Studio's Sync info replaces the project's filament list with the printer's but leaves each
+# object pointing at its slot NUMBER, so a spool moved to another slot quietly sends a part to the
+# wrong material.  Check the slots against the printer before a run.
+PLATES = (("Shells-Black-PLA",  (("Front_Shell", True), ("Back_Shell", False)), 1),
+          ("Rims-Yellow-PLA",   (("Front_Rim", True),   ("Back_Rim", False)),   2),
           # The inlay is the one part that does NOT print face-down.  As modelled the plate lies flat on
           # the bed with the letters standing up, so every face is supported: the retaining bead shares
           # the first layer with the plate.  Flipped, the plate would bridge off 20 separate letter tops.
           # The cost is that the letter faces are top layers rather than plate-smooth - polish them if
           # the light looks cloudy.
-          ("Inlay-Clear-PETG",  (("Logo_Inlay", False),),                       4))
+          ("Inlay-Clear-PETG",  (("Logo_Inlay", False),),                       3))
 
 CONTENT_TYPES = """<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
