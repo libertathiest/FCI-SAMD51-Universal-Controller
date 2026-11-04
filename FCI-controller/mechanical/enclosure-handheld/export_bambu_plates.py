@@ -34,6 +34,12 @@ V = App.Vector
 DEV = 0.02                      # mesh deviation, mm
 SPECK = 10                      # drop loose shells smaller than this many facets (tessellation crumbs)
 GAP = 12.0                      # space between parts on the bed
+TOWER_W = 35.0                  # prime_tower_width in the profile; the brim adds 3 all round
+TOWER_BAND = 47.0               # bed strip kept clear at the FRONT for the prime tower, mm.
+# A two-filament plate needs a tower, and two shells already take 203 x 186 of a 256 mm bed: Studio put the
+# tower at (15.8, 35.1), straight through the front shell, and the slice failed with "Conflicts of gcode
+# paths ... at layer 1 (WipeTower <-> Front_Shell)".  So the objects move back by half this band and the
+# tower is placed in it, rather than left where the profile happens to put it.
 BED = (256.0, 256.0)            # A1 bed, mm.  A project's coordinates start at the bed's front left
                                 # corner, not its centre, so every part is moved over by half of this.
 REF_PROJECT = "FCI-Handheld.3mf"   # a project saved from Bambu Studio; its profile is copied in
@@ -213,14 +219,23 @@ def settings_xml(plate, objects, containers):
     return "\n".join(x) + "\n"
 
 
-SUPPORT_KEYS = {"enable_support": "1", "support_on_build_plate_only": "1"}
+# Supports stand anywhere, not only on the plate.  Build-plate-only left the side case tabs with
+# nothing under them - Studio said so ("Front_Shell has 2 overhang region(s) that could not get
+# support") and they fell off the print.  Those tabs overhang the shell itself, so the support has to
+# be allowed to rest on the model to reach them; the contact marks land inside the case.
+SUPPORT_KEYS = {"enable_support": "1", "support_on_build_plate_only": "0",
+                "support_type": "normal(auto)"}
+# normal, not tree.  The side case tabs - four of them, 102 mm^2 each at x +-34, y 19 and 46.5, sitting
+# 15.7 mm up the face-down shell - are isolated overhangs with nothing under them, and tree(auto) would
+# not reach: Studio reported "2 overhang region(s) that could not get support" and generated 0.06 g,
+# and the tabs came away on the print.  Grid support finds them.
 
 
 def with_supports(profile):
     """The reference profile with supports switched on, build-plate-only.
 
     The profile already carries support_type 'tree(auto)' and support_threshold_angle '30', so these are
-    the only two keys that differ from it - the two ticked by hand in Studio's Support tab.
+    the only two keys that differ from it.
 
     Setting them is not enough on its own.  Studio keeps 'different_settings_to_system', a list whose first
     entry names the process settings that differ from the named system preset (print_settings_id, here
@@ -241,12 +256,26 @@ def with_supports(profile):
     return json.dumps(prof, indent=4).encode()
 
 
-def write_project(path, plate, objects, supports=False):
+def with_tower(profile, spot):
+    """The profile with the prime tower moved to the strip the layout kept clear."""
+    try:
+        prof = json.loads(profile)
+    except ValueError:
+        return profile
+    for key, val in (("wipe_tower_x", spot[0]), ("wipe_tower_y", spot[1])):
+        cur = prof.get(key)
+        prof[key] = ([f"{val:.4f}"] + list(cur[1:])) if isinstance(cur, list) and cur else f"{val:.4f}"
+    return json.dumps(prof, indent=4).encode()
+
+
+def write_project(path, plate, objects, supports=False, spot=None):
     """The 3MF itself.  Returns whether it carries the project profile."""
     profile = ref_member("Metadata/project_settings.config")
     app = ref_application() if profile else None
     if profile and supports:
         profile = with_supports(profile)
+    if profile and spot:
+        profile = with_tower(profile, spot)
     model, containers = model_xml(objects, app)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", CONTENT_TYPES)
@@ -271,6 +300,17 @@ def united(boxes):
     for o in boxes[1:]:
         b = b.united(o)
     return b
+
+
+def tower_spot(objects):
+    """Where the prime tower goes, and how far the objects move back to make room.
+
+    Only for a plate that prints more than one filament - a single-colour plate needs no tower and keeps
+    the whole bed."""
+    slots = {fil for _flip, parts in objects for _n, fil in parts}
+    if len(slots) < 2:
+        return 0.0, None
+    return TOWER_BAND / 2.0, (BED[0] / 2 - TOWER_W / 2, (TOWER_BAND - TOWER_W) / 2)
 
 
 def ready_object(flip, parts):
@@ -312,6 +352,7 @@ def meshed(name, shape):
 
 
 for plate, supports, objects in PLATES:
+    dy, spot = tower_spot(objects)
     built = [ready_object(flip, parts) for flip, parts in objects]
     widths = [bb.XLength for _, bb in built]
     total = sum(widths) + GAP * (len(built) - 1)
@@ -320,7 +361,7 @@ for plate, supports, objects in PLATES:
     for shapes, bb in built:
         dx = x + bb.XLength / 2
         for e in shapes:
-            e[2].translate(V(dx, 0, 0))
+            e[2].translate(V(dx, dy, 0))        # dy keeps the front strip clear for the tower
         x += bb.XLength + GAP
         meshes = []
         for n, fil, s in shapes:
@@ -345,13 +386,14 @@ for plate, supports, objects in PLATES:
                                    f"pairs, {msh.countComponents()} shell(s) - refusing to export")
         out_objects.append((meshes[0][0], [(n, fil, m) for n, fil, m, _ in meshes]))
     f = os.path.join(out, f"FCI-Handheld-{plate}.3mf")
-    as_project = write_project(f, plate, out_objects, supports)
+    as_project = write_project(f, plate, out_objects, supports, spot)
     bbs = [m.BoundBox for _, parts in out_objects for _, _, m in parts]   # after the layout, not before
     slots = ", ".join(str(fil) for _, parts in out_objects for _, fil, _ in parts)
     print(f"PLATE {plate}: {len(out_objects)} object(s), footprint "
           f"{max(b.XMax for b in bbs) - min(b.XMin for b in bbs):.0f} x "
           f"{max(b.YMax for b in bbs) - min(b.YMin for b in bbs):.0f} mm, filament slots {slots}, "
           f"{'supports on, ' if supports else ''}"
+          f"{'tower at (%.0f, %.0f), objects back %.0f, ' % (spot[0], spot[1], dy) if spot else ''}"
           f"{'project profile from ' + REF_PROJECT if as_project else 'PLAIN MODEL: no usable ' + REF_PROJECT}"
           f" -> {f} ({os.path.getsize(f) / 1e6:.1f} MB)", flush=True)
 print("PLATE done", flush=True)
