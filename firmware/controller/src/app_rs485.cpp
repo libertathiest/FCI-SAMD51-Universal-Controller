@@ -9,10 +9,11 @@ namespace {
 
 constexpr uint16_t GOLD = 0xFFE0, NAVY = 0x018B;
 
-enum Page { PAGE_MENU, PAGE_MONITOR, PAGE_PORT_INFO, PAGE_TRANSMIT, PAGE_SELF, PAGE_EXTERNAL, PAGE_ST80 };
+enum Page { PAGE_MENU, PAGE_MONITOR, PAGE_PORT_INFO, PAGE_TRANSMIT, PAGE_SELF, PAGE_EXTERNAL, PAGE_ST80, PAGE_DIAGNOSTICS };
 Page page = PAGE_MENU;
 uint8_t menuSel = 0;
-const char *const choices[] = {"Receive monitor", "Port settings / pins", "TX 0x55 burst", "Local self-echo", "External echo", "ST80 Modbus read"};
+const char *const choices[] = {"Receive monitor", "Port settings / pins", "TX 0x55 burst", "Local self-echo", "External echo"};
+const char *const modbusChoices[] = {"ST80 Modbus read", "RS-485 Diagnostics"};
 const uint8_t pattern[] = {0x55, 0xAA, 0x00, 0xFF, 0x46, 0x43, 0x49, 0x0D};
 // Modbus single-shot FC03: slave 1, public registers 4101-4102 (PDU start 4100).
 // FCI manual Table 20 and zero-based note p73; Table 24 already uses 4100.
@@ -133,16 +134,17 @@ void row(uint8_t i, const char *label, const char *value, uint16_t color = ui::F
 void note(const char *text, uint16_t color) { ui::put(ui::FNT_TEXT, 8, 174, 304, 28, text, color, ui::AL_CENTER); }
 
 void drawDiagnostic() {
-  ui::header("RS-485", "DIAGNOSTICS", ui::STATUS_COL, NAVY);
+  ui::header(page == PAGE_MENU || page == PAGE_ST80 ? "Modbus Tester" : "RS-485 Diagnostics", "", 0, NAVY);
   ui::tft.fillRect(0, 27, ui::W, ui::STATUS_Y - 27, ui::BG);
   char b[80];
-  if (page == PAGE_MENU) {
-    for (uint8_t i = 0; i < 6; ++i) {
+  if (page == PAGE_MENU || page == PAGE_DIAGNOSTICS) {
+    const bool root = page == PAGE_MENU;
+    for (uint8_t i = 0; i < (root ? 2 : 5); ++i) {
       bool selected = i == menuSel;
       ui::tft.fillRoundRect(6, 32 + 29*i, 306, 26, 4, selected ? GOLD : ui::PANEL);
-      ui::put(ui::FNT_TEXTB, 14, 32 + 29*i, 287, 26, choices[i], selected ? ui::BG : ui::FG);
+      ui::put(ui::FNT_TEXTB, 14, 32 + 29*i, 287, 26, root ? modbusChoices[i] : choices[i], selected ? ui::BG : ui::FG);
     }
-    ui::status("Turn: select  Push: open  Red: exit");
+    ui::status(root ? "Turn: select  Push: open  Red: exit" : "Turn: select  Push: open  Red: back");
     return;
   }
   // same layout as the HART browser: gold title over a rule, label/value rows, centred note at the foot
@@ -224,7 +226,7 @@ void draw() {
 }
 
 void enter() {
-  page = PAGE_MENU; testing = false; mbPending = false;
+  page = PAGE_MENU; menuSel = 0; testing = false; mbPending = false;
   clearAll();
   lastRxMs = 0; lastRateMs = millis();
   startRx();
@@ -302,12 +304,18 @@ void input(board::Event e) {
   if (e.type == board::EV_PANEL) {
     rs485::end(); testing = false; mbPending = false;
     if (page == PAGE_ST80) { baudIdx = mbSavedBaud; fmt = mbSavedFmt; }
-    page = PAGE_MENU; startRx(); dirty = true; return;
+    menuSel = page == PAGE_ST80 ? 0 : page == PAGE_DIAGNOSTICS ? 1 : (uint8_t)(page - 1);
+    page = (page == PAGE_ST80 || page == PAGE_DIAGNOSTICS) ? PAGE_MENU : PAGE_DIAGNOSTICS;
+    startRx(); dirty = true; return;
   }
-  if (page == PAGE_MENU) {
-    if (e.type == board::EV_TURN) menuSel = (menuSel + (e.clicks > 0 ? 1 : 5)) % 6;
+  if (page == PAGE_MENU || page == PAGE_DIAGNOSTICS) {
+    const bool root = page == PAGE_MENU;
+    const uint8_t count = root ? 2 : 5;
+    if (e.type == board::EV_TURN) menuSel = (menuSel + (e.clicks > 0 ? 1 : count - 1)) % count;
     if (e.type == board::EV_PRESS) {
-      page = (Page)(menuSel + 1); result = "Ready - driver off";
+      page = root ? (menuSel == 0 ? PAGE_ST80 : PAGE_DIAGNOSTICS) : (Page)(menuSel + 1);
+      if (page == PAGE_DIAGNOSTICS) menuSel = 0;
+      result = "Ready - driver off";
       if (page == PAGE_ST80) { mbSavedBaud = baudIdx; mbSavedFmt = fmt; baudIdx = 3; fmt = rs485::F_8E1; mbPending = false;
         strcpy(mbStatus, "Hold to read flow registers"); }
       startRx(); clearAll();
@@ -371,4 +379,4 @@ void input(board::Event e) {
 
 }  // namespace
 
-const App appRs485 = { "RS-485 tester", enter, leave, run, input, atTop };
+const App appRs485 = { "Modbus Tester", enter, leave, run, input, atTop };

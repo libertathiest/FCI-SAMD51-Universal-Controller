@@ -3,6 +3,7 @@
 #include "ui.h"
 #include "rs485_rx.h"
 #include <deque>
+#include <cassert>
 #include <string>
 #include <stdio.h>
 #include <string.h>
@@ -52,7 +53,11 @@ int main(int argc, char **argv) {
   std::string dir = argc > 1 ? argv[1] : ".";
   auto S = [&](const char *n) { snap((dir + "/" + n + ".bmp").c_str()); };
   ui::begin(); ui::flushAll();
-  app.enter(); press(); step(300); S("rs485_1_idle");
+  app.enter(); assert(app.atTop()); step(100); S("modbus_menu");
+  press(); assert(!app.atTop()); step(100); S("modbus_st80");
+  board::Event back = { board::EV_PANEL, 0, 0, 0 }; app.input(back);
+  assert(app.atTop()); turn(1); press(); assert(!app.atTop()); step(100); S("rs485_diagnostics");
+  press(); step(300); S("rs485_1_idle");
   for (int i = 0; i < 7; i++) turn(1);                                   // 9600 -> 187500
   press(); turn(1); step(100);                                          // format 8E1
   rs485::feed({ 0xDC, 0x02, 0x01 }); step(40);                          // token
@@ -68,5 +73,6 @@ int main(int argc, char **argv) {
   turn(1); press(); step(100); S("rs485_4_port");                        // Port settings / pins
   panel(); step(60); turn(1); press(); step(60); S("rs485_5_tx");        // TX 0x55 burst
   panel(); step(60); turn(1); press(); step(60); S("rs485_6_self");      // Local self-echo
+  panel(); panel(); assert(app.atTop());
   return 0;
 }
