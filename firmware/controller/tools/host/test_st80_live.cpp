@@ -130,9 +130,13 @@ int main(int argc,char**argv) {
  {const uint8_t keep=mbView;mbView=5;S("units_raw");mbView=keep;}
  cycle();
  press();cycle();
- // Unknown/ambiguous units remain explicit codes.
- mbSamples[MB_UNITS].words[0]=78;mbUnit(MB_FLOW,unit,sizeof unit);assert(!strcmp(unit,"unit #78"));
+ // Codes Table 22 lists twice show BOTH meanings; nothing on the bus says which flow
+ // type is selected, so neither may be picked. Truly unknown codes stay numeric.
+ mbSamples[MB_UNITS].words[0]=78;mbUnit(MB_FLOW,unit,sizeof unit);assert(!strcmp(unit,"NCMH|MT/H"));
+ mbSamples[MB_UNITS].words[0]=79;mbUnit(MB_FLOW,unit,sizeof unit);assert(!strcmp(unit,"NCMM|MT/D"));
+ {const uint8_t keep=mbView;mbView=0;S("units_ambiguous");mbView=keep;}   // check it fits the screen
  mbSamples[MB_UNITS].words[0]=999;mbUnit(MB_FLOW,unit,sizeof unit);assert(!strcmp(unit,"unit #999"));
+ mbSamples[MB_UNITS].words[0]=70;mbUnit(MB_FLOW,unit,sizeof unit);assert(!strcmp(unit,"SFPS"));
  // Timeout advances to the next field, while pause and exit stop further traffic.
  press();step(1050);assert(mbTimeouts==1&&!mbHealthy);press();assert(!mbCycle);before=rs485::sends;step(1200);assert(rs485::sends==before);
  app.input(hold);replyField();press();assert(!mbLive&&!mbCycle);before=rs485::sends;step(1500);assert(rs485::sends==before);

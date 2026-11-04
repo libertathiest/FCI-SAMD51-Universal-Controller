@@ -67,8 +67,9 @@ double mbDouble(const uint8_t *p) {
   uint64_t bits = 0; for (unsigned i=0;i<8;++i) bits=(bits<<8)|p[i];
   double value; memcpy(&value, &bits, 8); return value;
 }
-// ST80 manual 06EN003490 Rev E, Table 22. Codes 78/79 are duplicated in
-// volumetric and mass-flow sections: retain raw codes rather than guess.
+// ST80 manual 06EN003490 Rev E, Table 22. Codes 78/79 are duplicated in the
+// volumetric and mass-flow sections; they are shown as both meanings ("NCMH|MT/H"),
+// never resolved to one, because nothing on the bus says which flow type is selected.
 //
 // VERIFIED against Table 22 on 2026-11-04: every code below matches, and only the
 // ambiguous 78/79 are absent on purpose.  DO NOT "correct" this table from the ST100
@@ -84,6 +85,12 @@ const char *mbFlowUnit(uint16_t code) {
   switch(code) {
     case 90:return "SCFS";case 67:return "SCFM";case 72:return "SCFH";case 91:return "SCFD";
     case 94:return "NCMS";case 95:return "NCMD";case 190:return "SCMS";case 189:return "SCMM";
+    // Table 22 lists 78 and 79 TWICE, under volumetric and mass flow, and no Modbus
+    // register reports which flow type is selected (Tables 20/24 have no such entry),
+    // so the meaning cannot be resolved from the bus.  Show BOTH rather than pick one:
+    // mislabelling tonnes/hour as normal cubic metres/hour would be wrong by orders of
+    // magnitude and in the wrong dimension.  The reading itself is still exact.
+    case 78:return "NCMH|MT/H";case 79:return "NCMM|MT/D";
     case 188:return "SCMH";case 187:return "SCMD";case 68:return "NLPS";case 96:return "NLPM";
     case 97:return "NLPH";case 98:return "NLPD";case 180:return "SLPS";case 179:return "SLPM";
     case 178:return "SLPH";case 177:return "SLPD";case 80:return "lb/s";case 65:return "lb/min";
