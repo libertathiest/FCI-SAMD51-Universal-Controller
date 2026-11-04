@@ -68,11 +68,12 @@ RIM_BACK_DEPTH = 1.5                  # back rim depth from the back panel (past
 RIM_BRIDGE_Y = (-41.5, -38.5)         # y band where the back rim has a gap at the grip transition (probed 2026-10-28)
 RIM_EAR_R = 8.5                       # radius of the round rim zone around each grip ear (the screw pillar)
 RIM_BRIDGE_IN = 1.5                  # how far the back rim bridge runs into the shell (the screw pillar side)
-RIM_FIT = 0.0                        # gap between rim and shell on the faces that mate.  0 because the rim is
-# printed INTO the shell now, as a second filament in one object, not pressed in afterwards: fused, any gap is
-# just a visible line between the two colours.  It was 0.2 while the rim was a separate rigid part - a 2 mm
-# PLA ring has to be forced into an exact recess and cracks - so put it back to 0.2 if the rims are ever
-# printed on their own again.
+RIM_FIT = 0.2                        # gap between rim and shell on the faces that mate: the rim is printed
+# SEPARATELY and pressed in, and a rigid 2 mm PLA ring forced into an exact recess cracks.  Taken off the
+# inner wall and the depth shoulder only, never the outer skin, which would step.
+# 0 or a small negative belong to the two-colour experiment, where the rim prints INTO the shell - see the
+# exporter.  That is not settled: the front rim took its colour, the back rim printed black, and giving it
+# a 0.06 interference changed nothing, so the cause is still open.
 NAME_ON = 1                         # product name on the other grip side (0 = none)
 NAME_LINE1, NAME_LINE2 = "SAMD51", "Universal Controller"   # text (edit here)
 NAME_FONT = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
@@ -422,7 +423,7 @@ for name in OBSOLETE:                 # rows from an older version of this scrip
         r = rows.pop(name)
         for col in "ABC":
             sheet.clear(f"{col}{r}")
-CHANGED = {"RIM_FIT": ((0.2,), 0.0),   # rim printed into the shell, 2026-11-03
+CHANGED = {"RIM_FIT": ((0.0, -0.06), 0.2),   # back to a pressed-in rim, 2026-11-03
            "LOGO_ON": ((1.0,), 0.0), "LOGO_FRONT_LEN": ((40.0,), 64.0),   # side logo moved to the clear front inlay, 2026-10-23
            "LOGO_SNAP_FIT": ((0.15, 0.0), 0.05),                             # small letter clearance, 2026-10-29
            "RJ_HOUSE_W": ((8.0, 8.83), 9.0), "RJ_HOUSE_H": ((3.0, 4.2), 4.1), "RJ_HOUSE_LEN": ((9.0,), 10.2),
@@ -1460,7 +1461,7 @@ if RIM_ON and RIM_W > 0:
     # The SHELL keeps the full-size recess; the RIM is taken from a band RIM_FIT smaller on the two faces
     # that mate - the inner wall and the depth shoulder.  The outer skin and the outer face are untouched,
     # so the rim still finishes flush; shrink those and you get a visible step all the way round.
-    if RIM_FIT > 0:
+    if RIM_FIT != 0:                      # negative = interference, positive = gap
         ring_fit = outer_face.makeOffset2D(-(RIM_W - RIM_FIT), join=0)
         band_f_fit = prism(outer_face, zf + RIM_FIT, Z_OUT_TOP + 1).cut(prism(ring_fit, zf - 1, Z_OUT_TOP + 2))
         band_b_fit = prism(outer_face, Z_OUT_BOT - 1, zb - RIM_FIT).cut(prism(ring_fit, Z_OUT_BOT - 2, zb + 1))
@@ -1481,9 +1482,11 @@ if RIM_ON and RIM_W > 0:
     # and would hand back an exact-fit rim.  The bands are what the rim is cut from, so compare those.
     for _rn, _fit, _full in (("front", band_f_fit, band_f), ("back", band_b_fit, band_b)):
         _pc = 100.0 * (1.0 - _fit.Volume / _full.Volume) if _full.Volume else 0.0
-        _ok = "ok" if (RIM_FIT == 0 or _pc > 1.0) else "PROBLEM: the offset did not shrink it - rim is still exact-fit"
+        _want = "gap" if RIM_FIT > 0 else ("interference" if RIM_FIT < 0 else "exact")
+        _ok = ("ok" if RIM_FIT == 0 or (_pc > 1.0 if RIM_FIT > 0 else _pc < -1.0)
+               else f"PROBLEM: the offset did not take - asked for {_want}")
         App.Console.PrintMessage(f"FCI handheld: {_rn} rim band {_fit.Volume:.0f} of {_full.Volume:.0f} mm^3, "
-                                 f"{_pc:.1f}% taken off for clearance (RIM_FIT {RIM_FIT:g}) {_ok}\n")
+                                 f"{_pc:+.1f}% vs the shell's recess (RIM_FIT {RIM_FIT:g}, {_want}) {_ok}\n")
 
 o_back = add("Back_Shell", back, (0.15, 0.15, 0.17))
 o_front = add("Front_Shell", front, (0.10, 0.45, 0.85), 0)

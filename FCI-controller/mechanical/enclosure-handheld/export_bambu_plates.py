@@ -81,14 +81,24 @@ out = os.path.dirname(doc.FileName)
 # rim band is 2.3 mm deep at the front and 1.5 at the back, so that is about the first twelve and eight layers
 # of a 20 mm part - a dozen purges, not hundreds.
 PLATES = (("Shells-Black-PLA", True, (
-               (True,  (("Front_Shell", 3), ("Front_Rim", 1))),
-               (False, (("Back_Shell", 3), ("Back_Rim", 1))),
+               (True,  (("Front_Shell", 3),)),
+               (False, (("Back_Shell", 3),)),
            )),
-          # The inlay is the one part that does NOT print face-down.  As modelled the plate lies flat on
-          # the bed with the letters standing up, so every face is supported: the retaining bead shares
-          # the first layer with the plate.  Flipped, the plate would bridge off 20 separate letter tops.
-          # The cost is that the letter faces are top layers rather than plate-smooth - polish them if
-          # the light looks cloudy.
+          # Rims on their own plate, pressed in afterwards.  The two-colour version - rim printed into the shell
+          # as a second filament - is still in the exporter's shape (an object can hold parts of different
+          # filaments) but is not in use: the front rim took its colour and the back rim printed black, and a
+          # 0.06 mm interference did not change that.  Put the parts back in one object to try it again.
+          # Both rims print mating-face DOWN, the opposite way up from their shells: a rim is the outer band of
+          # the face, so the side that lay against the bed carries FACE_FILLET / BACK_FILLET, and laid that way
+          # the front rim met the plate on a rounded edge with a 208 mm^2 first layer - one extrusion wide,
+          # which lifted.  Turned over it starts at 904 mm^2 and stays flat.
+          ("Rims-Yellow-PLA", False, (
+               (False, (("Front_Rim", 1),)),
+               (True,  (("Back_Rim", 1),)),
+           )),
+          # The inlay is the one part that does NOT print face-down.  As modelled the plate lies flat on the
+          # bed with the letters standing up, so every face is supported: the retaining bead shares the first
+          # layer with the plate.  Flipped, the plate would bridge off the letter tops.
           ("Inlay-Clear-PETG", False, (
                (False, (("Logo_Inlay", 4),)),
            )))
