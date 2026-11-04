@@ -48,6 +48,7 @@ Source material for the upcoming brochure. Verified against schematic/BOM v3.
 - Function generator
 - Modbus Tester
   - ST80 live readings over Modbus RTU: flow, temperature, totalizer, units, meter status and totalizer state, each with its own staleness check (read-only; no writes to the meter)
+  - Reads a meter as it is installed: Modbus unit id (1-247), baud and format are selected on the controller, so no one has to renumber a commissioned instrument to take a reading
   - RS-485 diagnostics: receive monitor with timestamps, port/pin settings, transmit burst, local and external echo tests
   - (not yet verified against a physical ST80)
 - Planned: Quansheng radio front-panel controller

@@ -21,10 +21,10 @@ void end() {}
 void poll() {}
 static bool txFault=false;
 TxState txState() { return txFault?TX_TIMEOUT:TX_DONE; }
-static unsigned sends=0; static bool busy=false;
+static unsigned sends=0; static bool busy=false; static uint8_t expectSlave=1;
 static std::vector<uint8_t> sent;
 bool send(const uint8_t *p,uint8_t n,bool echo) {
- assert(n==8 && p[0]==1 && p[1]==3 && p[4]==0 && !echo);
+ assert(n==8 && p[0]==expectSlave && p[1]==3 && p[4]==0 && !echo);
  unsigned a=((unsigned)p[2]<<8)|p[3];
  assert((a==4100&&p[5]==2)||(a==4102&&p[5]==2)||(a==4104&&p[5]==4)||
         ((a==4119||a==4019)&&p[5]==3)||(a==4124&&(p[5]==2||p[5]==3))||
@@ -164,6 +164,44 @@ int main(int argc,char**argv) {
  press();rs485::busy=true;press();assert(!mbPending&&mbErrors==1);rs485::busy=false;cycle();
  press();rs485::txFault=true;step(100); // current flow pending; complete it then next send faults
  if(mbPending)replyField();step(100);assert(!mbLive&&!mbCycle&&!mbPending);rs485::txFault=false;
- step(11000);assert(!mbFresh(MB_FLOW));S("stale");app.leave();
- puts("PASS: read-only whitelist, 6-field cycle, float32/64, units, metadata fallback, partial failures, CRC, wrong ID, NaN/Inf, timeout, pause, exit, busy and TX timeout");
+ step(11000);assert(!mbFresh(MB_FLOW));S("stale");
+
+ // A commissioned meter keeps the unit id and line settings it was installed with, so the
+ // technician must be able to point the tool at it instead of renumbering someone's meter.
+ app.input(panelBack);press();                                  // back to a fresh ST80 page
+ assert(mbSlave==1&&mbBaudIdx==3&&mbFmt==(uint8_t)rs485::F_8E1&&!mbEdit);
+ for(unsigned i=0;i<6;++i)turn(1);
+ assert(mbView==MB_VIEW_SETUP);S("setup");
+ press();assert(mbEdit==1&&!mbLive&&!mbCycle);S("setup_editing");
+ // Polling must not start while the target is half-chosen: EV_LONG is ignored in the editor.
+ {board::Event hold2={board::EV_LONG,0,0,0};unsigned was=rs485::sends;
+  app.input(hold2);step(1200);assert(!mbLive&&!mbCycle&&rs485::sends==was&&mbEdit==1);}
+ turn(1);assert(mbSlave==2);
+ turn(-1);turn(-1);assert(mbSlave==(uint8_t)247);                // wraps inside 1..247, never 0
+ turn(1);assert(mbSlave==1);turn(1);assert(mbSlave==2);
+ press();assert(mbEdit==2);turn(1);assert(mbBaudIdx==4&&baudIdx==4);
+ press();assert(mbEdit==3);turn(1);assert(mbFmt==(uint8_t)rs485::F_8O1&&fmt==(uint8_t)rs485::F_8O1);
+ press();assert(!mbEdit);                                       // the last field closes the editor
+ // Changing the target must not leave another meter's readings on screen.
+ assert(!mbHaveFlow&&!mbSamples[MB_FLOW].have&&!mbAlternateMap&&!mbStatusTwo&&!mbUnitRawCount);
+ assert(mbValid==0&&mbErrors==0&&mbCrcBad==0&&mbTimeouts==0);
+ // Requests now carry the chosen id, and the old address must no longer be believed.
+ // Push on the setup view opens the editor, so step off it before starting a read.
+ rs485::expectSlave=2;
+ turn(1);assert(mbView==0);
+ press();assert(mbPending&&mbField==MB_FLOW);
+ response({0x42,0xf7,0,0},false,1);                             // the PREVIOUS meter answers
+ assert(!mbHealthy&&!mbHaveFlow&&mbErrors>0);
+ press();assert(!mbCycle);press();assert(mbPending);
+ response({0x42,0xf7,0,0},false,2);                             // the chosen meter answers
+ assert(mbHaveFlow&&mbFlow==123.5f);
+ while(mbCycle||mbPending){if(mbPending)replyField();else step(100);}
+ // Red finishes an edit without also throwing the page away.
+ for(unsigned i=0;i<6;++i)turn(1);
+ assert(mbView==MB_VIEW_SETUP);press();assert(mbEdit==1);
+ app.input(panelBack);assert(!mbEdit&&!app.atTop()&&mbView==MB_VIEW_SETUP);
+ app.input(panelBack);assert(app.atTop());
+ rs485::expectSlave=1;
+ app.leave();
+ puts("PASS: read-only whitelist, 6-field cycle, float32/64, units, metadata fallback, partial failures, CRC, wrong ID, NaN/Inf, timeout, pause, exit, busy, TX timeout, and selectable unit id / baud / format");
 }

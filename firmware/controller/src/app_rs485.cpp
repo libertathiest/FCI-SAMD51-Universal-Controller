@@ -42,9 +42,20 @@ MbSample mbSamples[MB_FIELDS];
 uint16_t mbUnitRaw[3] = {};
 uint8_t mbUnitRawCount = 0;
 MbField mbField = MB_FLOW;
+// Which meter to talk to, and on what line settings.  A commissioned meter is the FIXED
+// party: its unit id and line settings were assigned by whoever installed it, and it may
+// share the bus with others, so the controller has to adapt to the meter rather than ask
+// the technician to renumber someone else's instrument.  Defaults are the ST80 factory
+// settings, so a bench meter still works with no setup at all.
+uint8_t mbSlave = 1;                            // Modbus unit id; 1..247 (0 = broadcast, never read)
+uint8_t mbBaudIdx = 3, mbFmt = rs485::F_8E1;    // 9600 8E1
+uint8_t mbEdit = 0;                             // 0 = not editing, else the field 1..MB_EDIT_FIELDS
+constexpr uint8_t MB_EDIT_FIELDS = 3;           // address, baud, format
+constexpr uint8_t MB_SLAVE_MIN = 1, MB_SLAVE_MAX = 247;
 bool mbCycle = false, mbAlternateMap = false, mbUnitRetry = false, mbStatusTwo = false;
 uint8_t mbCycleErrors = 0;
 uint8_t mbView = 0; // overview, flow, temperature, total, status, diagnostics, setup
+constexpr uint8_t MB_VIEW_SETUP = 6;
 const char *const mbNames[] = {"Flow", "Temperature", "Totalizer", "Units", "Meter status", "Totalizer state"};
 uint16_t mbAddress() {
   switch (mbField) {
@@ -128,6 +139,21 @@ uint8_t mbSavedBaud = 3, mbSavedFmt = rs485::F_8N1;
 // RX timestamps mark character completion: 1.5 idle characters plus one received character.
 constexpr uint32_t MB_FRAME_US = 4011, MB_CHAR_GAP_US = 2865;
 char mbStatus[44] = "Hold to read flow registers";
+
+// Everything read so far describes the PREVIOUS target.  After the unit id or the line
+// settings change, keeping any of it would attribute one meter's readings, units, fallback
+// map and error counts to another - so drop the lot rather than let a stale value survive
+// behind a new address.
+void mbForgetTarget() {
+  for (auto &sample : mbSamples) sample = MbSample();
+  mbAlternateMap = mbUnitRetry = mbStatusTwo = false;
+  mbUnitRawCount = 0; for (auto &w : mbUnitRaw) w = 0;
+  mbHaveFlow = mbHealthy = false; mbFlow = 0; mbWords[0] = mbWords[1] = 0;
+  mbCycleErrors = 0; mbField = MB_FLOW;
+  mbValid = mbErrors = mbTimeouts = mbCrcBad = mbTx = 0;
+  mbResponseMs = 0; mbGoodMs = 0;
+  snprintf(mbStatus, sizeof mbStatus, "Target changed - nothing read yet");
+}
 uint16_t modbusCrc(const uint8_t *data, unsigned len) {
   uint16_t crc = 0xFFFF;
   for (unsigned i = 0; i < len; ++i) {
@@ -155,7 +181,7 @@ void mbFinish() {
   if (mbRx[mbLen-2]!=(uint8_t)crc || mbRx[mbLen-1]!=(uint8_t)(crc>>8)) {
     ++mbCrcBad; mbFailure("CRC error"); return;
   }
-  if(mbRx[0]!=1) {mbFailure("Wrong slave");return;}
+  if(mbRx[0]!=mbSlave) {mbFailure("Wrong slave");return;}
   if(mbLen==5 && mbRx[1]==0x83) {
     // Both metadata address families appear in the ST80 manual. Retry only
     // the documented alternative; never scan or write service registers.
@@ -240,7 +266,7 @@ void finishFrame() {
 void mbRead() {
   mbNextMs = millis() + 1000;
   const uint16_t address=mbAddress();
-  uint8_t request[8] = {1,3,(uint8_t)(address>>8),(uint8_t)address,0,mbCount(),0,0};
+  uint8_t request[8] = {mbSlave,3,(uint8_t)(address>>8),(uint8_t)address,0,mbCount(),0,0};
   uint16_t crc = modbusCrc(request, 6);
   request[6] = (uint8_t)crc; request[7] = (uint8_t)(crc >> 8);
   // Empty queued receive data from any previous test.
@@ -400,12 +426,20 @@ void drawDiagnostic() {
       row(3,"Unit codes F/T/Tot",b,!mbUnitRawCount?ui::DIM:mbFresh(MB_UNITS)?ui::FG:ui::WARN);
       note(mbStatus,ui::FG);
     } else {
-      frame("ST80 connection checklist");
-      ui::wrap(ui::FNT_TEXT,10,62,300,24,5,
-        "ST80: J12 and J13 pins 1-2. Select Modbus. Address 1, 9600 baud, 8E1. One bus master. Turn for more readings.",ui::FG);
-      note("FC03 reads only / no writes",ui::DIM);
+      // Connection setup.  Shows what we will TALK TO, and lets it be changed: a meter
+      // already installed on a bus has an address assigned by whoever commissioned it.
+      frame(mbEdit?"Connection setup / editing":"Connection setup");
+      snprintf(b,sizeof b,"%u",mbSlave);
+      row(0,mbEdit==1?"> Address":"Address",b,mbEdit==1?ui::ACCENT:ui::FG);
+      snprintf(b,sizeof b,"%lu",(unsigned long)rs485::BAUDS[mbBaudIdx]);
+      row(1,mbEdit==2?"> Baud":"Baud",b,mbEdit==2?ui::ACCENT:ui::FG);
+      row(2,mbEdit==3?"> Format":"Format",rs485::formatName((rs485::Format)mbFmt),mbEdit==3?ui::ACCENT:ui::FG);
+      row(3,"Wiring","J12/J13 pins 1-2",ui::DIM);
+      note(mbEdit?"Changing the target clears readings":"FC03 reads only - no writes",ui::DIM);
     }
-    ui::status(mbLive||mbCycle?"Push: pause  Turn: view  Red: back":"Push: read all  Hold: live  Red: back");
+    ui::status(mbEdit?"Turn: change  Push: next  Red: done"
+              :mbView==MB_VIEW_SETUP?"Push: edit  Turn: view  Red: back"   // Push does NOT read here
+              :mbLive||mbCycle?"Push: pause  Turn: view  Red: back":"Push: read all  Hold: live  Red: back");
     return;
   }
   frame(page == PAGE_TRANSMIT ? choices[2] : page == PAGE_SELF ? choices[3] : choices[4]);
@@ -540,6 +574,8 @@ bool atTop() { return page == PAGE_MENU; }
 
 void input(board::Event e) {
   if (e.type == board::EV_PANEL) {
+    // Finishing an edit must not also throw away the page: red leaves the editor first.
+    if (page == PAGE_ST80 && mbEdit) { mbEdit = 0; dirty = true; return; }
     rs485::end(); testing = false; mbPending = false; mbLive = mbCycle = false;
     if (page == PAGE_ST80) { baudIdx = mbSavedBaud; fmt = mbSavedFmt; }
     menuSel = page == PAGE_ST80 ? 0 : page == PAGE_DIAGNOSTICS ? 1 : (uint8_t)(page - 1);
@@ -554,7 +590,7 @@ void input(board::Event e) {
       page = root ? (menuSel == 0 ? PAGE_ST80 : PAGE_DIAGNOSTICS) : (Page)(menuSel + 1);
       if (page == PAGE_DIAGNOSTICS) menuSel = 0;
       result = "Ready - driver off";
-      if (page == PAGE_ST80) { mbSavedBaud = baudIdx; mbSavedFmt = fmt; baudIdx = 3; fmt = rs485::F_8E1; mbPending = false;
+      if (page == PAGE_ST80) { mbSavedBaud = baudIdx; mbSavedFmt = fmt; baudIdx = mbBaudIdx; fmt = mbFmt; mbPending = false; mbEdit = 0;
         mbLive = mbCycle = mbHaveFlow = mbHealthy = false; mbView = 0;
         mbAlternateMap=mbUnitRetry=mbStatusTwo=false;mbCycleErrors=0;
         for(auto &sample:mbSamples) sample=MbSample();
@@ -565,13 +601,37 @@ void input(board::Event e) {
     dirty = true; return;
   }
   if (page == PAGE_ST80) {
+    if (mbEdit) {
+      // Editing the connection.  EV_LONG is deliberately ignored here: starting live
+      // polling in the middle of changing the address would put requests on the bus for
+      // a target the technician has not finished choosing.
+      if (e.type == board::EV_TURN) {
+        const int d = e.clicks > 0 ? 1 : -1;
+        if (mbEdit == 1) {
+          const int span = MB_SLAVE_MAX - MB_SLAVE_MIN + 1, v = (int)mbSlave - MB_SLAVE_MIN + d;
+          mbSlave = (uint8_t)(MB_SLAVE_MIN + (v % span + span) % span);   // wraps inside 1..247
+        } else if (mbEdit == 2) {
+          mbBaudIdx = (uint8_t)(((int)mbBaudIdx + d + (int)rs485::N_BAUDS) % (int)rs485::N_BAUDS);
+          baudIdx = mbBaudIdx; startRx();
+        } else {
+          mbFmt = (uint8_t)(((int)mbFmt + d + rs485::N_FORMATS) % rs485::N_FORMATS);
+          fmt = mbFmt; startRx();
+        }
+        mbForgetTarget();
+        board::beep(2400, 3);
+      } else if (e.type == board::EV_PRESS) {
+        mbEdit = mbEdit < MB_EDIT_FIELDS ? (uint8_t)(mbEdit + 1) : 0;     // last field closes the editor
+      }
+      dirty = true; return;
+    }
     if (e.type == board::EV_TURN) mbView = (mbView + (e.clicks > 0 ? 1 : 6)) % 7;
     else if (e.type == board::EV_LONG) {
       mbLive = !mbLive;
       if (!mbLive) mbCycle=false;
       else if (!mbPending) mbBeginCycle();
     } else if (e.type == board::EV_PRESS) {
-      if (mbLive || mbCycle) mbLive = mbCycle = false;
+      if (mbView == MB_VIEW_SETUP) { mbEdit = 1; mbLive = mbCycle = false; }  // open the editor, bus quiet
+      else if (mbLive || mbCycle) mbLive = mbCycle = false;
       else if (!mbPending) mbBeginCycle();
     }
     dirty = true; return;

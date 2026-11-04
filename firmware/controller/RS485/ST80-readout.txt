@@ -6,7 +6,11 @@ Hold toggles automatic cycles. Turn selects overview, flow, temperature,
 totalizer, meter status, communications diagnostics, and setup help.
 Red panel button returns to the Modbus menu and stops polling.
 
-Address 1, 9600 baud, RTU 8E1. Requests are FC03 only. No write commands.
+Unit id, baud and format are chosen on the Connection setup view (defaults
+1, 9600, RTU 8E1 = the ST80 factory settings). Address range 1..247, so the
+broadcast id 0 cannot be selected. Changing any of them forgets every reading,
+unit code, fallback flag and counter from the previous target.
+Requests are FC03 only. No write commands.
 Flow: wire 4100, 2 words, IEEE binary32, high word first.
 Temperature: 4102, 2 words, IEEE binary32, high word first.
 Total: 4104, 4 words, IEEE binary64, most significant word first.
