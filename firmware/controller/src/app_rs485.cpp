@@ -69,6 +69,17 @@ double mbDouble(const uint8_t *p) {
 }
 // ST80 manual 06EN003490 Rev E, Table 22. Codes 78/79 are duplicated in
 // volumetric and mass-flow sections: retain raw codes rather than guess.
+//
+// VERIFIED against Table 22 on 2026-11-04: every code below matches, and only the
+// ambiguous 78/79 are absent on purpose.  DO NOT "correct" this table from the ST100
+// or MT100 manuals - the ST80 genuinely uses a DIFFERENT code set, and copying theirs
+// would mislabel real readings:
+//     86-89  ST80 = NMPS/NMPM/NMPH/NMPD, but ST100 = SMPS/SMPM/SMPH/SMPD
+//     190    ST80 totalizer = SCF (Standard Cubic Feet), but ST100 = NCF (Normal)
+//     tonnes ST80 = 246/77/78/79, but ST100 = 99-102
+// Table 22 also prints code 87 as "NMPS", plainly a typo for NMPM in the 86-89 run
+// (86 NMPS, 88 NMPH, 89 NMPD); NMPM is used here deliberately.
+// Names are the friendly forms (lb/min) rather than the manual's abbreviations (LBPM).
 const char *mbFlowUnit(uint16_t code) {
   switch(code) {
     case 90:return "SCFS";case 67:return "SCFM";case 72:return "SCFH";case 91:return "SCFD";
