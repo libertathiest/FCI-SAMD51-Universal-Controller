@@ -1,6 +1,6 @@
 # BioResonator handheld -> Bambu Studio plates.  Writes three 3MF files next to BioResonator-Handheld.FCStd:
 #   BioResonator-Handheld-Shells-Black-PLA.3mf   front shell (face-down) + back shell (floor-down)
-#   BioResonator-Handheld-Rims-Yellow-PLA.3mf    front rim + back rim, laid the same way up as their shells
+#   BioResonator-Handheld-Rims-Yellow-PLA.3mf    front rim + back rim, each mating-face down
 #   BioResonator-Handheld-Inlay-Clear-PETG.3mf   the logo insert, letters up (clear PETG over the status LED)
 # No plunger.  The first two are PLA and the third is a different material again, but they would stay on
 # separate plates regardless: two objects of different filaments on one plate means a tool change on every
@@ -72,7 +72,14 @@ out = os.path.dirname(doc.FileName)
 # the rim covers, so nothing shows.  The geometry is the real culprit - the same ear zone is what bridges
 # the rim's gap at the grip transition, so it cannot simply be cut away - and this is the stopgap.
 PLATES = (("Shells-Black-PLA",  (("Front_Shell", True), ("Back_Shell", False)), 3, True),
-          ("Rims-Yellow-PLA",   (("Front_Rim", True),   ("Back_Rim", False)),   1, False),
+          # Both rims print mating-face DOWN, which is the opposite way up from their shells.  A rim is the
+          # outer band of the face, so the side that was against the bed carries FACE_FILLET / BACK_FILLET:
+          # laid that way the front rim meets the plate on a rounded edge and its first layer is 208 mm^2
+          # over a 500 mm perimeter - one extrusion wide, which lifted and printed as loose thread.  Turned
+          # over it starts at 904 mm^2 and stays flat (898, 858 on the layers above).  The back rim gains
+          # the same way, 626 -> 921.  The cost is that the visible outer face is a top surface rather than
+          # a plate surface; on textured PEI that is no loss.
+          ("Rims-Yellow-PLA",   (("Front_Rim", False),  ("Back_Rim", True)),    1, False),
           # The inlay is the one part that does NOT print face-down.  As modelled the plate lies flat on
           # the bed with the letters standing up, so every face is supported: the retaining bead shares
           # the first layer with the plate.  Flipped, the plate would bridge off 20 separate letter tops.
