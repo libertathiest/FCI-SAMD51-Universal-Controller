@@ -68,10 +68,11 @@ RIM_BACK_DEPTH = 1.5                  # back rim depth from the back panel (past
 RIM_BRIDGE_Y = (-41.5, -38.5)         # y band where the back rim has a gap at the grip transition (probed 2026-10-28)
 RIM_EAR_R = 8.5                       # radius of the round rim zone around each grip ear (the screw pillar)
 RIM_BRIDGE_IN = 1.5                  # how far the back rim bridge runs into the shell (the screw pillar side)
-RIM_FIT = 0.2                        # gap between rim and shell on the faces that mate (2026-11-01): the rim and its
-                                     # recess were modelled to meet exactly, which only works in something that gives.
-                                     # A rigid rim (PLA) has to be forced in and a 2 mm wide ring cracks.  Taken off the
-                                     # inner wall and the depth shoulder only - never the outer skin, which would step.
+RIM_FIT = 0.0                        # gap between rim and shell on the faces that mate.  0 because the rim is
+# printed INTO the shell now, as a second filament in one object, not pressed in afterwards: fused, any gap is
+# just a visible line between the two colours.  It was 0.2 while the rim was a separate rigid part - a 2 mm
+# PLA ring has to be forced into an exact recess and cracks - so put it back to 0.2 if the rims are ever
+# printed on their own again.
 NAME_ON = 1                         # product name on the other grip side (0 = none)
 NAME_LINE1, NAME_LINE2 = "SAMD51", "Universal Controller"   # text (edit here)
 NAME_FONT = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
@@ -421,7 +422,8 @@ for name in OBSOLETE:                 # rows from an older version of this scrip
         r = rows.pop(name)
         for col in "ABC":
             sheet.clear(f"{col}{r}")
-CHANGED = {"LOGO_ON": ((1.0,), 0.0), "LOGO_FRONT_LEN": ((40.0,), 64.0),   # side logo moved to the clear front inlay, 2026-10-23
+CHANGED = {"RIM_FIT": ((0.2,), 0.0),   # rim printed into the shell, 2026-11-03
+           "LOGO_ON": ((1.0,), 0.0), "LOGO_FRONT_LEN": ((40.0,), 64.0),   # side logo moved to the clear front inlay, 2026-10-23
            "LOGO_SNAP_FIT": ((0.15, 0.0), 0.05),                             # small letter clearance, 2026-10-29
            "RJ_HOUSE_W": ((8.0, 8.83), 9.0), "RJ_HOUSE_H": ((3.0, 4.2), 4.1), "RJ_HOUSE_LEN": ((9.0,), 10.2),
            "RJ_HOUSE_CLEAR": ((0.8,), 0.0), "RJ_BACK_LEN": ((5.5, 1.75), 2.77),
