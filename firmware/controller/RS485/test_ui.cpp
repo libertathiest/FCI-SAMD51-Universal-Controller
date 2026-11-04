@@ -73,7 +73,7 @@ int main(int argc, char **argv) {
   auto back = [&]() { app.input({board::EV_PANEL, 0, 0, 0}); step(30); };
   ui::begin(); ui::flushAll(); app.enter(); S("menu");
   assert(app.atTop()); assert(rs485::sends == 0);
-  press(); assert(!app.atTop()); S("monitor");
+  turn(1); press(); press(); assert(!app.atTop()); S("monitor");
   rs485::feed({0x55, 0xAA, 0x46, 0x43, 0x49}); step(100); S("traffic");
   hold(); assert(rs485::stats().bytes == 0); back();
   turn(1); press(); S("port"); turn(1); press(); turn(1); back();
@@ -86,14 +86,14 @@ int main(int argc, char **argv) {
     char name[32]; snprintf(name, sizeof name, "self_failure_%d", mode); S(name); assert(strncmp(result, mode == 4 ? "TX timeout" : "FAIL", mode == 4 ? 10 : 4) == 0);
   }
   back(); turn(1); press(); rs485::mode = 0; hold(); assert(!rs485::echoRequested); step(2100); S("external_pass"); assert(strncmp(result, "PASS", 4) == 0);
-  hold(); back(); assert(app.atTop()); app.leave(); assert(rs485::txState() == rs485::TX_IDLE);
-  app.enter(); menuSel = 5;
+  hold(); back(); back(); assert(app.atTop()); app.leave(); assert(rs485::txState() == rs485::TX_IDLE);
+  app.enter(); menuSel = 0;
   const auto oldBaud = baudIdx, oldFmt = fmt;
   int before = rs485::sends; press(); S("st80_ready");
   assert(page == PAGE_ST80 && rs485::baud == 9600 && rs485::format == rs485::F_8E1);
-  press(); turn(1); step(1500); assert(rs485::sends == before);
+  turn(1); step(1500); assert(rs485::sends == before);
   const uint8_t check[] = "123456789"; assert(modbusCrc(check, 9) == 0x4B37);
-  auto start = [&]() { rs485::mode = 1; hold(); assert(mbPending); };
+  auto start = [&]() { rs485::mode = 1; press(); assert(mbPending); press(); assert(!mbCycle); };
   auto reply = [&](std::vector<uint8_t> v, bool corrupt = false, bool uartError = false, bool gap = false) {
     uint16_t crc = modbusCrc(v.data(), v.size());
     v.push_back(crc & 255); v.push_back(crc >> 8);
@@ -107,7 +107,7 @@ int main(int argc, char **argv) {
   start();
   const std::vector<uint8_t> expected = {1,3,0x10,4,0,2,129,10};
   assert(rs485::sent == expected && !rs485::echoRequested);
-  before = rs485::sends; hold(); assert(rs485::sends == before);
+  before = rs485::sends; press(); assert(rs485::sends == before);
   auto valid = mbValid; reply({1,3,4,0x3f,0x80,0,0});
   assert(!mbPending && mbValid == valid + 1); S("st80_pass");
   step(2000); assert(rs485::sends == before);
@@ -122,8 +122,9 @@ int main(int argc, char **argv) {
   start(); reply(std::vector<uint8_t>(40,0)); assert(mbValid == valid && !mbPending);
   start(); rs485::st.lost++; reply({1,3,4,0,0,0,0}); assert(mbValid == valid);
   start(); step(1100); assert(!mbPending && strstr(mbStatus,"Timeout")); S("st80_timeout");
-  rs485::mode = 5; before = rs485::sends; hold(); assert(!mbPending && rs485::sends == before && strstr(mbStatus,"busy"));
-  rs485::mode = 4; hold(); assert(!mbPending && strstr(mbStatus,"TX timeout"));
+  rs485::mode = 5; before = rs485::sends; press(); assert(!mbPending && rs485::sends == before && strstr(mbStatus,"busy"));
+  press(); // stop the remaining cycle after the busy-bus attempt
+  rs485::mode = 4; press(); assert(!mbPending && strstr(mbStatus,"TX timeout"));
   start(); back(); assert(!mbPending && baudIdx == oldBaud && fmt == oldFmt);
   press(); start(); app.leave(); assert(!mbPending && baudIdx == oldBaud && fmt == oldFmt);
   puts("ST80: request CRC, port, single-shot, reply validation, exceptions, errors, timeout, busy, exit passed.");

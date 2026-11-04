@@ -4,6 +4,7 @@
 #include "rs485_rx.h"
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 namespace {
 
@@ -13,13 +14,82 @@ enum Page { PAGE_MENU, PAGE_MONITOR, PAGE_PORT_INFO, PAGE_TRANSMIT, PAGE_SELF, P
 Page page = PAGE_MENU;
 uint8_t menuSel = 0;
 const char *const choices[] = {"Receive monitor", "Port settings / pins", "TX 0x55 burst", "Local self-echo", "External echo"};
-const char *const modbusChoices[] = {"ST80 Modbus read", "RS-485 Diagnostics"};
+const char *const modbusChoices[] = {"ST80 live readings", "RS-485 Diagnostics"};
 const uint8_t pattern[] = {0x55, 0xAA, 0x00, 0xFF, 0x46, 0x43, 0x49, 0x0D};
-// Modbus single-shot FC03: slave 1, public registers 4101-4102 (PDU start 4100).
+// Read-only ST80 FC03 cycle: process values, units, status and totalizer state.
+// Slave 1, 9600 8E1; single cycle or explicitly enabled live polling.
 // FCI manual Table 20 and zero-based note p73; Table 24 already uses 4100.
 // Never sends writes; bus must have no other master.
 uint8_t mbRx[32] = {}, mbLen = 0;
 uint32_t mbTx = 0, mbValid = 0, mbCrcBad = 0;
+uint32_t mbErrors = 0, mbTimeouts = 0, mbGoodMs = 0, mbResponseMs = 0, mbRequestMs = 0, mbNextMs = 0;
+bool mbLive = false, mbHaveFlow = false, mbHealthy = false;
+float mbFlow = 0;
+uint16_t mbWords[2] = {};
+enum MbField { MB_FLOW, MB_TEMP, MB_TOTAL, MB_UNITS, MB_STATUS, MB_ENABLED, MB_FIELDS };
+struct MbSample {
+  bool have = false, ok = false;
+  uint32_t at = 0;
+  double value = 0;
+  uint16_t words[4] = {};
+  uint8_t count = 0;
+  char error[32] = "Not read";
+};
+MbSample mbSamples[MB_FIELDS];
+MbField mbField = MB_FLOW;
+bool mbCycle = false, mbAlternateMap = false, mbUnitRetry = false, mbStatusTwo = false;
+uint8_t mbCycleErrors = 0;
+uint8_t mbView = 0; // overview, flow, temperature, total, status, diagnostics, setup
+const char *const mbNames[] = {"Flow", "Temperature", "Totalizer", "Units", "Meter status", "Totalizer state"};
+uint16_t mbAddress() {
+  switch (mbField) {
+    case MB_FLOW: return 4100; case MB_TEMP: return 4102; case MB_TOTAL: return 4104;
+    case MB_UNITS: return mbAlternateMap ? 4019 : 4119;
+    case MB_STATUS: return mbAlternateMap ? 4024 : 4124;
+    default: return 4117;
+  }
+}
+uint8_t mbCount() {
+  switch (mbField) { case MB_TOTAL: return 4; case MB_UNITS: return 3;
+    case MB_STATUS: return mbStatusTwo ? 2 : 3; case MB_ENABLED: return 1; default: return 2; }
+}
+float mbFloat(const uint8_t *p) {
+  uint32_t bits = ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];
+  float value; memcpy(&value, &bits, 4); return value;
+}
+double mbDouble(const uint8_t *p) {
+  static_assert(sizeof(double) == 8, "ST80 totalizer requires IEEE binary64");
+  uint64_t bits = 0; for (unsigned i=0;i<8;++i) bits=(bits<<8)|p[i];
+  double value; memcpy(&value, &bits, 8); return value;
+}
+// ST80 manual 06EN003490 Rev E, Table 22. Codes 78/79 are duplicated in
+// volumetric and mass-flow sections: retain raw codes rather than guess.
+const char *mbFlowUnit(uint16_t code) {
+  switch(code) {
+    case 90:return "SCFS";case 67:return "SCFM";case 72:return "SCFH";case 91:return "SCFD";
+    case 94:return "NCMS";case 95:return "NCMD";case 190:return "SCMS";case 189:return "SCMM";
+    case 188:return "SCMH";case 187:return "SCMD";case 68:return "NLPS";case 96:return "NLPM";
+    case 97:return "NLPH";case 98:return "NLPD";case 180:return "SLPS";case 179:return "SLPM";
+    case 178:return "SLPH";case 177:return "SLPD";case 80:return "lb/s";case 65:return "lb/min";
+    case 76:return "lb/h";case 92:return "lb/day";case 73:return "kg/s";case 74:return "kg/min";
+    case 75:return "kg/h";case 93:return "kg/day";case 246:return "tonne/s";case 77:return "tonne/min";
+    case 70:return "SFPS";case 83:return "SFPM";case 84:return "SFPH";case 85:return "SFPD";
+    case 86:return "NMPS";case 87:return "NMPM";case 88:return "NMPH";case 89:return "NMPD";
+    default:return nullptr;
+  }
+}
+const char *mbTotalUnit(uint16_t code) {
+  switch(code) {case 43:return "SCM";case 190:return "SCF";case 194:return "NCM";
+    case 180:return "lb";case 173:return "kg";case 199:return "tonnes";case 41:return "SL";case 168:return "NL";default:return nullptr;}
+}
+bool mbFresh(MbField f) { const auto &x=mbSamples[f];return x.have && x.ok && millis()-x.at<10000; }
+void mbUnit(MbField f,char *out,size_t n) {
+  if(!mbFresh(MB_UNITS)) {snprintf(out,n,"units ?");return;}
+  uint16_t code=mbSamples[MB_UNITS].words[f==MB_FLOW?0:f==MB_TEMP?1:2];
+  const char *name=f==MB_FLOW?mbFlowUnit(code):f==MB_TEMP?(code==66?"deg C":code==71?"deg F":nullptr):mbTotalUnit(code);
+  if(name) snprintf(out,n,"%s",name);else snprintf(out,n,"unit #%u",code);
+}
+
 bool mbPending = false, mbOverflow = false;
 uint32_t mbLastUs = 0, mbLostStart = 0;
 uint8_t mbSavedBaud = 3, mbSavedFmt = rs485::F_8N1;
@@ -34,22 +104,57 @@ uint16_t modbusCrc(const uint8_t *data, unsigned len) {
   }
   return crc;
 }
-void mbFinish() {
+void mbAdvance() {
   mbPending = false;
-  if (mbOverflow || rs485::stats().lost != mbLostStart || mbLen < 5) { snprintf(mbStatus, sizeof mbStatus, "Bad length: %u", mbLen); return; }
+  if (mbCycle && mbField + 1 < MB_FIELDS) {
+    mbField = (MbField)(mbField + 1); mbNextMs = millis() + 100;
+  } else { mbCycle = false; mbNextMs = millis() + 1000; }
+}
+void mbFailure(const char *message) {
+  auto &x=mbSamples[mbField]; x.ok=false; snprintf(x.error,sizeof x.error,"%s",message);
+  if(mbField==MB_FLOW) mbHealthy=false;
+  ++mbErrors; ++mbCycleErrors;
+  snprintf(mbStatus,sizeof mbStatus,"%s: %s",mbNames[mbField],message);
+  mbAdvance();
+}
+void mbFinish() {
+  if (mbOverflow || rs485::stats().lost != mbLostStart || mbLen < 5) { mbFailure("RX length / UART error"); return; }
   uint16_t crc = modbusCrc(mbRx, mbLen - 2);
-  if (mbRx[mbLen - 2] != (uint8_t)crc || mbRx[mbLen - 1] != (uint8_t)(crc >> 8)) {
-    ++mbCrcBad; snprintf(mbStatus, sizeof mbStatus, "CRC error (%u bytes)", mbLen); return;
+  if (mbRx[mbLen-2]!=(uint8_t)crc || mbRx[mbLen-1]!=(uint8_t)(crc>>8)) {
+    ++mbCrcBad; mbFailure("CRC error"); return;
   }
-  if (mbRx[0] != 1) { snprintf(mbStatus, sizeof mbStatus, "Wrong slave: %u", mbRx[0]); return; }
-  if (mbLen == 5 && mbRx[1] == 0x83) {
-    snprintf(mbStatus, sizeof mbStatus, "Modbus exception: %02X", mbRx[2]); return;
+  if(mbRx[0]!=1) {mbFailure("Wrong slave");return;}
+  if(mbLen==5 && mbRx[1]==0x83) {
+    // Both metadata address families appear in the ST80 manual. Retry only
+    // the documented alternative; never scan or write service registers.
+    if(mbRx[2]==2 && mbField==MB_UNITS && !mbUnitRetry) {
+      mbAlternateMap=!mbAlternateMap;mbUnitRetry=true;mbPending=false;mbNextMs=millis()+100;return;
+    }
+    if(mbRx[2]==2 && mbField==MB_STATUS && !mbStatusTwo) {
+      mbStatusTwo=true;mbPending=false;mbNextMs=millis()+100;return;
+    }
+    char error[32];snprintf(error,sizeof error,"Modbus exception %02X",mbRx[2]);mbFailure(error);return;
   }
-  if (mbLen != 9 || mbRx[1] != 3 || mbRx[2] != 4) {
-    snprintf(mbStatus, sizeof mbStatus, "Unexpected reply (%u bytes)", mbLen); return;
+  const uint8_t count=mbCount();
+  if(mbRx[1]!=3 || mbRx[2]!=2*count || mbLen!=5+2*count) {mbFailure("Unexpected reply");return;}
+  double value=0;
+  if(mbField==MB_FLOW || mbField==MB_TEMP) value=mbFloat(mbRx+3);
+  if(mbField==MB_TOTAL) value=mbDouble(mbRx+3);
+  if(!isfinite(value)) {mbFailure("Invalid value (NaN/Inf)");return;}
+  if(mbField==MB_UNITS && !mbUnitRetry && (((uint16_t)mbRx[5]<<8)|mbRx[6])!=66 && (((uint16_t)mbRx[5]<<8)|mbRx[6])!=71) {
+    mbAlternateMap=!mbAlternateMap;mbUnitRetry=true;mbPending=false;mbNextMs=millis()+100;return;
   }
-  ++mbValid;
-  snprintf(mbStatus, sizeof mbStatus, "PASS: flow registers received");
+  if(mbField==MB_UNITS && (((uint16_t)mbRx[5]<<8)|mbRx[6])!=66 && (((uint16_t)mbRx[5]<<8)|mbRx[6])!=71) {
+    mbFailure("Unrecognized unit map");return;
+  }
+  auto &x=mbSamples[mbField];x.have=x.ok=true;x.at=millis();x.value=value;x.count=count;x.error[0]=0;
+  for(unsigned i=0;i<count;++i)x.words[i]=((uint16_t)mbRx[3+2*i]<<8)|mbRx[4+2*i];
+  if(mbField==MB_FLOW) {
+    mbFlow=value;mbWords[0]=x.words[0];mbWords[1]=x.words[1];mbHaveFlow=mbHealthy=true;mbGoodMs=x.at;
+  }
+  mbResponseMs=(uint32_t)(mbLastUs-mbRequestMs)/1000;++mbValid;
+  snprintf(mbStatus,sizeof mbStatus,"%s received",mbNames[mbField]);
+  mbAdvance();
 }
 uint8_t echoed = 0;
 bool testing = false, mismatch = false;
@@ -93,6 +198,36 @@ void finishFrame() {
   dirty = true;
 }
 
+
+void mbRead() {
+  mbNextMs = millis() + 1000;
+  const uint16_t address=mbAddress();
+  uint8_t request[8] = {1,3,(uint8_t)(address>>8),(uint8_t)address,0,mbCount(),0,0};
+  uint16_t crc = modbusCrc(request, 6);
+  request[6] = (uint8_t)crc; request[7] = (uint8_t)(crc >> 8);
+  // Empty queued receive data from any previous test.
+  rs485::Byte discard;
+  while (rs485::read(discard)) {}
+  if (!rs485::send(request, sizeof request, false)) {
+    mbFailure("Not sent: bus busy");
+  } else {
+    // Continuous DRE servicing prevents illegal intra-frame RTU gaps.
+    // Bounded driver watchdog prevents an infinite loop on UART failure.
+    while (rs485::txState() == rs485::TX_BUSY) rs485::poll();
+    if (rs485::txState() == rs485::TX_TIMEOUT) {
+      mbLive = mbCycle = false; mbFailure("TX timeout; reopen menu");
+    } else {
+      ++mbTx; mbLen = 0; mbOverflow = false; mbPending = true;
+      mbLostStart = rs485::stats().lost;
+      mbRequestMs = micros(); testStart = millis(); snprintf(mbStatus,sizeof mbStatus,"Reading %s...",mbNames[mbField]);
+    }
+  }
+  dirty = true;
+}
+
+void mbBeginCycle() {
+  mbField=MB_FLOW;mbCycle=true;mbCycleErrors=0;mbUnitRetry=false;mbRead();
+}
 
 bool caretOn() { return (millis() / 500) & 1; }          // the caret blinks at 1 Hz
 
@@ -161,15 +296,69 @@ void drawDiagnostic() {
     return;
   }
   if (page == PAGE_ST80) {
-    frame("ST80 Modbus RTU - read only");
-    row(0, "Slave / port", "1 / 9600 8E1");
-    row(1, "Function", "03  read holding");
-    row(2, "Registers", "4101 - 4102");
-    snprintf(b, sizeof b, "%lu/%lu/%lu", (unsigned long)mbTx,
-             (unsigned long)mbValid, (unsigned long)mbCrcBad);
-    row(3, "TX / OK / CRC", b);
-    note(mbStatus, strncmp(mbStatus, "PASS", 4) == 0 ? ui::OK : ui::FG);
-    ui::status("Hold: read once  Red: back");
+    const bool fresh=mbFresh(MB_FLOW);
+    bool complete=true;for(unsigned i=0;i<MB_FIELDS;++i) complete &= mbFresh((MbField)i);
+    ui::header("ST80 readings", "", 0, NAVY);
+    const char *state=mbLive?(fresh?(complete?"LIVE":"PARTIAL"):mbPending?"WAITING":"NO FLOW"):mbCycle?"READING":"PAUSED";
+    uint16_t stateColor=mbLive&&complete?ui::OK:mbLive?ui::WARN:ui::DIM;
+    ui::tft.fillRoundRect(215,3,100,20,4,stateColor);
+    ui::put(ui::FNT_TEXTB,216,2,98,22,state,ui::BG,ui::AL_CENTER);
+    char unit[24],value[40];
+    if(mbView==0) {
+      mbUnit(MB_FLOW,unit,sizeof unit);snprintf(b,sizeof b,"Flow  %s",unit);
+      ui::put(ui::FNT_TEXTB,10,29,300,23,b,GOLD);
+      ui::tft.fillRoundRect(6,54,308,52,5,ui::PANEL);
+      if(mbHaveFlow)snprintf(value,sizeof value,"%.6g",(double)mbFlow);else strcpy(value,"--");
+      ui::put(ui::FNT_BIG,12,57,296,46,value,fresh?ui::FG:ui::DIM,ui::AL_CENTER);
+      for(unsigned i=0;i<2;++i) {
+        MbField f=i==0?MB_TEMP:MB_TOTAL;const auto &x=mbSamples[f];mbUnit(f,unit,sizeof unit);
+        if(x.have)snprintf(b,sizeof b,"%s  %.8g %s%s",i==0?"Temp":"Total",x.value,unit,mbFresh(f)?"":" (old)");
+        else snprintf(b,sizeof b,"%s  --",i==0?"Temp":"Total");
+        ui::put(ui::FNT_TEXTB,10,110+i*29,300,27,b,mbFresh(f)?ui::FG:ui::DIM);
+      }
+      if(mbHaveFlow)snprintf(b,sizeof b,"Flow age %lus / reply %lums",(unsigned long)((millis()-mbGoodMs)/1000),(unsigned long)mbResponseMs);
+      else strcpy(b,"No valid flow reading yet");
+      ui::put(ui::FNT_TEXT,8,171,304,25,b,fresh?ui::OK:ui::WARN,ui::AL_CENTER);
+    } else if(mbView<=3) {
+      MbField f=(MbField)(mbView-1);const auto &x=mbSamples[f];mbUnit(f,unit,sizeof unit);
+      snprintf(b,sizeof b,"%s / %s",mbNames[f],unit);frame(b);
+      if(x.have)snprintf(value,sizeof value,f==MB_TOTAL?"%.12g":"%.7g",x.value);else strcpy(value,"--");
+      ui::put(f==MB_TOTAL?ui::FNT_BIG:ui::FNT_HUGE,8,65,304,58,value,mbFresh(f)?ui::FG:ui::DIM,ui::AL_CENTER);
+      if(x.have)snprintf(b,sizeof b,"%s / %lus ago",mbFresh(f)?"Received":"Last good",(unsigned long)((millis()-x.at)/1000));
+      else strcpy(b,"No valid reading yet");
+      ui::put(ui::FNT_TEXT,8,128,304,25,b,mbFresh(f)?ui::OK:ui::WARN,ui::AL_CENTER);
+      if(f==MB_TOTAL) {
+        const auto &e=mbSamples[MB_ENABLED];
+        snprintf(b,sizeof b,"Counter: %s",!mbFresh(MB_ENABLED)?"unknown":e.words[0]==1?"enabled":e.words[0]==0?"stopped":"unknown code");
+      } else if(x.have) snprintf(b,sizeof b,"Words: %04X %04X",x.words[0],x.words[1]);
+      else strcpy(b,"Words: -- --");
+      ui::put(ui::FNT_TEXT,8,154,304,24,b,ui::DIM,ui::AL_CENTER);
+      note(x.ok?"Read only":x.error,x.ok?ui::DIM:ui::WARN);
+    } else if(mbView==4) {
+      frame("Meter status / raw words");
+      const auto &x=mbSamples[MB_STATUS];
+      for(unsigned i=0;i<3;++i) {
+        char label[20];snprintf(label,sizeof label,"Status %u",i+1);
+        if(x.have&&i<x.count)snprintf(b,sizeof b,"0x%04X%s",x.words[i],mbFresh(MB_STATUS)?"":" old");else strcpy(b,"--");
+        row(i,label,b,mbFresh(MB_STATUS)?ui::FG:ui::DIM);
+      }
+      const auto &e=mbSamples[MB_ENABLED];
+      row(3,"Totalizer",!mbFresh(MB_ENABLED)?"Unknown":e.words[0]==1?"Enabled":e.words[0]==0?"Stopped":"Unknown code");
+      note(mbFresh(MB_STATUS)?"Raw flags; not a health verdict":x.error,ui::DIM);
+    } else if(mbView==5) {
+      frame("Read-only diagnostics");
+      snprintf(b,sizeof b,"%lu / %lu",(unsigned long)mbTx,(unsigned long)mbValid);row(0,"Sent / valid",b);
+      snprintf(b,sizeof b,"%lu / %lu",(unsigned long)mbErrors,(unsigned long)mbTimeouts);row(1,"Errors / timeout",b);
+      snprintf(b,sizeof b,"%lu",(unsigned long)mbCrcBad);row(2,"CRC errors",b);
+      snprintf(b,sizeof b,"%u / %u",mbAlternateMap?4019:4119,mbAlternateMap?4024:4124);row(3,"Unit / status addr",b);
+      note(mbStatus,ui::FG);
+    } else {
+      frame("ST80 connection checklist");
+      ui::wrap(ui::FNT_TEXT,10,62,300,24,5,
+        "ST80: J12 and J13 pins 1-2. Select Modbus. Address 1, 9600 baud, 8E1. One bus master. Turn for more readings.",ui::FG);
+      note("FC03 reads only / no writes",ui::DIM);
+    }
+    ui::status(mbLive||mbCycle?"Push: pause  Turn: view  Red: back":"Push: read all  Hold: live  Red: back");
     return;
   }
   frame(page == PAGE_TRANSMIT ? choices[2] : page == PAGE_SELF ? choices[3] : choices[4]);
@@ -234,7 +423,7 @@ void enter() {
 }
 
 void leave() {
-  rs485::end(); mbPending = false;
+  rs485::end(); mbPending = false; mbLive = mbCycle = false;
   if (page == PAGE_ST80) { baudIdx = mbSavedBaud; fmt = mbSavedFmt; }
 }
 
@@ -271,10 +460,12 @@ void run() {
     if (mbLen && (uint32_t)(micros() - mbLastUs) >= MB_FRAME_US) {
       mbFinish(); dirty = true;
     } else if (now - testStart > 1000) {
-      mbPending = false;
-      snprintf(mbStatus, sizeof mbStatus, "Timeout (%u bytes)", mbLen);
+      ++mbTimeouts; mbFailure("Timeout");
       dirty = true;
     }
+  }
+  if (page == PAGE_ST80 && !mbPending && (int32_t)(now - mbNextMs) >= 0) {
+    if(mbCycle) mbRead(); else if(mbLive) mbBeginCycle();
   }
   if (testing) {
     if (rs485::txState() == rs485::TX_TIMEOUT) { result = "TX timeout - reopen screen to retry"; testing = false; }
@@ -302,7 +493,7 @@ bool atTop() { return page == PAGE_MENU; }
 
 void input(board::Event e) {
   if (e.type == board::EV_PANEL) {
-    rs485::end(); testing = false; mbPending = false;
+    rs485::end(); testing = false; mbPending = false; mbLive = mbCycle = false;
     if (page == PAGE_ST80) { baudIdx = mbSavedBaud; fmt = mbSavedFmt; }
     menuSel = page == PAGE_ST80 ? 0 : page == PAGE_DIAGNOSTICS ? 1 : (uint8_t)(page - 1);
     page = (page == PAGE_ST80 || page == PAGE_DIAGNOSTICS) ? PAGE_MENU : PAGE_DIAGNOSTICS;
@@ -317,37 +508,26 @@ void input(board::Event e) {
       if (page == PAGE_DIAGNOSTICS) menuSel = 0;
       result = "Ready - driver off";
       if (page == PAGE_ST80) { mbSavedBaud = baudIdx; mbSavedFmt = fmt; baudIdx = 3; fmt = rs485::F_8E1; mbPending = false;
-        strcpy(mbStatus, "Hold to read flow registers"); }
+        mbLive = mbCycle = mbHaveFlow = mbHealthy = false; mbView = 0;
+        mbAlternateMap=mbUnitRetry=mbStatusTwo=false;mbCycleErrors=0;
+        for(auto &sample:mbSamples) sample=MbSample();
+        mbTx = mbValid = mbCrcBad = mbErrors = mbTimeouts = 0;
+        strcpy(mbStatus, "Push: read all. Hold: start live"); }
       startRx(); clearAll();
     }
     dirty = true; return;
   }
   if (page == PAGE_ST80) {
-    if (e.type == board::EV_LONG && !mbPending) {
-      // Public register 4101 -> on-wire address 4100 (0x1004).
-      uint8_t request[8] = {1, 3, 0x10, 0x04, 0, 2, 0, 0};
-      uint16_t crc = modbusCrc(request, 6);
-      request[6] = (uint8_t)crc; request[7] = (uint8_t)(crc >> 8);
-      // Empty queued receive data from any previous test.
-      rs485::Byte discard;
-      while (rs485::read(discard)) {}
-      if (!rs485::send(request, sizeof request, false)) {
-        strcpy(mbStatus, "Not sent: bus busy");
-      } else {
-        // Continuous DRE servicing prevents illegal intra-frame RTU gaps.
-        // Bounded driver watchdog prevents an infinite loop on UART failure.
-        while (rs485::txState() == rs485::TX_BUSY) rs485::poll();
-        if (rs485::txState() == rs485::TX_TIMEOUT) {
-          strcpy(mbStatus, "TX timeout; reopen menu");
-        } else {
-          ++mbTx; mbLen = 0; mbOverflow = false; mbPending = true;
-          mbLostStart = rs485::stats().lost;
-          testStart = millis(); strcpy(mbStatus, "Waiting for ST80 reply...");
-        }
-      }
-      dirty = true;
+    if (e.type == board::EV_TURN) mbView = (mbView + (e.clicks > 0 ? 1 : 6)) % 7;
+    else if (e.type == board::EV_LONG) {
+      mbLive = !mbLive;
+      if (!mbLive) mbCycle=false;
+      else if (!mbPending) mbBeginCycle();
+    } else if (e.type == board::EV_PRESS) {
+      if (mbLive || mbCycle) mbLive = mbCycle = false;
+      else if (!mbPending) mbBeginCycle();
     }
-    return;
+    dirty = true; return;
   }
   if (page == PAGE_TRANSMIT || page == PAGE_SELF || page == PAGE_EXTERNAL) {
     if (e.type == board::EV_LONG && !testing) {

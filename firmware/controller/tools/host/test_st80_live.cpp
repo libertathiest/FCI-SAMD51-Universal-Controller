@@ -1,0 +1,140 @@
+// PC preview of the RS-485 tester screens: the real ui.cpp + fb.h + app_rs485.cpp with a fake bus that "receives" PROFIBUS-like frames.
+#include "app.h"
+#include "ui.h"
+#include "rs485_rx.h"
+#include <deque>
+#include <vector>
+#include <cassert>
+#include <string>
+#include <stdio.h>
+#include <string.h>
+
+uint32_t g_ms = 0, g_us = 0;
+uint32_t millis() { return g_ms; }
+uint32_t micros() { return g_us; }
+
+namespace rs485 {                                   // stand-in receiver
+static std::deque<Byte> q; static Stats st; static uint32_t baud = 9600;
+const char *formatName(Format f) { static const char *const N[] = { "8N1", "8E1", "8O1" }; return N[f]; }
+void begin(uint32_t b, Format) { baud = b; q.clear(); }
+void end() {}
+void poll() {}
+static bool txFault=false;
+TxState txState() { return txFault?TX_TIMEOUT:TX_DONE; }
+static unsigned sends=0; static bool busy=false;
+static std::vector<uint8_t> sent;
+bool send(const uint8_t *p,uint8_t n,bool echo) {
+ assert(n==8 && p[0]==1 && p[1]==3 && p[4]==0 && !echo);
+ unsigned a=((unsigned)p[2]<<8)|p[3];
+ assert((a==4100&&p[5]==2)||(a==4102&&p[5]==2)||(a==4104&&p[5]==4)||
+        ((a==4119||a==4019)&&p[5]==3)||((a==4124||a==4024)&&(p[5]==2||p[5]==3))||
+        (a==4117&&p[5]==1));
+ if(busy)return false;
+ sent.assign(p,p+n);++sends;return true;
+}
+bool read(Byte &b) { if (q.empty()) return false; b = q.front(); q.pop_front(); return true; }
+Stats stats() { return st; }
+void clearStats() { st = Stats(); }
+static void feed(std::initializer_list<uint8_t> bytes, uint8_t errAt = 255) {      // one frame, then an idle gap
+  uint32_t i = 0;
+  for (uint8_t v : bytes) { Byte b = { v, (uint8_t)(i == errAt ? 1 : 0), g_us }; q.push_back(b); st.bytes++; if (i == errAt) st.parity++; g_us += 11000000u / baud; i++; }          // one character time (11 bits) between bytes
+  g_us += 40000000u / baud;                               // then an idle gap of about 40 bit times
+}
+}
+
+static const App &app = appRs485;
+static void step(uint32_t ms) { for (uint32_t i = 0; i < ms; i++) { g_ms++; g_us += 1000; app.loop(); if (i % 5 == 0) ui::flush(); } }
+static void turn(int c) { board::Event e = { board::EV_TURN, (int16_t)c, (int16_t)c, 3 }; app.input(e); step(30); }
+static void press() { board::Event e = { board::EV_PRESS, 0, 0, 0 }; app.input(e); step(30); }
+
+static void snap(const char *name) {
+  FILE *f = fopen(name, "wb"); if (!f) return;
+  const int W = 320, H = 240; uint8_t hdr[54] = { 'B', 'M' };
+  uint32_t size = 54 + W * H * 3; memcpy(hdr + 2, &size, 4); hdr[10] = 54; hdr[14] = 40; int32_t w = W, h = H; memcpy(hdr + 18, &w, 4); memcpy(hdr + 22, &h, 4); hdr[26] = 1; hdr[28] = 24;
+  fwrite(hdr, 1, 54, f);
+  const uint16_t *px = ui::tft.pixels();
+  for (int y = H - 1; y >= 0; y--) for (int x = 0; x < W; x++) {
+    uint16_t c = __builtin_bswap16(px[y * W + x]);
+    uint8_t r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31, o[3] = { (uint8_t)(b << 3 | b >> 2), (uint8_t)(g << 2 | g >> 4), (uint8_t)(r << 3 | r >> 2) };
+    fwrite(o, 1, 3, f);
+  }
+  fclose(f);
+}
+
+
+#include "app_rs485.cpp"
+
+static void response(std::vector<uint8_t> payload,bool bad=false,uint8_t addr=1,uint8_t fn=3) {
+ std::vector<uint8_t> r={addr,fn};
+ if(fn==3)r.push_back(payload.size());
+ r.insert(r.end(),payload.begin(),payload.end());
+ uint16_t c=modbusCrc(r.data(),r.size());r.push_back(c);r.push_back((c>>8)^(bad?1:0));
+ for(unsigned i=0;i<r.size();++i){g_us+=1146;rs485::q.push_back({r[i],0,g_us});}
+ g_us+=5000;step(15);
+}
+static void replyField() {
+ switch(mbField) {
+  case MB_FLOW:response({0x42,0xf7,0,0});break;
+  case MB_TEMP:response({0x41,0xcc,0,0});break;
+  case MB_TOTAL:response({0x40,0xfe,0x24,0x08,0,0,0,0});break;
+  case MB_UNITS:response({0,67,0,66,0,190});break;
+  case MB_STATUS:response(mbCount()==3?std::vector<uint8_t>{0,0,0,8,0,0}:std::vector<uint8_t>{0,0,0,8});break;
+  case MB_ENABLED:response({0,1});break;
+  default:assert(false);
+ }
+}
+static void cycle() {
+ unsigned guard=0;
+ while(mbCycle||mbPending) {assert(++guard<100);if(mbPending)replyField();else step(100);}
+}
+int main(int argc,char**argv) {
+ std::string dir=argv[1];auto S=[&](const char*n){step(110);snap((dir+"/"+n+".bmp").c_str());};
+ ui::begin();app.enter();press();assert(!mbCycle && rs485::sends==0);S("ready");
+ press();assert(mbCycle&&mbPending);cycle();assert(mbValid==6&&mbErrors==0);
+ assert(mbFlow==123.5f&&mbSamples[MB_TEMP].value==25.5&&mbSamples[MB_TOTAL].value==123456.5);
+ assert(mbSamples[MB_STATUS].words[1]==8&&mbSamples[MB_ENABLED].words[0]==1);
+ char unit[24];mbUnit(MB_FLOW,unit,sizeof unit);assert(!strcmp(unit,"SCFM"));
+ mbUnit(MB_TEMP,unit,sizeof unit);assert(!strcmp(unit,"deg C"));mbUnit(MB_TOTAL,unit,sizeof unit);assert(!strcmp(unit,"SCF"));
+ unsigned before=rs485::sends;step(1500);assert(rs485::sends==before);
+ board::Event hold={board::EV_LONG,0,0,0};app.input(hold);cycle();assert(mbLive);S("overview");
+ press();assert(!mbLive&&!mbCycle);
+ for(unsigned i=1;i<7;++i){turn(1);const char*n[]={"overview","flow","temperature","total","status","diagnostics","setup"};S(n[i]);}
+ turn(1);
+ // Fault on an auxiliary field must not invalidate a good flow value.
+ press();replyField();step(100);assert(mbField==MB_TEMP&&mbPending);
+ response({2},false,1,0x83);assert(!mbSamples[MB_TEMP].ok&&mbHealthy);cycle();S("partial");
+ // CRC, address, malformed length and non-finite values keep the last good flow.
+ for(unsigned test=0;test<4;++test){press();assert(mbField==MB_FLOW);
+  if(test==0)response({0,0,0,0},true);
+  if(test==1)response({0,0,0,0},false,2);
+  if(test==2)response({0,0});
+  if(test==3)response({0x7f,0xc0,0,0});
+  assert(!mbHealthy&&mbFlow==123.5f);press();assert(!mbCycle);}
+ assert(mbCrcBad==1);
+ // Totalizer non-finite values are rejected independently.
+ press();replyField();step(100);replyField();step(100);assert(mbField==MB_TOTAL);
+ response({0x7f,0xf0,0,0,0,0,0,0});assert(!mbSamples[MB_TOTAL].ok&&mbSamples[MB_TOTAL].value==123456.5);cycle();
+ // Documented alternate units/status family, then 2-word status fallback.
+ press();replyField();step(100);replyField();step(100);replyField();step(100);
+ assert(mbField==MB_UNITS&&mbAddress()==4119);response({2},false,1,0x83);step(100);
+ assert(mbAddress()==4019&&mbPending);replyField();step(100);assert(mbField==MB_STATUS&&mbAddress()==4024);
+ response({2},false,1,0x83);step(100);assert(mbCount()==2);replyField();step(100);replyField();assert(!mbCycle);
+ // Neither documented map may be trusted without a recognized temperature code.
+ press();replyField();step(100);replyField();step(100);replyField();step(100);
+ response({0,67,0,0,0,190});step(100);response({0,67,0,0,0,190});
+ assert(!mbSamples[MB_UNITS].ok);mbUnit(MB_FLOW,unit,sizeof unit);assert(!strcmp(unit,"units ?"));cycle();
+ press();cycle();
+ // Unknown/ambiguous units remain explicit codes.
+ mbSamples[MB_UNITS].words[0]=78;mbUnit(MB_FLOW,unit,sizeof unit);assert(!strcmp(unit,"unit #78"));
+ mbSamples[MB_UNITS].words[0]=999;mbUnit(MB_FLOW,unit,sizeof unit);assert(!strcmp(unit,"unit #999"));
+ // Timeout advances to the next field, while pause and exit stop further traffic.
+ press();step(1050);assert(mbTimeouts==1&&!mbHealthy);press();assert(!mbCycle);before=rs485::sends;step(1200);assert(rs485::sends==before);
+ app.input(hold);replyField();press();assert(!mbLive&&!mbCycle);before=rs485::sends;step(1500);assert(rs485::sends==before);
+ app.input(hold);board::Event back={board::EV_PANEL,0,0,0};app.input(back);assert(app.atTop()&&!mbLive&&!mbPending&&!mbCycle);
+ before=rs485::sends;step(1500);assert(rs485::sends==before);
+ press();rs485::busy=true;press();assert(!mbPending&&mbErrors==1);rs485::busy=false;cycle();
+ press();rs485::txFault=true;step(100); // current flow pending; complete it then next send faults
+ if(mbPending)replyField();step(100);assert(!mbLive&&!mbCycle&&!mbPending);rs485::txFault=false;
+ step(11000);assert(!mbFresh(MB_FLOW));S("stale");app.leave();
+ puts("PASS: read-only whitelist, 6-field cycle, float32/64, units, metadata fallback, partial failures, CRC, wrong ID, NaN/Inf, timeout, pause, exit, busy and TX timeout");
+}

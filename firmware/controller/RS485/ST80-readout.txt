@@ -1,0 +1,51 @@
+ST80 read-only overview (2026-11-04)
+
+Modbus Tester > ST80 live readings
+Short press starts one six-request cycle; while reading, short press pauses.
+Hold toggles automatic cycles. Turn selects overview, flow, temperature,
+totalizer, meter status, communications diagnostics, and setup help.
+Red panel button returns to the Modbus menu and stops polling.
+
+Address 1, 9600 baud, RTU 8E1. Requests are FC03 only. No write commands.
+Flow: wire 4100, 2 words, IEEE binary32, high word first.
+Temperature: 4102, 2 words, IEEE binary32, high word first.
+Total: 4104, 4 words, IEEE binary64, most significant word first.
+Units: 4119, 3 words; documented alternate 4019 tried on illegal-address
+exception or an unrecognized temperature unit code. If neither candidate
+has a recognized temperature code, units stay unknown.
+Status: 4124 (or 4024 with alternate units map), 3 words. An illegal-address
+exception retries with 2 words. Missing third word is shown as --.
+Totalizer enabled: wire 4117, 1 word. Only 0 and 1 are named states.
+
+Source: FCI ST80 manual 06EN003490 Rev E, Tables 20-24, printed pp72-76.
+Table 20 and Table 24 disagree on units/status addresses. Both candidates
+above are documented read-only locations; selected addresses are shown in
+communications diagnostics. Table 22 duplicates flow codes 78 and 79;
+these and unknown codes are shown numerically, not guessed.
+
+Each field retains its own last good reading and validity. CRC, UART errors,
+wrong ID/function/length, lost bytes and non-finite floats are rejected.
+A failed field turns stale without hiding successful independent fields.
+Data older than 10 seconds is stale. Unverified/stale units are not applied.
+LIVE means all requested groups are current, not that the meter has no faults.
+Status words are raw flags: ST100 fault descriptions are not assumed valid
+for the ST80. No totalizer reset/start/stop writes are implemented.
+
+Polls are separated by at least 100 ms, with 1 second between complete cycles.
+A response timeout is 1 second. Only one bus master may be connected.
+
+ST100 comparison: 06EN003406 Rev A documents the same serial RTU/ASCII
+protocol, FC03/04 reads, and public flow 4101-4102, temperature 4103-4104,
+totalizer 4105-4108. Units and model-specific status differ; this build is
+an ST80 profile and is not a bench-validated ST100 profile. Pressure is not
+polled for ST80 (its unit table identifies pressure as ST100A-only).
+
+Tests:
+  sh tools/host/test_st80_live.sh <output-directory>
+  sh RS485/test_ui.sh <output-directory>
+  sh RS485/test_driver.sh
+  pio run -e fci_uc
+
+After installation, compare flow, temperature, total, units and counter state
+with the ST80 local display/configurator. Host tests do not establish those
+physical readings or firmware-specific status interpretations.

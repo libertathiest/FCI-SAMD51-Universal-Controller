@@ -17,7 +17,7 @@ Source material for the upcoming brochure. Verified against schematic/BOM v3.
 
 ## Communications
 - RS-232 (MAX3232E) — FC88 / ST51-series service ports
-- RS-485 (TI THVD2450) — bus tester / Modbus-ready
+- RS-485 (TI THVD2450) — Modbus RTU master and bus tester
 - 4–20 mA loop input, 3-point field calibration
 - I²C utility header, RJ12 port, spare SPI header
 
@@ -46,7 +46,10 @@ Source material for the upcoming brochure. Verified against schematic/BOM v3.
   - Plain-language recovery guidance when a meter stops answering (what to power-cycle and in what order)
   - Leave the meter in HART or Modbus mode when finished (ST51A with a mode menu)
 - Function generator
-- RS-485 tester with timestamps
+- Modbus Tester
+  - ST80 live readings over Modbus RTU: flow, temperature, totalizer, units, meter status and totalizer state, each with its own staleness check (read-only; no writes to the meter)
+  - RS-485 diagnostics: receive monitor with timestamps, port/pin settings, transmit burst, local and external echo tests
+  - (not yet verified against a physical ST80)
 - Planned: Quansheng radio front-panel controller
 - Planned / ideas for the ST51 tool: improvements to the saved-dumps web page (design to be decided; e.g. compare two dumps, show a preview, name files by date), loading new calibration coefficients from the customer's standard calibration file (file format needed from the manual), a USB-drive mode so the saved files appear as a drive on any PC
 
