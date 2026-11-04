@@ -36,6 +36,11 @@ struct MbSample {
   char error[32] = "Not read";
 };
 MbSample mbSamples[MB_FIELDS];
+// The last units reply as received, kept apart from mbSamples[MB_UNITS] so that a reply whose
+// code is NOT recognised is still visible on the diagnostics screen.  Diagnostic only: it is
+// never used to label a value, so an unverified unit map still cannot reach the readings.
+uint16_t mbUnitRaw[3] = {};
+uint8_t mbUnitRawCount = 0;
 MbField mbField = MB_FLOW;
 bool mbCycle = false, mbAlternateMap = false, mbUnitRetry = false, mbStatusTwo = false;
 uint8_t mbCycleErrors = 0;
@@ -137,6 +142,12 @@ void mbFinish() {
   }
   const uint8_t count=mbCount();
   if(mbRx[1]!=3 || mbRx[2]!=2*count || mbLen!=5+2*count) {mbFailure("Unexpected reply");return;}
+  // Record the units reply before it is judged: the paths below return early on an
+  // unrecognised code, which would otherwise leave the raw words unreadable on screen.
+  if(mbField==MB_UNITS) {
+    mbUnitRawCount=count<3?count:3;
+    for(unsigned i=0;i<mbUnitRawCount;++i)mbUnitRaw[i]=((uint16_t)mbRx[3+2*i]<<8)|mbRx[4+2*i];
+  }
   double value=0;
   if(mbField==MB_FLOW || mbField==MB_TEMP) value=mbFloat(mbRx+3);
   if(mbField==MB_TOTAL) value=mbDouble(mbRx+3);
@@ -348,9 +359,14 @@ void drawDiagnostic() {
     } else if(mbView==5) {
       frame("Read-only diagnostics");
       snprintf(b,sizeof b,"%lu / %lu",(unsigned long)mbTx,(unsigned long)mbValid);row(0,"Sent / valid",b);
-      snprintf(b,sizeof b,"%lu / %lu",(unsigned long)mbErrors,(unsigned long)mbTimeouts);row(1,"Errors / timeout",b);
-      snprintf(b,sizeof b,"%lu",(unsigned long)mbCrcBad);row(2,"CRC errors",b);
-      snprintf(b,sizeof b,"%u / %u",mbAlternateMap?4019:4119,mbAlternateMap?4024:4124);row(3,"Unit / status addr",b);
+      snprintf(b,sizeof b,"%lu / %lu / %lu",(unsigned long)mbErrors,(unsigned long)mbTimeouts,(unsigned long)mbCrcBad);
+      row(1,"Err / t-out / CRC",b);
+      snprintf(b,sizeof b,"%u / %u",mbAlternateMap?4019:4119,mbAlternateMap?4024:4124);row(2,"Unit / status addr",b);
+      // Raw units reply, so an unrecognised code can be read off the screen and looked up
+      // in Table 22 instead of only ever showing "units ?".  Order: flow, temperature, total.
+      if(mbUnitRawCount>=3) snprintf(b,sizeof b,"%u %u %u",mbUnitRaw[0],mbUnitRaw[1],mbUnitRaw[2]);
+      else strcpy(b,"--");
+      row(3,"Unit codes F/T/Tot",b,!mbUnitRawCount?ui::DIM:mbFresh(MB_UNITS)?ui::FG:ui::WARN);
       note(mbStatus,ui::FG);
     } else {
       frame("ST80 connection checklist");

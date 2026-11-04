@@ -122,7 +122,13 @@ int main(int argc,char**argv) {
  // Neither documented map may be trusted without a recognized temperature code.
  press();replyField();step(100);replyField();step(100);replyField();step(100);
  response({0,67,0,0,0,190});step(100);response({0,67,0,0,0,190});
- assert(!mbSamples[MB_UNITS].ok);mbUnit(MB_FLOW,unit,sizeof unit);assert(!strcmp(unit,"units ?"));cycle();
+ assert(!mbSamples[MB_UNITS].ok);mbUnit(MB_FLOW,unit,sizeof unit);assert(!strcmp(unit,"units ?"));
+ // A rejected units reply must still leave its raw codes readable, or an unknown unit map
+ // can only ever be seen as "units ?" with no way to look the code up in Table 22.
+ assert(mbUnitRawCount==3&&mbUnitRaw[0]==67&&mbUnitRaw[1]==0&&mbUnitRaw[2]==190);
+ assert(!mbFresh(MB_UNITS));                       // diagnostic only: still not trusted
+ {const uint8_t keep=mbView;mbView=5;S("units_raw");mbView=keep;}
+ cycle();
  press();cycle();
  // Unknown/ambiguous units remain explicit codes.
  mbSamples[MB_UNITS].words[0]=78;mbUnit(MB_FLOW,unit,sizeof unit);assert(!strcmp(unit,"unit #78"));

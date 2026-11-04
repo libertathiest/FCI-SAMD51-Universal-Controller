@@ -10,7 +10,8 @@ the firmware logic and the screens, not the knob electronics.
 
 usage: dbg.py NAME ACTION...        (PNGs and the J-Link scripts go to $DBG_OUT or /tmp/fci_dbg)
   ACTION = cw[N] ccw[N]   N detents (one detent = 4 quarter steps)
-           push | hold | panel | both    knob push, knob hold 1.1 s, panel button, both held 1.5 s
+           push | hold | panel | both[ms]  knob push, knob hold 1.1 s, panel button,
+                                          knob+panel held (default 1.5 s; Generator needs both6000)
            lo:A:22 | hi:A:22             drive a PORT pin low / high (A or B, pin number), e.g. relay inputs
            wait[ms]                       pause
            shot                           save NAME_<n>.png (several shots also give NAME_sheet.png)
@@ -72,7 +73,13 @@ def build(name,actions):
         elif a=="push": L+= [w(A,OUTCLR,PA27),"sleep 120",w(A,OUTSET,PA27),"sleep 250"]
         elif a=="hold": L+= [w(A,OUTCLR,PA27),"sleep 1100",w(A,OUTSET,PA27),"sleep 400"]
         elif a=="panel": L+= [w(B,OUTCLR,PB11),"sleep 120",w(B,OUTSET,PB11),"sleep 250"]
-        elif a=="both": L+= [w(A,OUTCLR,PA27),w(B,OUTCLR,PB11),"sleep 1500",w(A,OUTSET,PA27),w(B,OUTSET,PB11),"sleep 500"]
+        elif a.startswith("both"):
+            # both[ms]: default 1.5 s suits the 1 s EV_SELECT gesture, but the Generator
+            # swallows EV_SELECT and needs its own 5 s developer hold (main.cpp), so pass
+            # e.g. both6000 to leave it.  Uses the pull-flip like push/panel, never DIRSET,
+            # so the knob and panel pins stay inputs and the real buttons keep working.
+            ms=int(a[4:] or 1500)
+            L+= [w(A,OUTCLR,PA27),w(B,OUTCLR,PB11),f"sleep {ms}",w(A,OUTSET,PA27),w(B,OUTSET,PB11),"sleep 500"]
         elif a.startswith("lo:") or a.startswith("hi:"):
             _,g,n=a.split(":"); base=A if g=="A" else B; bit=1<<int(n)
             L+= [w(base,DIRSET,bit), w(base,OUTCLR if a.startswith("lo") else OUTSET,bit), "sleep 150"]
