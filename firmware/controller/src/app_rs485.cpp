@@ -47,8 +47,9 @@ MbField mbField = MB_FLOW;
 // share the bus with others, so the controller has to adapt to the meter rather than ask
 // the technician to renumber someone else's instrument.  Defaults are the ST80 factory
 // settings, so a bench meter still works with no setup at all.
-uint8_t mbSlave = 1;                            // Modbus unit id; 1..247 (0 = broadcast, never read)
-uint8_t mbBaudIdx = 3, mbFmt = rs485::F_8E1;    // 9600 8E1
+constexpr uint8_t MB_DEF_SLAVE = 1, MB_DEF_BAUD = 3, MB_DEF_FMT = rs485::F_8E1;  // ST80 factory: 1, 9600, 8E1
+uint8_t mbSlave = MB_DEF_SLAVE;
+uint8_t mbBaudIdx = MB_DEF_BAUD, mbFmt = MB_DEF_FMT;
 uint8_t mbEdit = 0;                             // 0 = not editing, else the field 1..MB_EDIT_FIELDS
 constexpr uint8_t MB_EDIT_FIELDS = 3;           // address, baud, format
 constexpr uint8_t MB_SLAVE_MIN = 1, MB_SLAVE_MAX = 247;
@@ -380,9 +381,13 @@ void drawDiagnostic() {
         else snprintf(b,sizeof b,"%s  --",i==0?"Temp":"Total");
         ui::put(ui::FNT_TEXTB,10,110+i*29,300,27,b,mbFresh(f)?ui::FG:ui::DIM);
       }
+      // Nothing coming back AND a non-default connection is the bewildering case: the meter
+      // looks dead when in fact we are calling the wrong number.  Say so here, not just on
+      // the setup page, because this is the screen being watched.
+      const bool mbDefaultConn = mbSlave==MB_DEF_SLAVE && mbBaudIdx==MB_DEF_BAUD && mbFmt==MB_DEF_FMT;
       if(mbHaveFlow)snprintf(b,sizeof b,"Flow age %lus / reply %lums",(unsigned long)((millis()-mbGoodMs)/1000),(unsigned long)mbResponseMs);
       else strcpy(b,"No valid flow reading yet");
-      ui::put(ui::FNT_TEXT,8,171,304,25,b,fresh?ui::OK:ui::WARN,ui::AL_CENTER);
+      ui::put(ui::FNT_TEXT,8,171,304,25,mbHaveFlow||mbDefaultConn?b:"No reply - check setup page",fresh?ui::OK:ui::WARN,ui::AL_CENTER);
     } else if(mbView<=3) {
       MbField f=(MbField)(mbView-1);const auto &x=mbSamples[f];mbUnit(f,unit,sizeof unit);
       snprintf(b,sizeof b,"%s / %s",mbNames[f],unit);frame(b);
@@ -429,13 +434,19 @@ void drawDiagnostic() {
       // Connection setup.  Shows what we will TALK TO, and lets it be changed: a meter
       // already installed on a bus has an address assigned by whoever commissioned it.
       frame(mbEdit?"Connection setup / editing":"Connection setup");
+      // A value away from the factory default is shown in WARN, so a setting that stops the
+      // meter answering is visible as the cause rather than looking like a dead meter.
+      const bool defSlave=mbSlave==MB_DEF_SLAVE,defBaud=mbBaudIdx==MB_DEF_BAUD,defFmt=mbFmt==MB_DEF_FMT;
       snprintf(b,sizeof b,"%u",mbSlave);
-      row(0,mbEdit==1?"> Address":"Address",b,mbEdit==1?ui::ACCENT:ui::FG);
+      row(0,mbEdit==1?"> Address":"Address",b,mbEdit==1?ui::ACCENT:defSlave?ui::FG:ui::WARN);
       snprintf(b,sizeof b,"%lu",(unsigned long)rs485::BAUDS[mbBaudIdx]);
-      row(1,mbEdit==2?"> Baud":"Baud",b,mbEdit==2?ui::ACCENT:ui::FG);
-      row(2,mbEdit==3?"> Format":"Format",rs485::formatName((rs485::Format)mbFmt),mbEdit==3?ui::ACCENT:ui::FG);
+      row(1,mbEdit==2?"> Baud":"Baud",b,mbEdit==2?ui::ACCENT:defBaud?ui::FG:ui::WARN);
+      row(2,mbEdit==3?"> Format":"Format",rs485::formatName((rs485::Format)mbFmt),mbEdit==3?ui::ACCENT:defFmt?ui::FG:ui::WARN);
       row(3,"Wiring","J12/J13 pins 1-2",ui::DIM);
-      note(mbEdit?"Changing the target clears readings":"FC03 reads only - no writes",ui::DIM);
+      note(mbEdit?"Changing the target clears readings"
+          :defSlave&&defBaud&&defFmt?"Default 1 / 9600 / 8E1"
+                                    :"Changed - red twice resets",
+          defSlave&&defBaud&&defFmt?ui::DIM:ui::WARN);
     }
     ui::status(mbEdit?"Turn: change  Push: next  Red: done"
               :mbView==MB_VIEW_SETUP?"Push: edit  Turn: view  Red: back"   // Push does NOT read here
@@ -590,7 +601,13 @@ void input(board::Event e) {
       page = root ? (menuSel == 0 ? PAGE_ST80 : PAGE_DIAGNOSTICS) : (Page)(menuSel + 1);
       if (page == PAGE_DIAGNOSTICS) menuSel = 0;
       result = "Ready - driver off";
-      if (page == PAGE_ST80) { mbSavedBaud = baudIdx; mbSavedFmt = fmt; baudIdx = mbBaudIdx; fmt = mbFmt; mbPending = false; mbEdit = 0;
+      if (page == PAGE_ST80) { mbSavedBaud = baudIdx; mbSavedFmt = fmt;
+        // Always re-enter on the factory settings.  A wrong baud or unit id cannot be
+        // diagnosed from the symptom - the meter simply says nothing - so leaving a bad
+        // setting to persist would strand the technician with no way back except guessing.
+        // Backing out of the page and returning is the recovery, and it always works.
+        mbSlave = MB_DEF_SLAVE; mbBaudIdx = MB_DEF_BAUD; mbFmt = MB_DEF_FMT;
+        baudIdx = mbBaudIdx; fmt = mbFmt; mbPending = false; mbEdit = 0;
         mbLive = mbCycle = mbHaveFlow = mbHealthy = false; mbView = 0;
         mbAlternateMap=mbUnitRetry=mbStatusTwo=false;mbCycleErrors=0;
         for(auto &sample:mbSamples) sample=MbSample();

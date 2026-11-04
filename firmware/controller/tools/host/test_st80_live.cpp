@@ -202,6 +202,22 @@ int main(int argc,char**argv) {
  app.input(panelBack);assert(!mbEdit&&!app.atTop()&&mbView==MB_VIEW_SETUP);
  app.input(panelBack);assert(app.atTop());
  rs485::expectSlave=1;
+ // Backing out of the page and returning must restore the factory settings. A wrong baud or
+ // unit id shows ONLY as silence, which is indistinguishable from a dead meter, so there has
+ // to be a way back that needs no diagnosis.
+ press();                                                    // into the ST80 page again
+ for(unsigned i=0;i<6;++i)turn(1);
+ assert(mbView==MB_VIEW_SETUP);
+ press();turn(1);                                            // address off its default
+ press();turn(1);                                            // baud off its default
+ press();turn(1);                                            // format off its default
+ assert(mbSlave!=MB_DEF_SLAVE&&mbBaudIdx!=MB_DEF_BAUD&&mbFmt!=MB_DEF_FMT);
+ {const uint8_t keep=mbEdit;mbEdit=0;S("setup_changed");mbEdit=keep;}   // shown as changed
+ app.input(panelBack);assert(!mbEdit);                       // red leaves the editor
+ app.input(panelBack);assert(app.atTop());                   // red again leaves the page
+ press();                                                    // re-enter
+ assert(mbSlave==MB_DEF_SLAVE&&mbBaudIdx==MB_DEF_BAUD&&mbFmt==MB_DEF_FMT&&!mbEdit);
+ assert(baudIdx==MB_DEF_BAUD&&fmt==MB_DEF_FMT);              // and the UART followed it
  app.leave();
  puts("PASS: read-only whitelist, 6-field cycle, float32/64, units, metadata fallback, partial failures, CRC, wrong ID, NaN/Inf, timeout, pause, exit, busy, TX timeout, and selectable unit id / baud / format");
 }
