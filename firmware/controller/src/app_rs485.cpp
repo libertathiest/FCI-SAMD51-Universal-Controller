@@ -54,10 +54,19 @@ uint16_t mbAddress() {
     default: return 4117;
   }
 }
-uint8_t mbCount() {
-  switch (mbField) { case MB_TOTAL: return 4; case MB_UNITS: return 3;
-    case MB_STATUS: return mbStatusTwo ? 2 : 3; case MB_ENABLED: return 1; default: return 2; }
+// How many words a given field has, independent of which field is being polled now.
+uint8_t mbCountFor(MbField f) {
+  switch (f) { case MB_TOTAL: return 4; case MB_UNITS: return 3;
+    // The two documented status families differ in HOW MANY status words exist, not just
+    // where they live.  Table 24 defines three (4124/4125/4126), but Table 20 defines only
+    // two: "Device (Sensor 1) Status Code #1" 4025 and "#2" 4026.  Register 4027 is
+    // undocumented, so on the alternate map ask for 2 words outright - a real ST80 answers
+    // the 3-word read there WITHOUT an exception, so waiting for mbStatusTwo to be set
+    // would show the contents of an undefined register as a third meter status word.
+    case MB_STATUS: return (mbStatusTwo || mbAlternateMap) ? 2 : 3;
+    case MB_ENABLED: return 1; default: return 2; }
 }
+uint8_t mbCount() { return mbCountFor(mbField); }
 float mbFloat(const uint8_t *p) {
   uint32_t bits = ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];
   float value; memcpy(&value, &bits, 4); return value;
@@ -368,7 +377,11 @@ void drawDiagnostic() {
       const auto &x=mbSamples[MB_STATUS];
       for(unsigned i=0;i<3;++i) {
         char label[20];snprintf(label,sizeof label,"Status %u",i+1);
-        if(x.have&&i<x.count)snprintf(b,sizeof b,"0x%04X%s",x.words[i],mbFresh(MB_STATUS)?"":" old");else strcpy(b,"--");
+        // Distinguish "this map has no such register" from "we have no value yet": on the
+        // Table 20 map only two status codes exist, so a dash there would read as missing data.
+        if(x.have&&i<x.count)snprintf(b,sizeof b,"0x%04X%s",x.words[i],mbFresh(MB_STATUS)?"":" old");
+        else if(i>=mbCountFor(MB_STATUS))strcpy(b,"not in map");
+        else strcpy(b,"--");
         row(i,label,b,mbFresh(MB_STATUS)?ui::FG:ui::DIM);
       }
       const auto &e=mbSamples[MB_ENABLED];

@@ -13,8 +13,12 @@ Total: 4104, 4 words, IEEE binary64, most significant word first.
 Units: 4119, 3 words; documented alternate 4019 tried on illegal-address
 exception or an unrecognized temperature unit code. If neither candidate
 has a recognized temperature code, units stay unknown.
-Status: 4124 (or 4024 with alternate units map), 3 words. An illegal-address
-exception retries with 2 words. Missing third word is shown as --.
+Status: 4124 (3 words) or 4024 with the alternate units map (2 words).
+The two families differ in HOW MANY status codes exist, not just where:
+Table 24 lists 4124/4125/4126, but Table 20 lists only #1 4025 and #2 4026,
+so 4027 is undocumented and is never requested. On the 4124 map an
+illegal-address exception still retries with 2 words. A word the map does
+not define shows as "not in map"; a word not yet read shows as --.
 Totalizer enabled: wire 4117, 1 word. Only 0 and 1 are named states.
 
 Source: FCI ST80 manual 06EN003490 Rev E, Tables 20-24, printed pp72-76.

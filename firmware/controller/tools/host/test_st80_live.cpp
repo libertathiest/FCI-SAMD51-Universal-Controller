@@ -27,7 +27,11 @@ bool send(const uint8_t *p,uint8_t n,bool echo) {
  assert(n==8 && p[0]==1 && p[1]==3 && p[4]==0 && !echo);
  unsigned a=((unsigned)p[2]<<8)|p[3];
  assert((a==4100&&p[5]==2)||(a==4102&&p[5]==2)||(a==4104&&p[5]==4)||
-        ((a==4119||a==4019)&&p[5]==3)||((a==4124||a==4024)&&(p[5]==2||p[5]==3))||
+        ((a==4119||a==4019)&&p[5]==3)||(a==4124&&(p[5]==2||p[5]==3))||
+        // Table 20 defines only two status codes (4025/4026); 4027 is undocumented, so a
+        // read at wire 4024 must never ask for three words.  This is the guard that fails
+        // if the count is left at 3 on the alternate map.
+        (a==4024&&p[5]==2)||
         (a==4117&&p[5]==1));
  if(busy)return false;
  sent.assign(p,p+n);++sends;return true;
@@ -114,11 +118,26 @@ int main(int argc,char**argv) {
  // Totalizer non-finite values are rejected independently.
  press();replyField();step(100);replyField();step(100);assert(mbField==MB_TOTAL);
  response({0x7f,0xf0,0,0,0,0,0,0});assert(!mbSamples[MB_TOTAL].ok&&mbSamples[MB_TOTAL].value==123456.5);cycle();
- // Documented alternate units/status family, then 2-word status fallback.
+ // Documented alternate units/status family. The Table 20 map defines only TWO status
+ // codes (4025/4026), so falling back must change the word COUNT as well as the address:
+ // a real ST80 answers a 3-word read at 4024 without any exception, so relying on the
+ // exception would publish undocumented register 4027 as a third meter status word.
+ board::Event panelBack={board::EV_PANEL,0,0,0};
  press();replyField();step(100);replyField();step(100);replyField();step(100);
  assert(mbField==MB_UNITS&&mbAddress()==4119);response({2},false,1,0x83);step(100);
- assert(mbAddress()==4019&&mbPending);replyField();step(100);assert(mbField==MB_STATUS&&mbAddress()==4024);
- response({2},false,1,0x83);step(100);assert(mbCount()==2);replyField();step(100);replyField();assert(!mbCycle);
+ assert(mbAddress()==4019&&mbPending);replyField();step(100);
+ assert(mbField==MB_STATUS&&mbAddress()==4024);
+ assert(!mbStatusTwo&&mbCount()==2);          // two because of the MAP, not an exception
+ replyField();step(100);replyField();assert(!mbCycle);
+ assert(mbSamples[MB_STATUS].count==2&&mbCountFor(MB_STATUS)==2);
+ {const uint8_t keep=mbView;mbView=4;S("status_two_word");mbView=keep;}
+ // The 3-word Table 24 map must still fall back to 2 if a meter rejects three.
+ app.input(panelBack);press();                           // re-entering clears the map flags
+ assert(!mbAlternateMap&&!mbStatusTwo);
+ press();replyField();step(100);replyField();step(100);replyField();step(100);replyField();step(100);
+ assert(mbField==MB_STATUS&&mbAddress()==4124&&mbCount()==3);
+ response({2},false,1,0x83);step(100);assert(mbStatusTwo&&mbCount()==2);
+ replyField();step(100);replyField();assert(!mbCycle);
  // Neither documented map may be trusted without a recognized temperature code.
  press();replyField();step(100);replyField();step(100);replyField();step(100);
  response({0,67,0,0,0,190});step(100);response({0,67,0,0,0,190});
