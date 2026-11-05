@@ -59,41 +59,27 @@ if doc is None or doc.getObject("Back_Shell") is None:
     doc = App.openDocument(os.path.join(here, "BioResonator-Handheld.FCStd"))
 out = os.path.dirname(doc.FileName)
 
-# (object, flip): flip = turn 180 degrees about X so the printed-down face ends up on the bed.
-# The front shell and its rim print face-down; the back shell and its rim sit floor-down as modelled.
-# The last number is the filament slot the plate's parts are assigned to.
-# Every one of these cases is built the same way: the shells black, the rims yellow silk, the logo
-# inlay clear PETG (its own print run).  The number here is NOT an AMS slot - it is the index into the
-# PROJECT's filament list, the one copied in from REF_PROJECT, which Studio writes as each object's
-# 'extruder'.  That list is 1 PLA Silk+ amber, 2 PLA Matte red, 3 Generic PLA black, 4 PETG
-# Translucent, so black is 3, yellow silk is 1 and clear PETG is 4.  Studio maps those onto the AMS
-# itself at print time (filament_map, 'Auto For Flush'), by material and colour.
-# What does break the mapping is Sync info: it REPLACES the project's filament list with whatever the
-# printer currently holds, while each object keeps pointing at its index, so index 3 stops being black.
-# Re-open the plate rather than syncing it, or re-pick the filament per object afterwards.
-# The last item says whether the plate is written with supports on.  Only the shells need them, and only
-# for the back shell: the back rim's ear zone hands the shell's bottom 1.5 mm to the rim across a disc
-# centred on each grip-ear screw pillar, so the pillar starts 3 mm up in mid-air and Studio reports a
-# floating cantilever.  Build-plate-only tree supports cost 1.2 g and eight minutes and land on the faces
-# the rim covers, so nothing shows.  The geometry is the real culprit - the same ear zone is what bridges
-# the rim's gap at the grip transition, so it cannot simply be cut away - and this is the stopgap.
 # (plate, supports, objects); object = (flip, parts); part = (name, filament slot).
-# Shell and rim are now ONE printed object in two colours, not two parts to glue: the rim is the outer band
-# of the face, so printing it in place removes the press-fit, the clearance and the cleanup.  RIM_FIT went to
-# 0 in the build for this - fused, a gap is just a line between the colours - and the two solids mate exactly:
-# zero overlap, and fusing them gives one solid whose volume equals the sum.
-# The colour change costs a tool change only on the layers where both appear.  The shells print face-down, the
-# rim band is 2.3 mm deep at the front and 1.5 at the back, so that is about the first twelve and eight layers
-# of a 20 mm part - a dozen purges, not hundreds.
-PLATES = (("Shells-Black-PLA", True, (
+# Shell and rim are ONE printed object in two colours - black body, yellow silk band - so there is no rim to
+# press in and clean up.  RIM_FIT is 0 in the build for this: fused, a gap is just a line between the colours.
+#
+# ONE case half per plate, and that matters.  With both halves on a single plate the slicer makes one silk
+# pass per layer, spends it on the first object and never returns to the second: the front rim came out right
+# (903 mm of silk, about what its 1883 mm^3 needs) and the back rim got 27 mm and printed black.  The same
+# back half alone on its own plate prints 1498 mm of silk and is correct.  The meshes, the recess, the mesh
+# orientation and the per-part filament were all verified good before this was found, and a 0.06 mm
+# interference between rim and shell changed nothing - it is the sharing of the plate that does it.
+#
+# The cost is two print jobs for a case instead of one, each with its own prime tower.
+PLATES = (("Front-Black-PLA", True, (
                (True,  (("Front_Shell", 3), ("Front_Rim", 1))),
+           )),
+          ("Back-Black-PLA", True, (
                (False, (("Back_Shell", 3), ("Back_Rim", 1))),
            )),
-          # The inlay is the one part that does NOT print face-down.  As modelled the plate lies flat on
-          # the bed with the letters standing up, so every face is supported: the retaining bead shares
-          # the first layer with the plate.  Flipped, the plate would bridge off 20 separate letter tops.
-          # The cost is that the letter faces are top layers rather than plate-smooth - polish them if
-          # the light looks cloudy.
+          # The inlay is the one part that does NOT print face-down.  As modelled the plate lies flat on the
+          # bed with the letters standing up, so every face is supported: the retaining bead shares the first
+          # layer with the plate.  Flipped, the plate would bridge off the letter tops.
           ("Inlay-Clear-PETG", False, (
                (False, (("Logo_Inlay", 4),)),
            )))
