@@ -6,7 +6,8 @@
 #   BioResonance-Probe_Shaft_Foot_print.step  printed shaft foot, flange on the bed
 #   BioResonance-Probe_Tip_8mm_print.step  printed tip add-on, plug end on the bed
 #   BioResonance-Probe_assembly.step       every part in its place (for looking, not printing)
-# Each printed file is checked: one valid closed solid with the model's volume, and read back
+# Each printed file is checked: the right number of valid closed solids (one, unless the job says
+# otherwise - the damper is four pads) with the model's volume, and read back
 # from the file to confirm it.
 #
 # Run it in FreeCAD with BioResonance-Probe.FCStd open (Macro > Macros > Execute) AFTER running
@@ -63,17 +64,20 @@ def lay_flat(sh, axis_angle):
 JOBS = [("Probe_Half_L", "BioResonance-Probe_Half_L_print.step", 90.0),     # split face normal +X -> down
         ("Probe_Half_R", "BioResonance-Probe_Half_R_print.step", -90.0),    # split face normal -X -> down
         ("Shaft_Foot", "BioResonance-Probe_Shaft_Foot_print.step", 0.0),     # flange already lowest
-        ("Tip_Overlay_8mm", "BioResonance-Probe_Tip_8mm_print.step", 0.0)]  # plug end already lowest
+        ("Tip_Overlay_8mm", "BioResonance-Probe_Tip_8mm_print.step", 0.0),  # plug end already lowest
+        ("Damper_Pads_TPU", "BioResonance-Probe_Damper_Pads_print.step", 0.0, 4)]  # four flat pads, print as they lie
 ok = True
-for name, fname, ang in JOBS:
+for job in JOBS:
+    name, fname, ang = job[:3]
+    want = job[3] if len(job) > 3 else 1          # how many separate pieces this part is meant to be
     src = shape(name)
     vol0 = src.Volume
     sh = lay_flat(src.copy(), ang)
     problems = []
     if not sh.isValid():
         problems.append("not valid")
-    if len(sh.Solids) != 1:
-        problems.append(f"{len(sh.Solids)} solids")
+    if len(sh.Solids) != want:
+        problems.append(f"{len(sh.Solids)} solids, expected {want}")
     if not all(s.isClosed() for s in sh.Shells):
         problems.append("open shell")
     if abs(sh.Volume - vol0) > 1e-6 * vol0:
@@ -81,7 +85,7 @@ for name, fname, ang in JOBS:
     path = os.path.join(OUT, fname)
     sh.exportStep(path)
     back = Part.read(path)                                   # read it back from the file
-    if len(back.Solids) != 1 or abs(back.Volume - vol0) > 1e-4 * vol0 or not back.isValid():
+    if len(back.Solids) != want or abs(back.Volume - vol0) > 1e-4 * vol0 or not back.isValid():
         problems.append(f"file read back: {len(back.Solids)} solids, volume {back.Volume:.1f} vs {vol0:.1f}")
     bb = sh.BoundBox
     flag = "OK" if not problems else "PROBLEM: " + ", ".join(problems)

@@ -45,25 +45,33 @@ killing it: a hand adds mass and a great deal of loss to a lightly damped 1-DOF 
 The pad modulus is not known here. It is the one number worth measuring, and the band above is wide because
 of it.
 
-## What a TPU ring does
+## What TPU at the rim does
 
-A printed TPU ring at the rim, compressed by the lip, adds stiffness **in parallel** with the pad. Because
-TPU is three to four orders stiffer than a thermal pad, even a small ring dominates:
+TPU added behind the cap's rim acts **in parallel** with the pad. TPU is three to four orders stiffer than a
+thermal pad, so even a little of it dominates the stiffness and moves the resonance up.
 
-| TPU | Ring | Stiffness | Resonance |
+A full annulus is not available, though. The pin grid is 7 x 7 with the corners missing, and the outermost
+pins — the (3,2) positions — sit at radius 12.98 against the cap's 14.25. A ring at the rim fouls them; the
+first attempt did, by 11 mm3. Only the diagonals are clear, which is also where the lip's four tabs are.
+
+So it is **four pads, 2.6 mm diameter on a 12.9 mm diagonal radius**, spanning 11.6 to 14.2 and clearing
+those pins by 0.5 mm. Total area 21.2 mm2, against the 151 mm2 a full ring would have had — so the effect is
+real but smaller, and the choice of TPU now matters:
+
+| TPU | Pad thickness | Stiffness | Resonance |
 | --- | --- | --- | --- |
-| 60A (E ~6 MPa) | 2 x 1.0 mm | 999 kN/m | **2554 Hz** |
-| 60A | 3 x 1.0 mm | 1442 kN/m | 3011 Hz |
-| 85A (E ~20 MPa) | 2 x 1.0 mm | 3330 kN/m | **4462 Hz** |
-| 85A | 2 x 0.6 mm | 5550 kN/m | 5715 Hz |
-| 95A (E ~45 MPa) | 2 x 1.0 mm | 7493 kN/m | 6620 Hz |
+| 60A (E ~6 MPa) | 1.0 mm | 264 kN/m | 1232 Hz |
+| 60A | 0.6 mm | 349 kN/m | 1416 Hz |
+| 85A (E ~20 MPa) | 1.0 mm | 561 kN/m | **1796 Hz** |
+| 85A | 0.6 mm | 845 kN/m | 2203 Hz |
+| 95A (E ~45 MPa) | 1.0 mm | 1092 kN/m | 2505 Hz |
+| 95A | 0.6 mm | 1729 kN/m | 3152 Hz |
 
-Any of them moves the resonance from inside the band to several times above the top fork. Even the softest,
-60A at 2 x 1 mm, puts it at 2554 Hz — 2.7x clear of 963 Hz.
+Against a top fork of 963 Hz, soft 60A at 1 mm leaves only 1.3x of margin — not enough, given that a printed
+pad is softer than solid TPU and the pad modulus is a guess. **85A or harder**, and thinner rather than
+thicker, is the way: 85A at 1 mm gives 1.9x and 95A at 0.6 mm gives 3.3x.
 
-So the ring works two ways at once, and the stiffness is the bigger of them: it **moves the resonance out of
-the band**, and TPU's high loss factor damps whatever is left. Preload matters as much as material — a ring
-sized to be slightly compressed when the lip closes cannot rattle.
+Thinner is stiffer, so if the first print still rings, reduce `DAMP_T` before reaching for anything else.
 
 ## Recommendation
 

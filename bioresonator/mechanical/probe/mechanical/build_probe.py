@@ -61,6 +61,20 @@ PIN_PITCH = 3.6               # pin pitch, both ways (read off the datasheet pla
 PIN_D = 1.5                   # pin diameter (with the 3.6 pitch and 45 pins the model weighs 4.41 g, the datasheet figure)
 PIN_CLEAR = 0.6               # printed window clearance around the pins (0.3 was too tight on the open A1, 2026-10-31)
 CAP_LIP_T = 4.5               # printed lip behind the cap: deep enough that the pins sit inside the rear wall, not outside it
+DAMP_ON = 1                   # TPU damping ring behind the cap's rim (0 = none, the cap sits straight on the lip tabs)
+DAMP_D = 2.6                  # diameter of each pad
+DAMP_R = 12.9                 # pad centre radius.  FOUR pads on the diagonals, not a ring: the pin grid is 7x7 with
+                              # the corners missing, so only the diagonals are clear.  The outermost pins sit at
+                              # radius 12.98 (the (3,2) positions), which a full annulus at the rim would foul - the
+                              # first attempt did, by 11 mm^3.  A 2.6 pad centred at 12.9 spans 11.6..14.2, inside
+                              # the cap's 14.25, and clears those pins by 0.5
+DAMP_T = 1.0                  # ring thickness, printed
+DAMP_SQUEEZE = 0.15           # how far the ring stands proud of its pocket, so closing the lip preloads it
+# Why: the 4.41 g cap on a 1.4 mm thermal pad is a mass on a soft spring, and that resonance lands at 362 Hz for a
+# 50 kPa pad, 512 at 100 and 886 at 300 - inside the 128..963 Hz drive band, where touching the sink damps it.  The
+# plate's own bending mode is about 12.7 kHz and not the problem.  TPU is three to four orders stiffer than the pad,
+# so a ring in parallel moves the resonance to 2.5 kHz at 60A and 4.5 at 85A, clear of the band.  Stiffer TPU is
+# better here: the point is to move the resonance, not to isolate the cap.  See docs/vibration-analysis.md.
 SHOULDER_T = 3.0              # wall in front of the speaker rim (holds the speaker in)
 # shaft and bushings
 SHAFT_D = 8.0                 # turned 8 mm rod (the 8 mm tuning-fork overlay fits it)
@@ -144,6 +158,8 @@ PARAMS = [
     ("BACK_T", "rear wall thickness (cap off)"),
     ("HEATSINK_ON", "aluminum heat-sink cap (1 = on, 0 = removed)"), ("CAP_D", "cap diameter"),
     ("CAP_T", "cap thickness (thermal mass)"), ("CAP_LIP_T", "printed lip behind the cap"),
+    ("DAMP_ON", "TPU damping ring behind the cap (1 = on, 0 = none)"), ("DAMP_D", "damping pad diameter"), ("DAMP_R", "damping pad centre radius"),
+    ("DAMP_T", "damping pad thickness"), ("DAMP_SQUEEZE", "how far the ring stands proud, its preload"),
     ("PIN_PITCH", "heat-sink pin pitch"), ("PIN_D", "heat-sink pin diameter"), ("PIN_CLEAR", "window clearance around the pins"),
     ("SHOULDER_T", "wall in front of the speaker rim"),
     ("SHAFT_D", "shaft diameter"), ("SHAFT_OUT", "shaft sticks out beyond the nose"),
@@ -497,6 +513,18 @@ if HEATSINK_ON:                                           # window through the r
     _b = PIN_PITCH * 2 + PIN_D / 2 + PIN_CLEAR              # half-width of the arms (the next row in is 2 pitches out)
     for _sx, _sy in ((_a, _b), (_b, _a)):
         shell = shell.cut(Part.makeBox(2 * _sx, 2 * _sy, Z_CAP_B - Z_BACK + 1.0, V(-_sx, -_sy, Z_BACK - 1.0)))
+    if DAMP_ON and DAMP_T > DAMP_SQUEEZE:                   # seats for the TPU pads, in the four tabs the cap rests on
+        _d0 = Z_CAP_B - (DAMP_T - DAMP_SQUEEZE)             # pocket floor: each pad stands DAMP_SQUEEZE proud
+        _pads = []
+        for _sx in (-1, 1):
+            for _sy in (-1, 1):
+                _px, _py = _sx * DAMP_R * 2 ** -0.5, _sy * DAMP_R * 2 ** -0.5
+                _pads.append(Part.makeCylinder(DAMP_D / 2, DAMP_T, V(_px, _py, _d0)))
+                shell = shell.cut(Part.makeCylinder(DAMP_D / 2 + 0.15, Z_CAP_B - _d0,
+                                                    V(_px, _py, _d0)))
+        damper = Part.makeCompound(_pads)
+    else:
+        damper = None
 
 # ---------------------------------------------------------------- bushing pockets and bore
 def zcyl(z0, z1, d, x=0.0, y=0.0):
@@ -820,7 +848,7 @@ if TIP_ON:                                                       # printed add-o
     tip = tip.fuse(Part.makeSphere(SHAFT_D / 2, V(0, 0, SHAFT_OUT + TIP_LEN - SHAFT_D / 2)))
     print(f"Tip add-on: {SHAFT_D:.0f} mm, {TIP_LEN:.0f} mm past the tube end ({SHAFT_OUT + TIP_LEN:.0f} mm past the nose), plug {TIP_PLUG_L:.0f} mm")
 refs = [("Bushing_Front", bush_f), ("Bushing_Rear", bush_r)] + shaft_parts + [
-        ("Speaker_30mm", speaker), ("Jack_35PRM3", jack)] + ([("Heatsink_Cap_Al", cap)] if HEATSINK_ON else []) + ([("Tip_Overlay_8mm", tip)] if TIP_ON else [])
+        ("Speaker_30mm", speaker), ("Jack_35PRM3", jack)] + ([("Heatsink_Cap_Al", cap)] if HEATSINK_ON else []) + ([("Damper_Pads_TPU", damper)] if HEATSINK_ON and damper is not None else []) + ([("Tip_Overlay_8mm", tip)] if TIP_ON else [])
 for n_, s_ in refs:
     add(n_, s_)
 
@@ -828,7 +856,7 @@ for n_, s_ in refs:
 STANDARD_COLORS = {"Probe_Half_L": (0.04, 0.42, 0.47), "Probe_Half_R": (0.04, 0.42, 0.47), "Shaft_Tube_CF": (0.05, 0.05, 0.06),
                    "Shaft_Foot": (0.93, 0.93, 0.91), "Shaft_8mm": (0.05, 0.05, 0.06), "Speaker_30mm": (0.15, 0.15, 0.18),
                    "Bushing_Front": (0.75, 0.46, 0.2), "Bushing_Rear": (0.75, 0.46, 0.2), "Jack_35PRM3": (0.72, 0.72, 0.74),
-                   "Heatsink_Cap_Al": (0.8, 0.82, 0.85), "Tip_Overlay_8mm": (0.93, 0.93, 0.91)}
+                   "Heatsink_Cap_Al": (0.8, 0.82, 0.85), "Damper_Pads_TPU": (0.20, 0.55, 0.85), "Tip_Overlay_8mm": (0.93, 0.93, 0.91)}
 if App.GuiUp and COLOR_MODE:
     try:
         import random
@@ -918,6 +946,9 @@ def std_screw(room):
 
 kinds = ["nose"] * 2 + (["ear"] * 2 if EAR_ON else []) + ["grip column"] * 4
 print("BUILD LIST")
+print(f"  damper:   4 x TPU pad {DAMP_D:g} dia x {DAMP_T:g} thick on the {DAMP_R:g} diagonals, "
+      f"{DAMP_SQUEEZE:g} proud of their pockets; print in the stiffest TPU to hand" if DAMP_ON and HEATSINK_ON
+      else "  damper:   none (DAMP_ON 0)")
 print(f"  print:    Probe_Half_L, Probe_Half_R, Shaft_Foot, Tip_Overlay_8mm ({SHAFT_D:.0f} mm tip, {TIP_LEN:.0f} mm past the tube)" if TIP_ON
       else "  print:    Probe_Half_L, Probe_Half_R, Shaft_Foot")
 print(f"  bushings: 2 x {BUSH_ID:.0f} x {BUSH_OD:.1f} x {BUSH_L:.1f} mm flanged ({FLANGE_D:.0f} x {FLANGE_T:.1f} mm flange)")
