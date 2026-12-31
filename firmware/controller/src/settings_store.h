@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // Persistent settings in the LAST 16 KB of flash, outside the program image.
 //
 // Why: the old FlashStorage library reserved its area inside the firmware image, so every flash (J-Link or a UF2 update)

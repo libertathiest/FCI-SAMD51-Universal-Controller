@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // Generator: one tuning-fork tone at a time on the audio output J2, sine wave.
 //
 // Panel button: latched output ON/OFF; never opens the product menu.
@@ -24,6 +26,23 @@ constexpr uint8_t START_LEVEL = genvolume::START_LEVEL;
 uint8_t fork = 4, level = START_LEVEL; // limited to the current speaker profile
 bool lastRunning = false, customFrequency = false;
 float frequencyHz = 528.0f;
+uint32_t useMs = 0, useSince = 0;                    // output-on time not yet folded into Settings::genUseSec
+
+uint32_t useSeconds() {                              // total output-on time, including the session running now
+  return board::settings().genUseSec + (useMs + (gen::running() ? millis() - useSince : 0)) / 1000;
+}
+
+void showUse() {                                     // "Use 12 h 34 m" in the box at the right of the info line
+  const uint32_t m = useSeconds() / 60;
+  char b[24];
+  snprintf(b, sizeof b, "Use %lu h %02lu m", (unsigned long)(m / 60), (unsigned long)(m % 60));
+  ui::infoRight(b);
+}
+
+void foldUse() {                                     // move the counted time into the settings record (saved by save())
+  if (gen::running()) { useMs += millis() - useSince; useSince = millis(); }
+  board::settings().genUseSec += useMs / 1000; useMs %= 1000;
+}
 
 
 void applyLevel() {                                 // TPL0401 at 0x2E
@@ -37,6 +56,7 @@ void applyFork() {
 }
 
 void save() {
+  foldUse();
   board::Settings &s = board::settings();
   s.genWave = gen::SINE; s.genTitle = customFrequency ? 255 : fork;             // (the volume is deliberately not saved)
   s.genFreq = frequencyHz;
@@ -53,6 +73,12 @@ constexpr uint16_t FORK_COLORS[] = {
   rgb(239,171,244), rgb(139,225,225)
 };
 
+void drawFrequency() {
+  char b[32];
+  snprintf(b, sizeof b, customFrequency || stage == ST_TUNE ? "%.1f Hertz" : "%.0f Hertz", frequencyHz);
+  ui::put(ui::FNT_BIG, 22, 34, 278, 43, b, ui::FG, ui::AL_CENTER, CARD);
+}
+
 void draw() {
   lastRunning = gen::running();
   board::led(lastRunning ? board::col::GREEN : board::col::RED);
@@ -68,8 +94,7 @@ void draw() {
   ui::tft.drawRoundRect(6, 31, 308, 94, 10, stage == ST_VOLUME ? CARD : GOLD);
   ui::tft.fillRoundRect(12, 44, 4, 64, 2, accent);
   char b[64];
-  snprintf(b, sizeof b, customFrequency || stage == ST_TUNE ? "%.1f Hertz" : "%.0f Hertz", frequencyHz);
-  ui::put(ui::FNT_BIG, 22, 34, 278, 43, b, ui::FG, ui::AL_CENTER);
+  drawFrequency();
   ui::put(ui::FNT_TEXTB, 20, 77, 280, 23,
     stage == ST_TUNE ? "Continuous tuning" : customFrequency ? "Custom frequency" : gen::TITLES[fork].name,
     accent, ui::AL_CENTER);
@@ -92,7 +117,8 @@ void draw() {
   ui::tft.fillRoundRect(18, 182, 284, 8, 3, INK);
   const int width = 284 * level / genvolume::MAX_LEVEL;
   if (width) ui::tft.fillRect(18, 182, width, 8, stage == ST_VOLUME ? GOLD : accent);
-  ui::status(stage == ST_VOLUME ? "Knob: volume  Panel: on/off" : stage == ST_TUNE ? "Knob: frequency  Panel: on/off" : "Knob: presets  Panel: on/off", rgb(195,204,222));
+  ui::status(stage == ST_VOLUME ? "Knob: volume  Panel: on/off" : stage == ST_TUNE ? "Knob: frequency  Panel: on/off" : "Knob: presets  Panel: on/off", GOLD);
+  ui::flushAll(); // Finish this view before another encoder event can change it.
 }
 
 void enter() {
@@ -100,29 +126,44 @@ void enter() {
   fork = s.genTitle < gen::N_TITLES ? s.genTitle : 4;
   level = START_LEVEL;                               // quiet, whatever the last session ended on
   stage = ST_FORK;
+  applyLevel();                                      // before begin(): J2 is still at 0 V, so no click
   gen::begin();
   gen::setWave(gen::SINE);
   if (s.genTitle == 255 && isfinite(s.genFreq) && s.genFreq >= gen::MIN_HZ && s.genFreq <= gen::MAX_HZ) {
     customFrequency = true; frequencyHz = s.genFreq; gen::setFreq(frequencyHz);
   } else applyFork();
-  applyLevel();
+  useMs = 0;
+  ui::infoColours(rgb(155,190,255), rgb(104,235,183), CARD);   // clock soft blue, use time teal, boxes like the cards
   draw();
+  showUse();
 }
 
 void leave() {
   board::led(board::col::OFF);
+  save();                                           // fold the running session in before the engine stops
   gen::shutdown();
-  save();
+  ui::infoRight(nullptr);
+  ui::infoColours(ui::FG, 0xC679, 0x18E6);         // other products: plain white clock
 }
+
+// While a tone plays, the use time is also saved every minute, so pulling power mid-session loses at most 1 minute.
+// Flash wear: two 8 KB blocks take turns, so each is erased once per 32 saves = 32 min of play; 25 k cycles = 13,000 h.
+constexpr uint32_t USE_SAVE_MS = 60UL * 1000UL;
 
 void run() {
   if (gen::running() != lastRunning) draw();
+  if (gen::running() && millis() - useSince >= USE_SAVE_MS) save();   // save() -> foldUse() restarts useSince
+  static uint32_t shownMin = 0xFFFFFFFF;
+  const uint32_t m = useSeconds() / 60;
+  if (m != shownMin) { shownMin = m; showUse(); }
 }
 
 void input(board::Event e) {
   if (e.type == board::EV_PANEL) {
-    if (gen::running()) { gen::stop(); save(); }
-    else { level = START_LEVEL; applyLevel(); gen::start(); }
+    if (gen::running()) { save(); gen::stop(); }
+    else {
+      if (level != START_LEVEL) { gen::rest(); level = START_LEVEL; applyLevel(); gen::wake(); }   // no click
+      gen::start(); useSince = millis(); }
     draw();
     return;
   }
@@ -139,8 +180,14 @@ void input(board::Event e) {
       // Board delta already includes its 1/2/4/8 speed multiplier.
       float unit = e.rate > 20 ? 10.0f : e.rate > 10 ? 1.0f : 0.1f;
       frequencyHz = constrain(roundf((frequencyHz + e.delta * unit) * 10.0f) / 10.0f, gen::MIN_HZ, gen::MAX_HZ);
+      const bool wasCustom = customFrequency;
       customFrequency = true;
-      gen::setFreq(frequencyHz); draw();
+      gen::setFreq(frequencyHz);
+      if (!wasCustom) draw(); // Remove the preset indicator on the first custom adjustment.
+      else {
+        drawFrequency();
+        ui::flushAll(); // Transfer all digit rows together; leave the surrounding screen alone.
+      }
     }
     return;
   }

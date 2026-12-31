@@ -1,7 +1,11 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // FCI SAMD51 Universal Controller - board services shared by every application:
 // LEDs, buzzer, supply/USB/loop sensing, encoder and buttons, RTC, settings.
 #pragma once
+#include "flow_chain.h"
 #include <Arduino.h>
+#include "pitot_math.h"
 
 namespace board {
 
@@ -25,6 +29,9 @@ void flash(Rgb c, uint16_t ms);                       // brief colour over the b
 void flash(bool r, bool g, bool b, uint16_t ms);
 void rainbow(uint32_t ms);                            // power-up colour test: call with the time since start; ends with led(col::OFF)
 // The knob pulse is automatic: every EV_TURN click pulses the LED.
+constexpr uint8_t LED_COUNT = 1;
+void ledRaw(int8_t i, Rgb c, uint8_t level);          // LED test only: LED i (-1 = all) at this level; the layers above wait until
+void ledRawEnd();                                     // this is called, which also turns the LED off
 
 // ---------------------------------------------------------------- buzzer (non-blocking)
 void beep(uint16_t hz, uint16_t ms);
@@ -76,9 +83,17 @@ struct Settings {
   // ---- added later (older records lack them and keep the defaults set in loadSettings())
   uint8_t genWave, genTitle, genLevel, genPad;   // generator: waveform, title row, TPL0401 level 0..127
   float genFreq;                   // generator: frequency, Hz
+  uint32_t genUseSec;              // generator: total seconds of output ON, ever (2026-11-22; older records read 0)
+  uint16_t unitSerial;             // FCI unit serial number, set once on Service > Unit serial (2026-11-25; 0 = not set)
+  uint16_t unitPad;
+  pitot::Site pitot;               // Pitot check: the last site entered (2026-12-30; its own magic number says whether it is valid)
+  flowchain::Ledger chain;
 };
 constexpr uint32_t VIN_CAL_MAGIC = 0x24CA1B01;
 constexpr float VIN_DEFAULT_SCALE = 0.988f;   // an uncalibrated board: measured on the first board (ADC reference about 1.2 % low), 24 V divider 11:1
+// The unit's serial number as printed: UNIT_SERIAL_PREFIX + 4 digits, or "not set".
+constexpr const char *UNIT_SERIAL_PREFIX = "SAMD51-";
+void unitSerialText(char *b, unsigned n);
 Settings &settings();
 void saveSettings();
 

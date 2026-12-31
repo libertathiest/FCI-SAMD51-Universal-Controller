@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
+# Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 """Convert a firmware .bin to a UF2 file for the FCIBOOT bootloader (SAMD51, app at 0x4000).
 
 usage: make_uf2.py [in.bin] [out.uf2]

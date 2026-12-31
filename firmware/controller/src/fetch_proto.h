@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // Fetch the saved diagnostics dumps from a PC over the USB serial port (no push on the controller needed).
 //
 // Text commands, one per line (LF or CR LF), answered while the ST51 product or the product menu is on screen:

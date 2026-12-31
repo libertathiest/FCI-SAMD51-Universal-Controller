@@ -1,4 +1,7 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 #include "settings_store.h"
+#include "robust.h"
 #include <Arduino.h>
 #include <string.h>
 
@@ -38,7 +41,7 @@ bool erasedAt(uint32_t addr) {                  // first quad-word still 0xFF: t
 }
 
 // ---- NVM controller
-void nvmWait() { while (!NVMCTRL->STATUS.bit.READY) {} }
+void nvmWait() { while (!NVMCTRL->STATUS.bit.READY) {} robust::kick(); }
 void nvmCommand(uint16_t cmd) {
   nvmWait();
   NVMCTRL->INTFLAG.reg = NVMCTRL_INTFLAG_DONE;

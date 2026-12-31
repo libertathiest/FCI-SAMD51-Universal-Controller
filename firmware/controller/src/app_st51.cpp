@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // ST51 / ST75 meter: FC88 replacement. Talks to the meter's RS-232 service port (Serial1, 9600 8N1).
 //
 // All protocol work is in st51_session.* (tested on a PC against a simulated meter); this file is the screens:
@@ -10,10 +12,13 @@
 // Panel button = up one level.
 
 #include "app.h"
+#include "numeric_step.h"
 #include "dump_store.h"
 #include "fetch_proto.h"
+#include "usb_drive.h"
 #include "ui.h"
 #include "st51_session.h"
+#include "st51_dump_help.h"
 #include "rtt_tee.h"
 #include <string.h>
 #include <stdio.h>
@@ -42,8 +47,8 @@ Session session(Io{ nullptr, portRead, portWrite, portNow });
 
 // ---------------------------------------------------------------- state
 enum Screen : uint8_t { SC_CONNECT, SC_MODE_ASK, SC_FAIL, SC_MENU, SC_MONITOR, SC_DELTA, SC_LIVE_WAIT, SC_TECH_LIST, SC_TECH_BUSY, SC_TECH_VALUE, SC_TECH_CONFIRM, SC_TECH_RESULT, SC_TECH_TYPE, SC_STOPPING,
-                        SC_DUMP_RUN, SC_DUMP_VIEW, SC_DIALOG, SC_WARM, SC_MODE_SET, SC_LEFT, SC_CAL, SC_SAVED };
-enum DView : uint8_t { DV_WAIT, DV_MENU, DV_YESNO, DV_EDIT, DV_TEXT, DV_ABANDON, DV_PASS, DV_CHOOSE };
+                        SC_DUMP_RUN, SC_DUMP_VIEW, SC_DIALOG, SC_WARM, SC_MODE_SET, SC_LEFT, SC_CAL, SC_SAVED, SC_SAVED_VIEW, SC_AF88 };
+enum DView : uint8_t { DV_WAIT, DV_MENU, DV_YESNO, DV_EDIT, DV_TEXT, DV_ABANDON, DV_PASS, DV_CHOOSE, DV_TRIM };
 
 Screen screen = SC_CONNECT;
 DView dview = DV_WAIT;
@@ -62,9 +67,10 @@ bool csvSent = false;
 // Read-only items first. Then the items that can write, by risk: no password, then 639, then the calibration items.
 const char *const MAIN_ITEMS[] = { "Live flow (T)", "Diagnostics dump (D)", "Delta R (B)", "Calibration Data (C)", "Saved dumps",
                                   "Output Config (V)", "Meter comms mode", "Warm Reset (N)", "Flow set-up (Z)", "Totalizer Menu (S)", "Totalizer (W)",
-                                  "K-factor (F)", "Cal Parameters (K)", "Advanced (Y)" };
-const char MAIN_KEYS[] = { 'L', 'D', 'B', 'C', '#', 'V', 'M', 'N', 'Z', 'S', 'W', 'F', 'K', 'Y' };     // the letter in each label is the meter's own command (Saved dumps and Meter mode are ours)   // K is the meter's own factory-level menu (password 357 or 639); M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data)
-ui::Menu mMain = { MAIN_ITEMS, 14, 0, 0, true, 0 };
+                                  "K-factor (F)", "Output trim 4-20mA (L)", "Cal Parameters (K)", "Advanced (Y)" };
+// 'O' is the meter's L (output trim, password 639): our own 'L' key is Live flow, so the menu uses 'O' for it.
+const char MAIN_KEYS[] = { 'L', 'D', 'B', 'C', '#', 'V', 'M', 'N', 'Z', 'S', 'W', 'F', 'O', 'K', 'Y' };     // the letter in each label is the meter's own command (Saved dumps and Meter mode are ours)   // K is the meter's own factory-level menu (password 357 or 639); M and C are ours (leave the meter in HART / Modbus; read the Cal Flow Data)
+ui::Menu mMain = { MAIN_ITEMS, 15, 0, 0, true, 0 };
 
 
 char optText[MAX_OPTIONS][30];                  // the meter's own numbered menu
@@ -73,7 +79,7 @@ char optKey[MAX_OPTIONS][8];                    // a menu row sends this text (r
 ui::Menu mDlg = { optPtr, 0, 0, 0, true, 0 };
 
 // the dump list is drawn straight from the stored entries (no second copy as text)
-constexpr uint8_t DUMP_ROWS = 8; constexpr int16_t DUMP_Y = 30, DUMP_RH = 21;
+constexpr uint8_t DUMP_ROWS = 6; constexpr int16_t DUMP_Y = 30, DUMP_RH = 21;   // 6 rows: the highlighted value's description goes under them (2026-11-19)
 int dumpSel = 0, dumpTop = 0;
 
 // ---------------------------------------------------------------- short choice lists drawn under some text
@@ -106,12 +112,12 @@ char dlgCmd = 0;                            // the meter command of the running 
 constexpr uint16_t DARK_ORANGE = 0xC280;
 uint16_t riskBar(char cmd) {
   if (cmd == 'K' || cmd == 'Y') return DARK_ORANGE;                 // 357
-  if (cmd == 'Z' || cmd == 'S' || cmd == 'W' || cmd == 'F') return ui::WARN;   // 639
+  if (cmd == 'Z' || cmd == 'S' || cmd == 'W' || cmd == 'F' || cmd == 'O') return ui::WARN;   // 639 ('O' = the meter's L)
   return ui::ACCENT;
 }
 uint16_t dlgBar = ui::ACCENT;                // banner of the open dialog
-// The meter ignores ESC on V, K and Z: every question must be answered to the end. The screens say so instead of offering ESC or abandon.
-bool noEsc() { return dlgCmd == 'V' || dlgCmd == 'K' || dlgCmd == 'Z'; }
+// The meter ignores ESC on V, K, Z and L: every question must be answered to the end. The screens say so instead of offering ESC or abandon.
+bool noEsc() { return dlgCmd == 'V' || dlgCmd == 'K' || dlgCmd == 'Z' || dlgCmd == 'L'; }   // L (output trim): no ESC either, per the user (2026-11-19)
 // The note sits in the body of the screen (not the status bar at the bottom), bold, two lines.
 void noEscNote() {
   ui::tft.fillRect(0, 150, 320, 52, ui::BG);
@@ -173,13 +179,15 @@ void drawYnLines(const Info &r, int maxLines) {
 
 const char *const ASK_ITEMS[] = { "Switch: it is in HART", "Switch: it is in Modbus", "Switch: not sure", "No, do not switch" };
 const char *const MODESET_ITEMS[] = { "Back to HART", "Back to Modbus", "Stay in RS-232" };
-const char *const FAIL_ITEMS[] = { "Try again" };
+const char *const FAIL_ITEMS[] = { "Try again", "Saved dumps" };   // saved dumps live in the controller: no meter needed to read them
+const char *failL1 = "", *failL2 = ""; bool savedFromFail = false;
 const char *passItems[3];                          // the password choices drawn under the meter's own question
 char ynCtx[LINE_LEN * 2] = "";                    // the meter's own line(s) above its last Y/N question, e.g. "KFactor2: 5.0000": shown on the value screen that follows a Yes
 void sendAnswer(const char *text);                 // defined below
 bool kAutoPass = false;                            // the K menu's password (357) has been sent for this dialog
 char pickKey[4]; bool pickMode = false;            // a V-style "Enter 2 to make the selection" shown as Yes / No: Yes sends pickKey, No sends ENTER
 const char *const WARM_ITEMS[] = { "Keep the meter running", "Warm reset now" };
+const char *const TRIM_ITEMS[] = { "Back to the menu", "Start the output trim" };
 const char *const KWARN_ITEMS[] = { "Go back", "Continue to the K menu" };
 char warnKey = 0;                               // which command the SC_WARM confirmation is for: 'N' warm reset, 'K' cal parameters
 const char *const TEXT_ITEMS[] = { "Send ENTER", "Back to meter menu (ESC)" };
@@ -206,7 +214,8 @@ constexpr int16_t CX = 8, CY = 158, CW = 304, CHH = 44;
 
 // On a dialog where the meter has no ESC, Panel does nothing, so no hint may promise it: the status line keeps the note instead.
 void say(const char *s, uint16_t c = ui::DIM) {
-  if (screen == SC_DIALOG && noEsc() && strstr(s, "Panel")) { s = "No ESC here: answer each question."; c = ui::WARN; }
+  // (not on the trim screen, where Panel does stop the auto adjust)
+  if (screen == SC_DIALOG && noEsc() && dview != DV_TRIM && strstr(s, "Panel")) { s = "No ESC here: answer each question."; c = ui::WARN; }
   ui::status(s, c);
 }
 
@@ -229,14 +238,14 @@ void drawList(ui::Menu &m, const char *title, const char *tag, const char *hint)
 void mainMenuColour() { mMain.selColour = riskBar(MAIN_KEYS[mMain.selected]); }
 
 void toMenu() {
-  screen = SC_MENU;
+  screen = SC_MENU; savedFromFail = false;
   mainMenuColour();
   drawList(mMain, "ST51 / FC88", "", "Turn: choose   Push: open   Panel: products");
 }
 
 
 void failScreen(const char *l1, const char *l2) {
-  screen = SC_FAIL;
+  screen = SC_FAIL; failL1 = l1; failL2 = l2;
   ui::clear();
   ui::header("ST51 / ST75", "NO LINK", ui::BAD);
   ui::put(ui::FNT_TEXTB, 12, 32, 296, 22, l1, ui::FG, ui::AL_LEFT);
@@ -245,8 +254,8 @@ void failScreen(const char *l1, const char *l2) {
            "If it worked a moment ago, the meter may be stuck at a prompt: turn the meter's power OFF, wait 5 seconds, "
            "ON, then push Try again. Otherwise check the cable (RJ12 to J5) and that the meter is in RS-232 mode "
            "(HART and Modbus modes stay silent).", ui::DIM);
-  setChoices(FAIL_ITEMS, 1, 0, 168, 26);
-  say("Push: try again   Panel: back to products");
+  setChoices(FAIL_ITEMS, 2, 0, 158, 21);
+  say("Push: open   Panel: back to products");
 }
 
 // The meter answers every ENTER with its error code until it is powered off: tell the user exactly what to do.
@@ -270,7 +279,7 @@ void drawModeAsk() {
   int y = 32 + ui::wrap(ui::FNT_BOLD, 12, 32, 296, 22, 2, "The meter is not in RS-232 mode.", ui::FG) * 22 + 2;
   y += ui::wrap(ui::FNT_TEXTB, 12, y, 296, 18, 1, "Switch it for this session? It is in:", ui::WARN) * 18 + 4;
   setChoices(ASK_ITEMS, 4, 0, y, 22);
-  say("Turn: choose  Push: confirm  Panel: products");
+  say("Push: confirm   Panel: products");
 }
 
 // ---- calibration data (read only): the Cal Flow Data fields of the Delta R Data Sheet, read through the command line
@@ -305,7 +314,7 @@ void drawModeSet() {
   ui::put(ui::FNT_BOLD, 12, 32, 296, 22, "Leave the meter in:", ui::FG, ui::AL_LEFT);
   setChoices(MODESET_ITEMS, 3, origMode == 'H' ? 0 : origMode == 'M' ? 1 : 2, 60, 28);      // the mode it came in comes first
   ui::wrap(ui::FNT_SMALL, 12, 160, 296, 11, 4, "HART and Modbus stop answering here: to talk to the meter again, switch it back to RS-232 from the meter's mode menu.", ui::DIM);
-  say("Turn: choose  Push: confirm  Panel: cancel");
+  say("Push: confirm   Panel: cancel");
 }
 
 void drawLeft(const char *l1, const char *l2, bool canTalk) {
@@ -408,23 +417,80 @@ void updateDumpRun() {
   if (session.dumpCount()) ui::put(ui::FNT_TEXT, 12, 112, 296, 20, session.dumpEntry(session.dumpCount() - 1).name, ui::DIM, ui::AL_LEFT, ui::BG);
 }
 
+// The dump list shows either the dump just read (session) or a saved file read back from the flash ring (2026-11-19:
+// push on a saved dump opens it here for review; Panel goes back one level, to the saved list).
+bool viewSaved = false, svFromDump = false;                    // svFromDump: opened from the dump screen, Panel goes back there
+const char *svText = nullptr; uint32_t svLen = 0;               // the saved file's CSV text, in flash
+uint32_t svRows = 0; int svN = 0;                               // where the data rows start, how many (no index: RAM is tight)
+// One CSV field from p (quoted or not) into out; returns the position after it (at ',' or the line end).
+uint32_t csvField(uint32_t p, char *out, size_t n) {
+  size_t k = 0; bool q = p < svLen && svText[p] == '"';
+  if (q) p++;
+  while (p < svLen) {
+    char c = svText[p];
+    if (q) { if (c == '"') { if (p + 1 < svLen && svText[p + 1] == '"') { p++; } else { p++; q = false; continue; } } }
+    else if (c == ',' || c == '\r' || c == '\n') break;
+    if (k + 1 < n) out[k++] = c;
+    p++;
+  }
+  out[k] = 0; return p;
+}
+void indexSaved(const dump_store::Entry &e) {                  // rows follow the "Response,Label,Value" heading: "n,label,value"
+  svText = (const char *)dump_store::data(e); svLen = e.len; svN = 0;
+  const char *h = "Response,Label,Value"; size_t hl = strlen(h); uint32_t p = 0;
+  for (; p + hl <= svLen; p++) if (!memcmp(svText + p, h, hl)) break;
+  if (p + hl > svLen) return;
+  while (p < svLen && svText[p] != '\n') p++;
+  svRows = ++p;
+  for (; p < svLen && svN < DUMP_MAX; ) {
+    if (svText[p] >= '0' && svText[p] <= '9') svN++;
+    while (p < svLen && svText[p] != '\n') p++;
+    p++;
+  }
+}
+uint32_t svRowStart(int i) {                                    // the i-th data row: a short scan of a 2.5 KB file
+  for (uint32_t p = svRows; p < svLen; ) {
+    if (svText[p] >= '0' && svText[p] <= '9' && i-- == 0) return p;
+    while (p < svLen && svText[p] != '\n') p++;
+    p++;
+  }
+  return svLen;
+}
+int dumpN() { return viewSaved ? svN : session.dumpCount(); }
+void dumpRowAt(int i, DumpEntry &out) {
+  if (!viewSaved) { out = session.dumpEntry(i); return; }
+  char num[8]; uint32_t p = csvField(svRowStart(i), num, sizeof num);
+  if (p < svLen && svText[p] == ',') p++;
+  p = csvField(p, out.name, sizeof out.name);
+  if (p < svLen && svText[p] == ',') p++;
+  csvField(p, out.value, sizeof out.value);
+}
+
 void drawDumpRow(int i) {
   int16_t y = DUMP_Y + (i - dumpTop) * DUMP_RH;
   bool on = i == dumpSel;
   ui::tft.fillRect(0, y, 312, DUMP_RH, on ? ui::ACCENT : ui::BG);
-  if (i < session.dumpCount()) {
-    const DumpEntry &e = session.dumpEntry(i);
+  if (i < dumpN()) {
+    DumpEntry e; dumpRowAt(i, e);
     int16_t vw = ui::textWidth(ui::FNT_TEXTB, e.value); if (vw > 190) vw = 190;
     ui::put(ui::FNT_TEXTB, 6, y, 300 - vw - 8, DUMP_RH, e.name, on ? 0xFFE0 : ui::DARK_YELLOW, ui::AL_LEFT);   // labels yellow (bright on the selected blue row)
     ui::put(ui::FNT_TEXTB, 306 - vw, y, vw, DUMP_RH, e.value, ui::FG, ui::AL_RIGHT);
   }
 }
 
+// Under the list: what the highlighted value is, in plain words (st51_dump_help.h), two lines.
+void drawDumpHelp() {
+  ui::tft.fillRect(0, DUMP_Y + DUMP_ROWS * DUMP_RH, 320, ui::STATUS_Y - (DUMP_Y + DUMP_ROWS * DUMP_RH), ui::BG);
+  if (dumpSel >= dumpN()) return;
+  DumpEntry e; dumpRowAt(dumpSel, e);
+  const char *h = st51Help(e.name);
+  ui::wrap(ui::FNT_TEXT, 6, DUMP_Y + DUMP_ROWS * DUMP_RH + 3, 306, 20, 2, h ? h : "(no description for this value)", h ? 0x07FF : ui::DIM);
+}
 void drawDumpRows() {
   ui::tft.fillRect(0, DUMP_Y, 320, DUMP_ROWS * DUMP_RH, ui::BG);
-  for (int i = dumpTop; i < dumpTop + DUMP_ROWS && i < session.dumpCount(); i++) drawDumpRow(i);
+  for (int i = dumpTop; i < dumpTop + DUMP_ROWS && i < dumpN(); i++) drawDumpRow(i);
   // scroll bar
-  int n = session.dumpCount();
+  int n = dumpN();
   if (n > DUMP_ROWS) {
     int16_t h = DUMP_ROWS * DUMP_RH, th = h * DUMP_ROWS / n; if (th < 10) th = 10;
     int16_t ty = DUMP_Y + (int32_t)(h - th) * dumpTop / (n - DUMP_ROWS);
@@ -433,24 +499,29 @@ void drawDumpRows() {
 }
 
 bool turnDump(int16_t clicks) {                             // one row per click
-  int n = session.dumpCount(); if (!n) return false;
+  int n = dumpN(); if (!n) return false;
   int s = dumpSel + clicks; if (s < 0) s = 0; if (s >= n) s = n - 1;
   if (s == dumpSel) return false;
+  int old = dumpSel, top = dumpTop;
   dumpSel = s;
   if (dumpSel < dumpTop) dumpTop = dumpSel;
   if (dumpSel >= dumpTop + DUMP_ROWS) dumpTop = dumpSel - DUMP_ROWS + 1;
-  drawDumpRows();
+  if (dumpTop == top) { drawDumpRow(old); drawDumpRow(dumpSel); }   // no scroll: only the two rows that change
+  else drawDumpRows();
+  drawDumpHelp();
   return true;
 }
 
+bool dumpSaved = false; int lastSavedSeq = 0;   // the dump on screen was saved to the ring as #lastSavedSeq
+void sayDumpSaved() { char b[60]; snprintf(b, sizeof b, "Saved as #%d.  Panel: back", lastSavedSeq); say(b, ui::OK); }
 void drawDumpView() {
-  screen = SC_DUMP_VIEW;
+  screen = SC_DUMP_VIEW; viewSaved = false;
   dumpSel = dumpTop = 0;
   char tag[16]; snprintf(tag, sizeof tag, "%d VALUES", session.dumpCount());
   ui::clear();
   ui::header("Diagnostics", tag, ui::OK);
-  if (!session.dumpCount()) ui::banner("No values read", ui::BAD); else drawDumpRows();
-  say(csvSent ? "Sent over USB. Turn: scroll   Panel: back" : "Turn: scroll   Push: send CSV over USB   Panel: back");
+  if (!session.dumpCount()) ui::banner("No values read", ui::BAD); else { drawDumpRows(); drawDumpHelp(); }
+  if (dumpSaved) sayDumpSaved(); else say("Turn: scroll   Panel: back");
 }
 
 // The diagnostics CSV in the ST51 page's layout, written through a sink: the same bytes go to USB and into the flash ring.
@@ -494,24 +565,28 @@ void sendCsv() {                                // push in the dump list: stream
 }
 
 // Every finished dump is also kept in the flash ring (named by the meter's serial number) so it can be sent later.
-int lastSavedSeq = 0;
 bool saveDump() {
   CsvCtx c; csvContext(c);
   if (!dump_store::save(c.ser, c.when, generateCsv, &c)) return false;
+  usb_drive::noteNewDump();                  // the USB drive shows the new file
   dump_store::Entry e; if (dump_store::list(&e, 1) == 1) lastSavedSeq = (int)e.seq;
   return true;
 }
 
 // ---- saved dumps: the ring's files, newest first; push sends the highlighted one over USB
-dump_store::Entry saved[dump_store::MAX_FILES]; int nSaved = 0, savedSel = 0, savedTop = 0;
+dump_store::Entry *const saved = dump_store::sharedList();   // shared with the fetch command and the USB drive (same files, RAM is tight)
+int nSaved = 0, savedSel = 0, savedTop = 0;
+uint8_t svMap[dump_store::MAX_FILES];   // row -> index in saved[]: ST51 dumps only (FS10 settings files skipped; saved[] is shared with the USB drive, so it is never reordered)
 constexpr int SAVED_ROWS = 8;
-void drawSavedRows() {
+int savedDrawnSel = -1;                          // the row drawn highlighted last time
+void drawSavedRows(bool onlyChanged = false) {     // onlyChanged: no scroll, redraw the old and new highlighted rows only
   for (int i = 0; i < SAVED_ROWS; i++) {
     int k = savedTop + i; int16_t y = 30 + i * 21; bool on = k == savedSel;
+    if (onlyChanged && k != savedSel && k != savedDrawnSel) continue;
     ui::tft.fillRect(0, y, 312, 21, on ? ui::ACCENT : ui::BG);
     if (k >= nSaved) continue;
-    char r[32]; snprintf(r, sizeof r, "#%u  %.16s", (unsigned)saved[k].seq, saved[k].when);
-    ui::put(ui::FNT_TEXTB, 6, y, 96, 21, saved[k].serial, on ? 0xFFE0 : ui::DARK_YELLOW, ui::AL_LEFT);
+    char r[32]; snprintf(r, sizeof r, "#%u  %.16s", (unsigned)saved[svMap[k]].seq, saved[svMap[k]].when);
+    ui::put(ui::FNT_TEXTB, 6, y, 96, 21, saved[svMap[k]].serial, on ? 0xFFE0 : ui::DARK_YELLOW, ui::AL_LEFT);
     ui::put(ui::FNT_TEXTB, 100, y, 206, 21, r, ui::FG, ui::AL_RIGHT);
   }
   if (nSaved > SAVED_ROWS) {
@@ -519,14 +594,29 @@ void drawSavedRows() {
     int16_t ty = 30 + (int32_t)(h - th) * savedTop / (nSaved - SAVED_ROWS);
     ui::tft.fillRect(314, 30, 4, h, ui::PANEL); ui::tft.fillRect(314, ty, 4, th, ui::DIM);
   }
+  savedDrawnSel = savedSel;
 }
-void startSaved() {
-  screen = SC_SAVED; savedSel = savedTop = 0;
-  nSaved = dump_store::list(saved, dump_store::MAX_FILES);
+void startSaved(bool keepSel = false) {
+  screen = SC_SAVED; viewSaved = false;
+  int sel = savedSel, top = savedTop;
+  { int n = dump_store::list(saved, dump_store::MAX_FILES); nSaved = 0;
+    for (int i = 0; i < n; i++) if (dump_store::isSt51(saved[i])) svMap[nSaved++] = (uint8_t)i; }
+  savedSel = savedTop = 0;
+  if (keepSel && sel < nSaved) { savedSel = sel; savedTop = top; }
   char tag[16]; snprintf(tag, sizeof tag, "%d FILES", nSaved);
   ui::clear(); ui::header("Saved dumps", tag, ui::OK);
-  if (!nSaved) { ui::banner("No saved dumps yet", ui::DIM); say("Run a Diagnostics dump to save one.  Panel: back"); }
-  else { drawSavedRows(); say("Turn: choose   Push: send over USB   Panel: back"); }
+  if (!nSaved) { ui::banner("No saved dumps yet", ui::DIM); say("No dumps yet.  Panel: back"); }
+  else { drawSavedRows(); say("Push: review   Panel: back"); }
+}
+void openSaved() {                                              // push on a saved dump: its values, as the dump screen shows them
+  const dump_store::Entry &e = saved[svMap[savedSel]];
+  indexSaved(e); viewSaved = true;
+  screen = SC_SAVED_VIEW; dumpSel = dumpTop = 0;
+  char title[32]; snprintf(title, sizeof title, "#%u  %s", (unsigned)e.seq, e.serial);
+  char tag[16]; snprintf(tag, sizeof tag, "%d VALUES", svN);
+  ui::clear(); ui::header(title, tag, ui::OK);
+  if (!svN) ui::banner("No values in this file", ui::BAD); else { drawDumpRows(); drawDumpHelp(); }
+  say("Turn: scroll   Panel: back");
 }
 
 // ---- dialog
@@ -567,7 +657,7 @@ void drawDialogDigits() {
   if (ynCtx[0] && lastReply.kind == K_VALUE) ui::put(ui::FNT_BOLD, 12, 28, 296, 24, ynCtx, ui::FG, ui::AL_LEFT);
   else ui::wrap(ui::FNT_BOLD, 12, 32, 296, 22, 1, lastReply.prompt, ui::FG);
   drawEditValue();
-  say(lastReply.kind == K_PASSCODE ? "Turn: pick   Push: add or SEND   Panel: cancel" : "Turn pick  Push add/SEND  Hold spin  Panel cancel");
+  say(lastReply.kind == K_PASSCODE ? "Push: add or SEND   Panel: cancel" : "Push: add/SEND   Hold: spin");
 }
 
 void askAbandon();
@@ -585,8 +675,96 @@ void drawDialogWait() {
   say("Panel: abandon");
 }
 
+// Output trim (the meter's L, 2026-11-19): while the meter says "Hit 'U' to inc / Hit 'P' to dec", the knob sends
+// U (clockwise) or P, one per detent, and a push sends ENTER (keep the value). From the FCI cal procedure
+// 19EN000050 Appendix 2 (firmware 3.x); not yet seen on a 6.05 meter.
+bool replyHas(const Info &r, const char *needle) {
+  for (int i = 0; i < r.nLines; i++) if (strstr(r.lines[i], needle)) return true;
+  return strstr(r.prompt, needle) != nullptr;
+}
+// Which DAC the meter is trimming, from its "SpanDAC0: 3260" style line: 20 mA (span) or 4 mA (zero) on DAC0 (the 4-20 mA
+// output, flow or temperature set); DAC1 is the 0-10 V output, which this input cannot measure (NAN).
+char trimDac[16] = ""; float trimTarget = NAN;   // trimDac e.g. "SpanIDAC0"
+bool autoTrim = false; uint16_t autoSteps = 0; uint32_t trimReplyMs = 0, trimDrawMs = 0;
+constexpr float TRIM_TOL = 0.004f;              // mA: one DAC count is about 0.006 mA
+constexpr uint16_t TRIM_SETTLE_MS = 500, TRIM_MAX_STEPS = 400;
+void noteTrimDac(const Info &r) {
+  // 6.05 names them SpanIDAC0 ... TZeroIDAC1 (D dump); the 3.x procedure says SpanDAC0 ...: both are matched, T first.
+  static const char *const DACS[] = { "TSpanIDAC0", "TZeroIDAC0", "TSpanIDAC1", "TZeroIDAC1", "SpanIDAC0", "ZeroIDAC0", "SpanIDAC1", "ZeroIDAC1",
+                                      "TSpanDAC0", "TZeroDAC0", "TSpanDAC1", "TZeroDAC1", "SpanDAC0", "ZeroDAC0", "SpanDAC1", "ZeroDAC1" };
+  for (const char *d : DACS) if (replyHas(r, d)) {
+    strncpy(trimDac, d, sizeof trimDac - 1);
+    trimTarget = strstr(d, "DAC1") ? NAN : strstr(d, "Span") ? 20.0f : 4.0f;
+    return;
+  }
+}
+void trimModeLine(int state, const char *msg = nullptr);
+void drawTrimLive() {
+  char b[40];
+  float ma = board::loopmA();
+  snprintf(b, sizeof b, "%.3f mA", ma);
+  ui::put(ui::FNT_HUGE, 12, 96, 296, 50, isnan(trimTarget) ? "-- V" : b, ui::FG, ui::AL_LEFT, ui::BG);
+  if (isnan(trimTarget)) snprintf(b, sizeof b, "0-10 V output: not measured here");
+  else snprintf(b, sizeof b, "Target %.3f mA   error %+.3f", trimTarget, ma - trimTarget);
+  bool ok = !isnan(trimTarget) && fabsf(ma - trimTarget) <= TRIM_TOL;
+  ui::put(ui::FNT_TEXTB, 12, 150, 296, 18, b, ok ? ui::OK : ui::DIM, ui::AL_LEFT, ui::BG);
+}
+void drawTrim(const Info &r) {
+  dview = DV_TRIM;
+  trimReplyMs = millis();
+  ui::clear(); ui::header(dlgTitle, autoTrim ? "AUTO" : "TRIM", ui::FG, dlgBar);
+  char b[48];
+  snprintf(b, sizeof b, "%s%s", trimDac[0] ? trimDac : "Output", trimDac[0] == 'T' ? "  (temperature)" : trimDac[0] ? "  (flow)" : "");
+  ui::put(ui::FNT_BOLD, 12, 34, 296, 22, b, ui::FG, ui::AL_LEFT);
+  ui::put(ui::FNT_TEXT, 12, 60, 296, 16, board::settings().calValid ? "M12 4-20 mA input (calibrated)"
+                                                                     : "M12 input NOT calibrated (Service)", 
+          board::settings().calValid ? ui::DIM : ui::WARN, ui::AL_LEFT);
+  drawTrimLive();
+  trimModeLine(autoTrim ? 1 : 0);
+}
+// 2026-11-19 (user: "AUTO is not obvious"): a large line says what the knob does now, and the status line under it.
+// state 0 = by hand, 1 = auto adjusting, 2 = on target, 3 = stopped (msg)
+void trimModeLine(int state, const char *msg) {
+  const char *big; uint16_t c; const char *st;
+  if (isnan(trimTarget)) { big = "0-10 V: not measured here"; c = ui::DIM; st = "Push: keep, then answer No"; }
+  else switch (state) {
+    case 1:  big = "Auto adjusting ...";        c = ui::WARN; st = "Panel: stop"; break;
+    case 2:  big = "On target";                 c = ui::OK;   st = "Push: keep"; break;
+    case 3:  big = msg;                          c = ui::BAD;  st = "Hold: auto adjust   Turn: U / P   Push: keep"; break;
+    default: big = "Hold knob: auto adjust"; c = ui::FG;   st = "Turn: U / P by hand   Push: keep"; break;
+  }
+  ui::put(ui::FNT_BOLD, 12, 174, 296, 24, big, c, ui::AL_LEFT, ui::BG);
+  say(st, state == 2 ? ui::OK : ui::DIM);
+}
+// Called from run(): live reading, and the automatic trim (one U or P per meter reply, after it settles).
+void serviceTrim() {
+  uint32_t t = millis();
+  if (t - trimDrawMs >= 250) { trimDrawMs = t; drawTrimLive(); }
+  if (!autoTrim || isnan(trimTarget) || t - trimReplyMs < TRIM_SETTLE_MS) return;
+  float err = board::loopmA() - trimTarget;
+  if (fabsf(err) <= TRIM_TOL) { autoTrim = false; board::beep(1800, 60); drawTrim(lastReply); trimModeLine(2); return; }
+  if (++autoSteps > TRIM_MAX_STEPS) { autoTrim = false; board::beep(300, 200); trimModeLine(3, "Stopped: check the adapter"); return; }
+  if (board::loopmA() < 1.0f) { autoTrim = false; board::beep(300, 200); trimModeLine(3, "No current on M12: check it"); return; }
+  session.sendKey(err < 0 ? 'U' : 'P'); trimReplyMs = t;   // raw key: the meter steps at once (no CR, which would end the trim)
+}
+
 void showReply(const Info &r) {                 // the meter said something: show the matching control
   passMenu = false;
+  if (dlgCmd == 'L') noteTrimDac(r);
+  if (dlgCmd == 'L' && (replyHas(r, "Hit 'U'") || replyHas(r, "Hit 'P'") || replyHas(r, "to inc") || replyHas(r, "to dec"))) {
+    if (dview != DV_TRIM) {
+      drawTrim(r);
+      // 2026-11-19 (bench): after Y the meter keeps driving the flow value (4 mA at no flow) until the first U / P, then
+      // jumps to the DAC being trimmed. U then P (net zero counts) makes it switch now, so the screen shows the real
+      // starting current and the first click is a real step. 4-20 mA values only (a P at the bottom of 0-10 V could clip).
+      if (!isnan(trimTarget)) { session.sendKey('U'); session.sendKey('P'); }
+      trimReplyMs = millis();
+    } else trimReplyMs = millis();   // already trimming: the meter repeating its hint after a key
+    return;
+  }
+  // 2026-11-19 (hardware): while trimming, anything that is not a new question (the echo of U / P, a value line) keeps the trim screen
+  if (dlgCmd == 'L' && dview == DV_TRIM && r.kind != K_YESNO && r.kind != K_PROMPT && r.kind != K_MENU && r.kind != K_CONTINUE &&
+      r.kind != K_VALUE && r.kind != K_PASSCODE) return;
   if (r.kind != K_YESNO && r.kind != K_VALUE) ynCtx[0] = 0;
   switch (r.kind) {
     case K_PROMPT:                              // back at the letter menu: the dialog is over
@@ -627,11 +805,11 @@ void showReply(const Info &r) {                 // the meter said something: sho
       }
       ui::clear(); ui::header(dlgTitle, "Y/N", ui::FG, dlgBar);
       drawYnLines(r, 5);                                      // every line the meter printed (a menu may show the current setting above its question)
-      if (noEsc()) { noEscNote(); say("Turn: (Y) (N)  Push: send"); } else say("Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
+      if (noEsc()) { noEscNote(); say("Turn: (Y) (N)  Push: send"); } else say("(Y) (N) (ESC)  Push: send  Panel: cancel");
       return;
     case K_PASSCODE: {
-      if (!kAutoPass && (dlgCmd == 'Z' || dlgCmd == 'F' || dlgCmd == 'S' || dlgCmd == 'W' || dlgCmd == 'K' || dlgCmd == 'Y')) {
-        kAutoPass = true;                                      // the command was chosen, so its password is no choice: Z F S W take 639, K Y take 357
+      if (!kAutoPass && (dlgCmd == 'Z' || dlgCmd == 'F' || dlgCmd == 'S' || dlgCmd == 'W' || dlgCmd == 'K' || dlgCmd == 'Y' || dlgCmd == 'L')) {
+        kAutoPass = true;                                      // the command was chosen, so its password is no choice: Z F S W L take 639, K Y take 357
         sendAnswer(dlgCmd == 'K' || dlgCmd == 'Y' ? "357" : "639"); return;
       }
       static const struct { const char *code, *what; } KNOWN[2] = { { "639", "Flow set-up (Z)" }, { "357", "Command line (Y)" } };
@@ -651,7 +829,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
         setChoices(passItems, 3, 0, y + 6 < 84 ? 84 : y + 6, 28);
       }
       if (dlgCmd == 'K') ui::status("Leaving K can reset the Z set-up", ui::WARN);   // seen on the ST75 (not on every meter): units, line size, 4-20 mA go to defaults even if every answer is No
-      else say("Password asked.  Turn: choose  Push: send  Panel: cancel");
+      else say("Password asked.  Push: send");
       return;
     }
     case K_VALUE: {
@@ -667,7 +845,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
         }
         ui::put(ui::FNT_TEXTB, 12, y, 124, 24, "Use this one?", ui::FG, ui::AL_LEFT);
         ynY = y - 1; ch.items = YN_ITEMS; ch.n = noEsc() ? 2 : 3; ch.sel = 1; drawYn();
-        if (noEsc()) { noEscNote(); say("Turn: (Y) (N)  Push: send"); } else say("Turn: (Y) (N) (ESC)  Push: send  Panel: cancel");
+        if (noEsc()) { noEscNote(); say("Turn: (Y) (N)  Push: send"); } else say("(Y) (N) (ESC)  Push: send  Panel: cancel");
         return;
       }
       spinV = 0; edLen = 0; ed[0] = 0; palSel = 1;
@@ -692,7 +870,7 @@ void showReply(const Info &r) {                 // the meter said something: sho
       if (r.kind == K_READING && dlgCmd == 'Z') setChoices(Z_BACK_ITEMS, 1, 0, 150, 24);
       else if (r.kind == K_READING) setChoices(READING_ITEMS, 1, 0, 150, 24);
       else { ch.items = TEXT_ITEMS; ch.n = noEsc() ? 1 : 2; ch.sel = 0; contY = 160; drawCont(); }
-      say(r.kind == K_READING && dlgCmd == 'Z' ? "Push: back to main menu" : r.kind == K_READING ? "Push: back to the meter menu" : "Turn: (Continue) (ESC)  Push: send  Panel: cancel");
+      say(r.kind == K_READING && dlgCmd == 'Z' ? "Push: back to main menu" : r.kind == K_READING ? "Push: back to the meter menu" : "Push: send   Panel: cancel");
       return;
   }
 }
@@ -709,7 +887,7 @@ void startDialog(const char *cmd, const char *title) {
   screen = SC_DIALOG;
   kAutoPass = false; ynCtx[0] = 0;
   strncpy(dlgTitle, title, sizeof dlgTitle - 1); dlgTitle[sizeof dlgTitle - 1] = 0;
-  dlgCmd = cmd[0]; dlgBar = riskBar(cmd[0]);
+  dlgCmd = cmd[0]; dlgBar = cmd[0] == 'L' ? ui::WARN : riskBar(cmd[0]);   // the meter's L (output trim) is a 639 item
   drawDialogWait();
   session.send(cmd);
 }
@@ -728,8 +906,20 @@ void startConnect() {
   session.connect();
 }
 
+// "Input mode?" instead of "menu: >": an older FCI meter. The session has already put it back in normal operation.
+const char *const AF88_ITEMS[] = { "Yes, open AF88 / AF89", "No, go back" };
+void drawAf88Found() {
+  screen = SC_AF88;
+  ui::clear(); ui::header("Not an ST51", "FOUND", ui::WARN);
+  ui::put(ui::FNT_BOLD, 12, 32, 296, 24, "Is this an AF88 or AF89?", ui::FG, ui::AL_LEFT);
+  ui::wrap(ui::FNT_TEXT, 12, 60, 296, 17, 3, "It answered \"Input mode?\". Other older meters, such as the ST98, use the same prompt: check the label.", 0xC618);
+  setChoices(AF88_ITEMS, 2, 0, 124, 28);
+  say("Push: confirm   Panel: products");
+}
+
 void afterConnect() {
   switch (session.conn()) {
+    case Session::C_INPUT_MODE: setModeKey = 0; drawAf88Found(); board::beep2(1200, 1800, 80, 30); break;
     case Session::C_READY:
       if (setModeKey) { setModeKey = 0; drawLeft("No mode menu", "This meter did not show a mode menu, so it was left as it is.", true); }
       else toMenu();
@@ -773,6 +963,7 @@ void enter() {
 
 void leave() {
   if (session.op() == Session::OP_MONITOR) { Serial1.write('\r'); rtt_tee::byte(rtt_tee::UC, '\r'); }   // best effort: stop the T stream
+  Serial1.flush(); delay(3);                  // end() drops bytes still going out, and flush() returns before the last one has left
   Serial1.end();
   board::led(false, false, false);
 }
@@ -820,7 +1011,7 @@ void run() {
       if (!calShown && session.op() == Session::OP_IDLE && session.result() != Session::R_NONE) {
         calShown = true;
         if (session.result() == Session::R_OK) { drawCalRows(); say("Read only.  Turn: scroll  Panel: back", ui::DIM); }
-        else say("No answer to the command line.  Panel: back", ui::WARN);
+        else say("No answer from the CLI.  Panel: back", ui::WARN);
       }
       break;
     case SC_TECH_BUSY:
@@ -832,11 +1023,11 @@ void run() {
     case SC_DUMP_RUN:
       if (now - lastDraw >= 150) { lastDraw = now; updateDumpRun(); }
       if (session.op() == Session::OP_IDLE && session.dumpDone()) {
-        csvSent = false; drawDumpView();
+        csvSent = false; dumpSaved = false; drawDumpView();
         if (session.dumpNote()[0]) { char b[50]; snprintf(b, sizeof b, "Stopped: %s", session.dumpNote()); say(b, ui::WARN); }
         else if (session.dumpCount() > 0) {                                         // a finished dump is kept in the flash ring
-          if (saveDump()) { char b[60]; snprintf(b, sizeof b, "Saved #%d.  Push: send CSV", lastSavedSeq); say(b, ui::OK); }
-          else say("Could not save.  Push: send CSV", ui::WARN);
+          if (saveDump()) { dumpSaved = true; sayDumpSaved(); }   // just says so: reviewing is done from Saved dumps   // the file on the USB drive ends in _<number>.csv
+          else say("Could not save to drive", ui::WARN);
         }
       }
       break;
@@ -844,6 +1035,7 @@ void run() {
       if (session.op() == Session::OP_IDLE && session.replyFresh()) {      // also a later part of a reply (the meter's warning, then its question)
         lastReply = session.reply(); session.clearReplyFlag(); showReply(lastReply);
       }
+      else if (dview == DV_TRIM && session.op() == Session::OP_IDLE) serviceTrim();
       break;
     default: break;
   }
@@ -885,8 +1077,8 @@ void dialogInput(board::Event e) {
     case DV_EDIT:
       if (spinMode) {
         if (e.type == board::EV_FINE) {
-          // exact clicks, fixed 0.1 per physical click (no speed-up: values like pipe size stay under 60)
-          float v = spinV + e.clicks * 0.1f;
+          // Slow turns retain 0.1 precision; faster turns cover larger ranges.
+          float v = spinV + e.clicks * numericStep(e.rate, false);
           v = roundf(v * 10.0f) / 10.0f;                                                   // always on the 0.1 grid
           if (v > SPIN_MAX) v = SPIN_MAX;
           if (v < 0) v = 0;                                                                  // Z items are never negative
@@ -913,6 +1105,17 @@ void dialogInput(board::Event e) {
       else if (e.type == board::EV_PRESS) { board::beep(1500, 30); if (ch.sel == 0) sendAnswer(""); else abandon(); }
       else if (e.type == board::EV_PANEL) { if (lastReply.kind == K_READING) sendAnswer(""); else leaveOrNote(); }   // live flow: ENTER, never ESC
       break;
+    case DV_TRIM:                                                           // one U or P per event; the next waits for the meter's reply
+      if (autoTrim) { if (e.type == board::EV_PANEL) { autoTrim = false; drawTrim(lastReply); } break; }
+      if (e.type == board::EV_LONG && !isnan(trimTarget)) { autoTrim = true; autoSteps = 0; board::beep(1800, 30); drawTrim(lastReply); }
+      else if (e.type == board::EV_TURN && e.clicks) {                     // one raw U / P per detent, no CR (a CR keeps the value and ends the trim)
+        board::beep(2400, 3);
+        for (int i = 0; i < abs(e.clicks) && i < 10; i++) session.sendKey(e.clicks > 0 ? 'U' : 'P');
+        trimReplyMs = millis();
+      }
+      else if (e.type == board::EV_PRESS) { board::beep(1500, 30); autoTrim = false; sendAnswer(""); }
+      else if (e.type == board::EV_PANEL) leaveOrNote();
+      break;
     case DV_ABANDON:
       if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
       else if (e.type == board::EV_PRESS) { if (ch.sel == 1) abandon(); else showReply(lastReply); }
@@ -930,7 +1133,6 @@ const TechVar TECH[3] = {
   { "Flow factor",    "RFF", "WFF", false },             // never negative
   { "DeltaR slope",   "RDS", "WDS", true },
   { "DeltaR offset",  "RDF", "WDF", true } };
-constexpr float TECH_LSD = 0.00001f;                    // one click moves the last digit shown (5 decimals)
 const char *const TECH_YN[] = { "Yes, write it", "No, go back" };
 const char *const TECH_BACK[] = { "Back to the list" };
 enum TechOp : uint8_t { TO_READ, TO_WRITE, TO_VERIFY };
@@ -973,7 +1175,7 @@ void drawTechValue() {
   ui::tft.drawRoundRect(8, 100, 304, 60, 8, ui::ACCENT);
   ui::tft.drawRoundRect(9, 101, 302, 58, 7, ui::ACCENT);
   snprintf(b, sizeof b, "%.5f", techNew); ui::put(ui::FNT_HUGE, 8, 100, 304, 60, b, ui::FG, ui::AL_CENTER);
-  say("Turn: change (faster turns go further)   Push: next   Panel: back");
+  say("Turn: change   Push: next   Panel: back");
 }
 
 void drawTechType() {
@@ -981,7 +1183,7 @@ void drawTechType() {
   ui::clear(); ui::header(TECH[techIdx].name, "TYPE", ui::FG, ui::WARN);
   edLen = 0; ed[0] = 0; palSel = 1;                                      // start empty, on the first digit
   drawEditValue();
-  say("Turn: pick   Push: add or SEND   Panel: cancel");
+  say("Push: add or SEND   Panel: cancel");
 }
 
 void drawTechConfirm() {
@@ -1070,7 +1272,17 @@ void pressMenuKey(char k, const char *title) {
       ui::clear(); ui::header("Warm reset", "CONFIRM", ui::WARN);
       ui::wrap(ui::FNT_BOLD, 12, 34, 296, 22, 2, "Re-initialises the meter.", ui::FG);
       setChoices(WARM_ITEMS, 2, 0, 110, 28);
-      say("Turn: choose   Push: confirm   Panel: back");
+      say("Push: confirm   Panel: back");
+      break;
+    case 'O':                                                              // the meter's L: what it does and what to connect, first
+      screen = SC_WARM; warnKey = 'O';
+      ui::clear(); ui::header("Output trim (L)", "639", ui::FG, ui::WARN);
+      ui::wrap(ui::FNT_TEXT, 12, 32, 296, 16, 7,
+               "Trims the meter's 4-20 mA output (flow, then temperature) on this controller's 4-20 mA "
+               "input. Connect the meter's 4-20 mA output to the M12 port with the trim adapter. "
+               "Hold = auto, turn = by hand, push = keep.", ui::FG);
+      setChoices(TRIM_ITEMS, 2, 0, 150, 28);
+      say("Push: confirm   Panel: back");
       break;
     default: { char key[2] = { k, 0 }; startDialog(key, title); } break;   // Z, S, W, V, F
   }
@@ -1080,6 +1292,10 @@ void input(board::Event e) {
   switch (screen) {
     case SC_CONNECT:
       break;                                                   // wait; the panel button leaves the product (main.cpp)
+    case SC_AF88:
+      if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
+      else if (e.type == board::EV_PRESS) { board::beep(1500, 30); if (ch.sel == 0) openProduct(PRODUCT_AF88); else failScreen("Not an ST51", "The meter answered \"Input mode?\" and was put back in normal operation."); }
+      break;
     case SC_MODE_ASK:
       if (e.type == board::EV_TURN) turnChoices(e.clicks);
       else if (e.type == board::EV_PRESS) {
@@ -1091,7 +1307,8 @@ void input(board::Event e) {
       }
       break;
     case SC_FAIL:
-      if (e.type == board::EV_PRESS) startConnect();
+      if (e.type == board::EV_TURN) { if (turnChoices(e.clicks)) board::beep(2400, 3); }
+      else if (e.type == board::EV_PRESS) { if (ch.sel == 1) { savedFromFail = true; startSaved(); } else startConnect(); }
       break;
     case SC_MODE_SET:
       if (e.type == board::EV_TURN) turnChoices(e.clicks);
@@ -1114,14 +1331,13 @@ void input(board::Event e) {
       if (e.type == board::EV_TURN && nSaved) {
         int t = savedSel + e.clicks; if (t < 0) t = 0; if (t >= nSaved) t = nSaved - 1;
         if (t != savedSel) {
+          int top = savedTop;
           savedSel = t; if (savedSel < savedTop) savedTop = savedSel; if (savedSel >= savedTop + SAVED_ROWS) savedTop = savedSel - SAVED_ROWS + 1;
-          drawSavedRows(); board::beep(2400, 3);
+          drawSavedRows(top == savedTop); board::beep(2400, 3);
         }
       } else if (e.type == board::EV_PRESS && nSaved) {
-        dump_store::read(saved[savedSel], serialSink, nullptr);
-        board::beep2(1200, 1800, 80, 30);
-        char m[56]; snprintf(m, sizeof m, "Sent #%u over USB.  Panel: back", (unsigned)saved[savedSel].seq); say(m, ui::OK);
-      } else if (e.type == board::EV_PANEL) toMenu();
+        board::beep(1500, 30); openSaved();
+      } else if (e.type == board::EV_PANEL) { if (savedFromFail) { savedFromFail = false; failScreen(failL1, failL2); } else toMenu(); }
       break;
     case SC_CAL:
       if (e.type == board::EV_TURN) {
@@ -1140,7 +1356,12 @@ void input(board::Event e) {
     case SC_WARM:
       if (e.type == board::EV_TURN) turnChoices(e.clicks);
       else if (e.type == board::EV_PANEL) toMenu();
-      else if (e.type == board::EV_PRESS) { if (ch.sel == 1) { if (warnKey == 'K') startDialog("K", "Cal Parameters (K)"); else startDialog("N", "Warm Reset (N)"); } else toMenu(); }
+      else if (e.type == board::EV_PRESS) {
+        if (ch.sel != 1) toMenu();
+        else if (warnKey == 'K') startDialog("K", "Cal Parameters (K)");
+        else if (warnKey == 'O') { trimDac[0] = 0; trimTarget = NAN; autoTrim = false; startDialog("L", "Output trim (L)"); }
+        else startDialog("N", "Warm Reset (N)");
+      }
       break;
     case SC_LIVE_WAIT:
       if (e.type == board::EV_PANEL && session.op() == Session::OP_IDLE) toMenu();
@@ -1158,8 +1379,7 @@ void input(board::Event e) {
     case SC_TECH_VALUE:
       if (e.type == board::EV_TURN) {
         const TechVar &v = TECH[techIdx];
-        int boost = e.clicks ? e.delta / e.clicks : 1; if (boost < 1) boost = 1;   // 1, 2, 4 or 8 from the turning speed
-        techNew += e.clicks * boost * boost * boost * TECH_LSD;                     // 1, 8, 64 or 512 digits per click
+        techNew += e.clicks * numericStep(e.rate, true); // fine trim through whole-unit changes
         techNew = roundf(techNew * 100000.0f) / 100000.0f;               // stay on the 0.00001 grid
         if (!v.negative && techNew < 0) techNew = 0;
         if (techNew > 9999.0f) techNew = 9999.0f;
@@ -1206,9 +1426,12 @@ void input(board::Event e) {
     case SC_DUMP_RUN:
       if (e.type == board::EV_PANEL) { session.cancelDump(); ui::banner("Cancelling ...", ui::DIM); }
       break;
+    case SC_SAVED_VIEW:                                                   // reviewing a saved dump: Panel goes back one level
+      if (e.type == board::EV_TURN) { if (turnDump(e.clicks)) board::beep(2400, 2); }
+      else if (e.type == board::EV_PANEL) { if (svFromDump) { svFromDump = false; drawDumpView(); } else startSaved(true); }
+      break;
     case SC_DUMP_VIEW:
       if (e.type == board::EV_TURN) { if (turnDump(e.clicks)) board::beep(2400, 2); }
-      else if (e.type == board::EV_PRESS && session.dumpCount()) { sendCsv(); say("Sent over USB as CSV.  Panel: back", ui::OK); }
       else if (e.type == board::EV_PANEL) toMenu();
       break;
     case SC_DIALOG:
@@ -1220,4 +1443,6 @@ void input(board::Event e) {
 }  // namespace
 
 const App appSt51 = { "ST51 (FC88)", enter, leave, run, input,
-                      []() { return screen == SC_CONNECT || screen == SC_MODE_ASK || screen == SC_FAIL || screen == SC_LEFT || (screen == SC_MENU && !modeChanged); } };
+                      []() { return screen == SC_CONNECT || screen == SC_MODE_ASK || screen == SC_AF88 || screen == SC_FAIL || screen == SC_LEFT || (screen == SC_MENU && !modeChanged); } };
+
+st51::DumpEntry *st51::sharedDumpBuffer() { return session.dumpBuffer(); }

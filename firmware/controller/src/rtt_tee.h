@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // Serial traffic log over SEGGER RTT (J-Link on J3, no USB needed).  Read it on the Mac with
 // tools/fs10_log.sh.  One line per burst:  "<ms> <tag> <text>"  where tag is
 //   PC>  PC software -> FS10 (through the USB bridge)

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // ST51 / ST75 meter session: a non-blocking state machine that talks to the meter over RS-232 (9600 8N1).
 // Plain C++ with an abstract serial Io, so the same code runs against the simulated meter in host tests,
 // against a simulated meter on a PC, and on the real board.
@@ -43,7 +45,7 @@ class Session {
   void service();                                          // call as often as possible
 
   enum Op : uint8_t { OP_IDLE, OP_CONNECT, OP_RS232, OP_IDENTITY, OP_MONITOR, OP_DELTA, OP_LEAVE_MONITOR, OP_DUMP, OP_DIALOG, OP_CAL, OP_CLI };
-  enum Conn : uint8_t { C_UNKNOWN, C_READY, C_MODE_MENU, C_NO_REPLY, C_ODD, C_STUCK };   // C_STUCK: the meter answers "ESC 04 @@@"; any operation ends R_FAILED with it
+  enum Conn : uint8_t { C_UNKNOWN, C_READY, C_MODE_MENU, C_NO_REPLY, C_ODD, C_STUCK, C_INPUT_MODE };   // C_INPUT_MODE: an older FCI meter (AF88 family) answered "Input mode?"; it was put back in T.  C_STUCK: the meter answers "ESC 04 @@@"; any operation ends R_FAILED with it
   enum Result : uint8_t { R_NONE, R_OK, R_FAILED };
 
   // ---- operations (each starts work; poll op()/result())
@@ -65,6 +67,7 @@ class Session {
   void abort();                    // give up the current operation at once (the meter may still be inside a command: reconnect afterwards)
   void send(const char *text);     // dialog: text + CR; the classified reply lands in reply() (waits 4 s for it)
   void sendEsc();
+  void sendKey(char c);            // one raw keystroke, no CR, no reply awaited (L trim: the meter acts on U / P at once; a CR would keep the value and move on)
   void sendEnter() { send(""); }
 
   Op op() const { return op_; }
@@ -85,6 +88,7 @@ class Session {
   const DumpEntry &dumpEntry(int i) const { return dump_[i]; }
   bool dumpDone() const { return dumpDone_; }
   const char *dumpNote() const { return dumpNote_; }
+  DumpEntry *dumpBuffer() { return dump_; }                // lent to the AF88 product, which never runs at the same time
 
  private:
   void tx(const char *s, size_t n);
@@ -100,6 +104,8 @@ class Session {
   void cliStep();
   void cliSendNext();
   void dumpStep();
+  void splitDumpReply();                                  // a reply holding several D rows: keep all but the last, leave the last in rx_
+  void addDumpRow(const Info &seg);
   void recoverStep();
   bool cliValue(const char *mnemonic, char *out, size_t cap);
 
@@ -124,5 +130,7 @@ class Session {
   bool escT_ = false;                                      // the reply being handled contained ESC T (the meter switched to its live display)
   uint32_t lateUntil_ = 0;                                 // after a dialog reply: the meter may still add to it (the Z units warning, then its question)
 };
+
+DumpEntry *sharedDumpBuffer();                             // the ST51 product's dump buffer (app_st51.cpp): RAM is tight
 
 }  // namespace st51

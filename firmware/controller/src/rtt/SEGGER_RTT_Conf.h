@@ -77,7 +77,7 @@ Revision: $Rev: 12847 $
 #define SEGGER_RTT_MAX_NUM_UP_BUFFERS             (3)     // Max. number of up-buffers (T->H) available on this target    (Default: 3)
 #define SEGGER_RTT_MAX_NUM_DOWN_BUFFERS           (3)     // Max. number of down-buffers (H->T) available on this target  (Default: 3)
 
-#define BUFFER_SIZE_UP                            (4096)  // FCI: room for a burst of FS10 traffic
+#define BUFFER_SIZE_UP                            (1024)  // FCI: was 4096 (FS10 bursts); 2026-11-19 cut to 1 KB: the RAM ran out (crash in the trim screen)
 #define BUFFER_SIZE_DOWN                          (16)
 
 #define SEGGER_RTT_PRINTF_BUFFER_SIZE             (64u)    // Size of buffer for RTT printf to bulk-send chars via RTT     (Default: 64)

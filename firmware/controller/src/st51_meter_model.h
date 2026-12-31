@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // A simulated ST51 / ST75 meter, for testing the controller's ST51 product without a meter.
 // Pure C++ (no Arduino calls): the same model runs in host tests on a PC.
 //
@@ -20,6 +22,9 @@ struct Config {
   bool startAtLetterMenu = true;   // false: starts in a non-RS-232 mode (silent) until ESC, ENTER, 1
   bool silentOtherModes = true;    // HART / Modbus: no answers to anything but ESC
   uint16_t tDelayMs = 0;           // the first T group after the last D parameter comes this long after ESC T (the real meter is sometimes slow)
+  // Seen on ST50 meters 2026-11-18: the meter sometimes runs one row ahead of the controller's ENTERs.
+  bool dBannerTakesCr = false;     // D acts on the keystroke and the CR after it answers "Change it?": banner, heading and first pair come in one go
+  int dAheadAt = -1;               // after printing this D row the meter prints the next row too, without waiting for ENTER
 };
 
 class Meter {
@@ -29,7 +34,7 @@ class Meter {
   size_t take(char *out, size_t max, uint32_t nowMs);        // bytes the meter sends (T group timing uses nowMs)
 
   enum State : uint8_t { S_SILENT, S_MODE_MENU, S_LETTER, S_D, S_T, S_CLI_PASS, S_CLI,
-                         S_Z_PASS, S_Z_EM, S_Z_UNITS, S_Z_ASK, S_Z_CONT, S_Z_VAL, S_Z_PCT,
+                         S_Z_PASS, S_Z_EM, S_Z_UNITS, S_Z_ASK, S_Z_CONT, S_Z_VAL, S_Z_PCT, S_L_PASS, S_L_ASK, S_L_TRIM,
                          S_STUCK };                          // answers every ENTER with "ESC 04 @@@" until reset() (a power cycle)
   void stick() { state_ = S_STUCK; tStarted_ = false; inLen_ = 0; }   // test hook: a dialog left half-finished
   State state() const { return state_; }
@@ -65,6 +70,12 @@ class Meter {
   void zAsk();                                               // print the question for zStage_
   void zNext();                                              // next stage, or back to live flow after the last
   uint32_t tNow_ = 0;
+  // L (output trim), from FCI cal procedure 19EN000050 App. 2 (firmware 3.x), NOT recorded on a 6.05 meter
+  int lDac_[8] = { 3260, 623, 3850, 0, 3256, 651, 3851, 0 }; uint8_t lIdx_ = 0;
+  void lAsk();
+ public:
+  int lDacValue(int i) const { return lDac_[i]; }             // test hook: the DAC being trimmed
+  int lIndex() const { return lIdx_; }
 };
 
 }  // namespace st51sim

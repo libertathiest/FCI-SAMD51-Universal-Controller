@@ -1,6 +1,10 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
+#include "gen_volume.h"
 #include "board.h"
 #include <Wire.h>
 #include "settings_store.h"
+#include "robust.h"
 
 // Board-specific settings (a build flag may override them).
 #ifndef ENC_PIN_MODE
@@ -30,6 +34,11 @@ Settings &settings() { return cfg; }
 
 void saveSettings() { settings_store::save(&cfg, sizeof cfg); }
 
+void unitSerialText(char *b, unsigned n) {
+  if (cfg.unitSerial) snprintf(b, n, "%s%04u", UNIT_SERIAL_PREFIX, cfg.unitSerial);
+  else snprintf(b, n, "not set");
+}
+
 static void loadSettings() {
   cfg = {};                                    // defaults for every field, including ones an older record lacks
   cfg.magic = SETTINGS_MAGIC;
@@ -43,7 +52,7 @@ static void loadSettings() {
 // ---------------------------------------------------------------- LED
 static Rgb baseCol = col::OFF, flashCol = col::OFF;
 static uint32_t flashUntil = 0, pulseAt = 0, lastLedMs = 0;
-static bool pulsing = false;
+static bool pulsing = false, rawOn = false;
 
 // The status LED is one WS2812B on the red LED pad (PB10, data through the 1 k series resistor), powered from 3.3 V.
 // One pixel, GRB order, bit-banged against the DWT cycle counter (cycle counts follow F_CPU: 1.25 us per bit, 0.4 / 0.8 us high for 0 / 1; 150 / 48 / 96 cycles at 120 MHz).
@@ -85,6 +94,7 @@ static void ledSend(Rgb c, uint8_t level) {
 
 // Pick what the LED shows right now: a flash wins, then a knob pulse, then the base colour.
 static void ledUpdate(uint32_t t) {
+  if (rawOn) return;                                      // the LED test has it
   if (flashUntil && (int32_t)(t - flashUntil) >= 0) flashUntil = 0;
   if (flashUntil) { ledSend(flashCol, LED_LEVEL); return; }
   uint32_t age = t - pulseAt;
@@ -115,6 +125,9 @@ void rainbow(uint32_t ms) {                           // one slow trip round the
   baseCol = c;                                        // the base colour, so service() re-sends the same colour (not off) between frames
   ledUpdate(ms);
 }
+
+void ledRaw(int8_t, Rgb c, uint8_t level) { rawOn = true; ledSend(c, level); }
+void ledRawEnd() { rawOn = false; led(col::OFF); }
 
 static void ledKnobPulse() { pulsing = true; pulseAt = millis(); }
 
@@ -312,12 +325,27 @@ static void rtcRead() {
   Wire.read();
   rtc.day = bcd(Wire.read()); rtc.mon = bcd(Wire.read() & 0x1F); rtc.year = 2000 + bcd(Wire.read());
   rtc.valid = rtc.mon >= 1 && rtc.mon <= 12;
+  // OSF (status 0x0F bit 7): the oscillator stopped at some point, so the count is stale.
+  // Cleared only by setTime(); until then the clock reads "clock not set" instead of a wrong time.
+  Wire.beginTransmission(0x68); Wire.write(0x0F);
+  if (Wire.endTransmission() == 0 && Wire.requestFrom((uint8_t)0x68, (uint8_t)1) == 1 && (Wire.read() & 0x80))
+    rtc.valid = false;
   Wire.beginTransmission(0x68); Wire.write(0x11);
   if (Wire.endTransmission() == 0 && Wire.requestFrom((uint8_t)0x68, (uint8_t)2) == 2) {
     int8_t msb = Wire.read(); uint8_t lsb = Wire.read();
     rtcTemp = msb + (lsb >> 6) * 0.25f;
   }
 }
+// EOSC (control 0x0E bit 7) set means the oscillator STOPS on the backup cell: the clock then only
+// counts while the board is powered and falls behind by every hour it was off. Clear it at start-up.
+static void rtcRunOnBattery() {
+  Wire.beginTransmission(0x68); Wire.write(0x0E);
+  if (Wire.endTransmission() != 0 || Wire.requestFrom((uint8_t)0x68, (uint8_t)1) != 1) return;
+  uint8_t c = Wire.read();
+  if (!(c & 0x80)) return;
+  Wire.beginTransmission(0x68); Wire.write(0x0E); Wire.write(c & 0x7F); Wire.endTransmission();
+}
+
 Time now() { return rtc; }
 float rtcTempC() { return rtcTemp; }
 
@@ -364,11 +392,17 @@ void begin() {
   knobAccel.reset(encoderRaw(), millis());
   Wire.begin();
   Wire.setClock(400000);
+  // J2 quiet from here on: DAC at 0 V, and the volume chip (it powers up at half) at the generator's starting level.
+  analogWrite(PIN_AUDIO_DAC, 0);
+  Wire.beginTransmission(0x2E); Wire.write(0x00); Wire.write(genvolume::START_LEVEL); Wire.endTransmission();
   for (int i = 0; i < 8; i++) senseUpdate();
+  rtcRunOnBattery();
   rtcRead();
+  robust::begin();                     // watchdog from here on (off while a J-Link is attached)
 }
 
 void service() {
+  robust::kick();
   uint32_t t = millis();
   if (t - lastLedMs >= 10) { lastLedMs = t; ledUpdate(t); }   // flash timeout and knob pulse decay (a send only happens when the colour changes)
   if (secondHz && (int32_t)(t - secondAt) >= 0) { tone(PIN_BUZZER, secondHz, secondMs); secondHz = 0; }

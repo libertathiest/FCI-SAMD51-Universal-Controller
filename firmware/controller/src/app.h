@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // FCI SAMD51 Universal Controller - application interface.
 //
 // The user picks a product from the top menu; it then runs that product until
@@ -19,10 +21,24 @@ struct App {
 
 extern const App appFs10;
 extern const App appSt51;
+extern const App appAf88;
 extern const App appGenerator;
 extern const App appRs485;
 extern const App appService;
 extern const App appHart;
+extern const App appPitot;
+extern const App appTennis;
+extern const App appPipes;
+
+// Leave the running product and open another one, by its saved ID (main.cpp PRODUCT_IDS). Takes effect after the current loop pass.
+constexpr uint8_t PRODUCT_ST51 = 1, PRODUCT_AF88 = 6;
+void openProduct(uint8_t id);
 
 #define FW_NUMBER  "0.1.0"
 #define FW_VERSION FW_NUMBER " " __DATE__
+extern const App appChase;
+extern const App appPi;
+extern const App appSha;
+extern const App appChain;
+extern const App appMandel;
+extern const App appAlien;

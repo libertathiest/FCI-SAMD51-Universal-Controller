@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // ST51 / ST75 meter reply classifier (pure C++, no Arduino calls, so it can be unit-tested on a PC).
 //
 // The meter is the authority on its own menus. This code never assumes a menu tree: it reads what the

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // Generator titles: nine Solfeggio tuning forks plus the 128 Hz preset.
 // The saved choice is the row number, so keep the order stable once units are in the field; append new titles at the end.
 #pragma once

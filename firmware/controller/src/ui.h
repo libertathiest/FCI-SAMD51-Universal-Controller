@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // FCI SAMD51 Universal Controller - screen helpers (ILI9341, 320 x 240 landscape).
 // Everything draws text with a background colour so fields update in place
 // without clearing the screen (no flicker, no frame buffer needed).
@@ -40,6 +42,8 @@ constexpr uint16_t DARK_YELLOW = 0xBDE0;   // value labels (Meter info)
 constexpr uint16_t STATUS_COL = 0x07FF;   // status line default: cyan (the info line is white)
 void status(const char *text, uint16_t colour = STATUS_COL);
 void info();                           // bottom line: the clock, centred; call once a second
+void infoRight(const char *text);      // optional box at the right end of the info line (clock moves left); nullptr = none
+void infoColours(uint16_t clock, uint16_t right, uint16_t box);   // text colours of the clock and the right box, and the box fill
 
 // A value that redraws only when its text or colour changes.
 struct Field {

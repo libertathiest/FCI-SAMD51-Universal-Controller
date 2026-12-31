@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 #include "rs485_rx.h"
 #include <Arduino.h>
 #include "wiring_private.h"
@@ -16,7 +18,7 @@ void releaseDriver() {
   digitalWrite(PIN_RS485_RE_N, LOW);
 }
 
-constexpr uint16_t RING = 1024;                       // power of two
+constexpr uint16_t RING = 512;                        // power of two (was 1024; 2026-12-02: 3 KB back to the stack)
 volatile uint8_t  ringData[RING], ringErr[RING];
 volatile uint32_t ringUs[RING];
 volatile uint16_t head = 0, tail = 0;

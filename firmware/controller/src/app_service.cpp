@@ -1,11 +1,16 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // Service & bring-up: debug and test pages for board bring-up and field service.
 //
 //   Turn: choose a page    Push: open    Panel button: back to this list
 //
-// Pages: inputs and supplies, LEDs and buzzer, serial ports, I2C and clock,
-// 4-20 mA calibration (3 points), 24 V calibration (2 points), audio output, display test, system.
+// Pages: inputs and supplies, serial LED (led_test.cpp), serial ports, I2C and clock, 4-20 mA calibration (3 points),
+// 24 V calibration (2 points), audio (audio_test.cpp), display test, system.
 #include "app.h"
 #include "ui.h"
+#include "robust.h"
+#include "audio_test.h"
+#include "led_test.h"
 #include <Wire.h>
 
 namespace {
@@ -13,7 +18,7 @@ namespace {
 // ================================================================ shared
 ui::Field F[12];
 void setField(ui::Field &f, int16_t x, int16_t y, uint8_t size, uint8_t width) {
-  f.x = x; f.y = y; f.size = size; f.width = width; f.colour = ui::FG; ui::fieldReset(f);
+  f.x = x; f.y = y; f.size = size; f.width = width; f.colour = ui::FG; f.font = ui::FNT_SMALL; ui::fieldReset(f);   // font: the System page sets FNT_TEXTB on shared fields
 }
 void fieldsAt(uint8_t n, int16_t x, int16_t y0, int16_t dy, uint8_t size, uint8_t width) {
   for (uint8_t i = 0; i < n; i++) setField(F[i], x, y0 + i * dy, size, width);
@@ -32,7 +37,7 @@ void inputsEnter() {
   ui::header("Inputs", "LIVE", ui::OK);
   labels(IN_L, 11, 8, 34, 15, ui::OK);      // left column: green, bright
   fieldsAt(11, 120, 34, 15, 1, 30);
-  ui::status("Turn the knob, press buttons, apply 24 V/USB/loop");
+  ui::status("Turn, press, apply 24 V / USB / loop");
 }
 void inputsLoop() {
   if (!every(100)) return;
@@ -53,24 +58,7 @@ void inputsLoop() {
 }
 void inputsInput(board::Event e) { if (e.type == board::EV_TURN) lastTurn = e.delta; }
 
-// ================================================================ 2. LEDs and buzzer
-uint8_t ledMode = 0;
-const char *const LED_NAMES[] = { "off", "red", "green", "blue", "white" };
-void ledShow() {
-  board::led(ledMode == 1 || ledMode == 4, ledMode == 2 || ledMode == 4, ledMode == 3 || ledMode == 4);
-  char b[24]; snprintf(b, sizeof b, "LED: %s", LED_NAMES[ledMode]); ui::field(F[0], b);
-}
-void ledEnter() {
-  ui::header("LEDs & buzzer", "", 0);
-  fieldsAt(1, 20, 60, 0, 3, 12);
-  ledMode = 0; ledShow();
-  ui::status("Turn: LED colour  Push: buzzer  Panel: back");   // hints in the status line, like the other pages
-}
-void ledInput(board::Event e) {
-  if (e.type == board::EV_TURN) { ledMode = (ledMode + (e.delta > 0 ? 1 : 4)) % 5; ledShow(); }
-  if (e.type == board::EV_PRESS) { board::beep(1000, 120); delay(160); board::beep(2700, 120); delay(160); board::beep(4000, 120); }
-}
-void ledLeave() { board::led(false, false, false); }
+// ================================================================ 2. serial LED: led_test.cpp
 
 // ================================================================ 3. serial ports
 const uint32_t BAUDS[] = { 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200 };
@@ -198,61 +186,91 @@ void clockInput(board::Event e) {
 // maps between them piecewise-linearly (board::loopmA()).
 const float CAL_MA[3] = { 4.0f, 12.0f, 20.0f };
 uint8_t calStep = 0; float calNew[3];
-void calPrompt() {
-  char b[48];
-  if (calStep < 3) {
-    snprintf(b, sizeof b, "Step %u of 3: apply %.3f mA, then push", calStep + 1, CAL_MA[calStep]);
-    ui::field(F[0], b, ui::WARN);
+bool calSaved = false, calFailed = false;
+constexpr float CAL_WINDOW = 1.0f;              // mA: a reading this far from the step's current is refused (wrong setting or lead)
+
+// 2026-11-19 (user): big, plain instructions - "Set the calibrator to 4 mA", the live reading under it, the three
+// points as a row of ticks. Same colours as before.
+void calProgress() {
+  for (int i = 0; i < 3; i++) {
+    char b[16]; snprintf(b, sizeof b, "%.0f mA", CAL_MA[i]);
+    uint16_t c = (calSaved || i < calStep) ? ui::OK : i == calStep ? ui::WARN : ui::DIM;
+    ui::put(ui::FNT_BOLD, 12 + i * 100, 168, 96, 22, b, c, ui::AL_LEFT, ui::BG);   // green = done, orange = now, grey = to come
   }
 }
+void calPrompt() {
+  char b[48];
+  ui::tft.fillRect(0, 30, 320, 92, ui::BG);
+  if (calSaved) {
+    ui::put(ui::FNT_BIG, 12, 34, 296, 30, "Calibration saved", ui::OK, ui::AL_LEFT, ui::BG);
+    ui::put(ui::FNT_TEXTB, 12, 70, 296, 18, "Check: set 20 mA again;", ui::FG, ui::AL_LEFT, ui::BG);
+    ui::put(ui::FNT_TEXTB, 12, 90, 296, 18, "it should read 20.000 mA below.", ui::FG, ui::AL_LEFT, ui::BG);
+  } else if (calFailed) {
+    ui::put(ui::FNT_BIG, 12, 34, 296, 30, "NOT saved", ui::BAD, ui::AL_LEFT, ui::BG);
+    ui::put(ui::FNT_TEXTB, 12, 70, 296, 18, "The three points did not make sense.", ui::FG, ui::AL_LEFT, ui::BG);
+    ui::put(ui::FNT_TEXTB, 12, 90, 296, 18, "Push to start again at 4 mA.", ui::FG, ui::AL_LEFT, ui::BG);
+  } else {
+    ui::put(ui::FNT_BOLD, 12, 32, 296, 22, "Set the calibrator to", ui::FG, ui::AL_LEFT, ui::BG);
+    snprintf(b, sizeof b, "%.3f mA", CAL_MA[calStep]);
+    ui::put(ui::FNT_HUGE, 12, 56, 296, 40, b, ui::WARN, ui::AL_LEFT, ui::BG);
+    ui::put(ui::FNT_TEXTB, 12, 100, 296, 18, "to what it reads, then push.", ui::FG, ui::AL_LEFT, ui::BG);
+  }
+  snprintf(b, sizeof b, calSaved ? "DONE" : "STEP %u/3", calStep + 1);
+  ui::header("4-20 mA calibration", b, ui::FG, ui::WARN);
+  calProgress();
+}
 void calEnter() {
-  ui::header("4-20 mA calibration", "3-POINT", ui::WARN);
-  fieldsAt(6, 8, 36, 24, 1, 50);
-  F[1].size = 2; F[2].size = 2;
-  calStep = 0; calPrompt();
-  char b[64];
-  board::Settings &s = board::settings();
-  if (s.calValid) snprintf(b, sizeof b, "Stored: 4 mA %.4f V, 12 mA %.4f V, 20 mA %.4f V", s.calVolts[0], s.calVolts[1], s.calVolts[2]);
-  else strcpy(b, "Stored: none (nominal 150 ohm in use)");
-  ui::field(F[4], b, ui::DIM);
-  ui::field(F[5], "Hold: clear the calibration (back to nominal)", ui::DIM);
-  ui::status("Loop in: J10 pin 3 (green), return COM. Panel: back");
+  calStep = 0; calSaved = false; calFailed = false;
+  ui::clear();
+  calPrompt();
+  ui::put(ui::FNT_SMALL, 12, 194, 296, 9, board::settings().calValid ? "Calibrated now.  Hold the knob to clear it."
+                                                                      : "Not calibrated yet (nominal 150 ohm in use).", ui::DIM, ui::AL_LEFT, ui::BG);
+  ui::status("Calibrator to M12: + green, - brown");
 }
 void calLoop() {
   if (!every(200)) return;
   char b[40];
-  snprintf(b, sizeof b, "Sense  %.4f V", board::loopVolts()); ui::field(F[1], b);
-  snprintf(b, sizeof b, "Reads  %.3f mA", board::loopmA());   ui::field(F[2], b);
+  float ma = board::loopmA();
+  snprintf(b, sizeof b, "Reads %.3f mA", ma);
+  uint16_t c = ui::FG;
+  if (!calSaved && !calFailed && calStep < 3) c = ma < 1.0f ? ui::BAD : fabsf(ma - CAL_MA[calStep]) <= CAL_WINDOW ? ui::OK : ui::WARN;
+  ui::put(ui::FNT_BIG, 12, 124, 296, 34, b, c, ui::AL_LEFT, ui::BG);
 }
 void calInput(board::Event e) {
   board::Settings &s = board::settings();
   if (e.type == board::EV_LONG) {
     s.calValid = false; board::saveSettings();
-    ui::field(F[4], "Stored: none (nominal 150 ohm in use)", ui::DIM);
+    ui::put(ui::FNT_SMALL, 12, 194, 296, 9, "Not calibrated yet (nominal 150 ohm in use).", ui::DIM, ui::AL_LEFT, ui::BG);
     ui::status("Calibration cleared", ui::WARN); board::beep(600, 150);
-    calStep = 0; calPrompt(); return;
+    calStep = 0; calSaved = calFailed = false; calPrompt(); return;
   }
-  if (e.type != board::EV_PRESS || calStep >= 3) return;
+  if (e.type != board::EV_PRESS) return;
+  if (calSaved || calFailed) { calStep = 0; calSaved = calFailed = false; calPrompt(); return; }   // push: do it again
+  float ma = board::loopmA();
+  if (ma < 1.0f) { board::beep(300, 200); ui::status("No current: check the leads", ui::BAD); return; }
+  if (fabsf(ma - CAL_MA[calStep]) > CAL_WINDOW) {
+    char b[48]; snprintf(b, sizeof b, "Reads %.2f mA: is it set to %.0f mA?", ma, CAL_MA[calStep]);
+    board::beep(300, 200); ui::status(b, ui::BAD); return;
+  }
   calNew[calStep] = board::loopVolts();
   board::beep(1800, 50);
-  char b[64]; snprintf(b, sizeof b, "Captured %.0f mA = %.4f V", CAL_MA[calStep], calNew[calStep]);
-  ui::field(F[3], b, ui::OK);
+  ui::status("Calibrator to M12: + green, - brown");
   if (++calStep < 3) { calPrompt(); return; }
   // sanity: rising, sensible spacing (nominal 1.2 V per 8 mA)
   bool ok = calNew[1] - calNew[0] > 0.6f && calNew[2] - calNew[1] > 0.6f &&
             calNew[0] > 0.3f && calNew[2] < 3.3f;
+  calStep = 2;
   if (ok) {
     for (int i = 0; i < 3; i++) s.calVolts[i] = calNew[i];
     s.calValid = true; board::saveSettings();
-    ui::field(F[0], "Calibration saved", ui::OK);
-    snprintf(b, sizeof b, "Stored: 4 mA %.4f V, 12 mA %.4f V, 20 mA %.4f V", calNew[0], calNew[1], calNew[2]);
-    ui::field(F[4], b, ui::DIM);
+    calSaved = true;
+    ui::put(ui::FNT_SMALL, 12, 194, 296, 9, "Calibrated now.  Hold the knob to clear it.", ui::DIM, ui::AL_LEFT, ui::BG);
     board::beep2(1200, 1800, 80, 40);
   } else {
-    ui::field(F[0], "Points out of range: NOT saved. Push to retry", ui::BAD);
+    calFailed = true; calStep = 0;
     board::beep(300, 300);
-    calStep = 0;
   }
+  calPrompt();
 }
 
 // ================================================================ 5b. 24 V calibration (1 point, scale)
@@ -260,93 +278,88 @@ void calInput(board::Event e) {
 // and pin 2 (COM), turn the knob until "Your meter" shows what the VOLTMETER reads (not the board), push once.
 // The firmware stores scale = meter / board: 24 V input = raw x scale (board::vin()).  The error on this board is
 // proportional (the ADC reference), so one point is enough; the stored offset stays 0.
-bool vDone = false, vTouched = false;
+// 2026-11-19 (user): facelift to match the 4-20 page - plain steps, the voltmeter value big, the board's reading
+// under it (green when the two agree), a saved / check screen.
+bool vDone = false, vTouched = false, vBad = false;
 float vMeter = 24.0f;
-void vcalPrompt() {
-  ui::field(F[0], vDone ? "Saved. Push again to redo" : "Turn to what your VOLTMETER reads, push", vDone ? ui::OK : ui::WARN);
-}
+constexpr float V_AGREE = 0.05f;                // V: board and voltmeter this close = "agree" (green)
 void vcalStored() {
   char b[64];
   board::Settings &s = board::settings();
-  if (board::vinCalValid()) snprintf(b, sizeof b, "Stored: x %.4f  %+.3f V", s.vinScale, s.vinOffset);
-  else snprintf(b, sizeof b, "Stored: none (default x %.3f in use)", board::VIN_DEFAULT_SCALE);
-  ui::field(F[4], b, ui::DIM);
+  if (board::vinCalValid()) snprintf(b, sizeof b, "Calibrated now (x %.4f).", s.vinScale);
+  else snprintf(b, sizeof b, "Not calibrated yet (default x %.3f in use).", board::VIN_DEFAULT_SCALE);
+  ui::put(ui::FNT_SMALL, 12, 194, 296, 9, b, ui::DIM, ui::AL_LEFT, ui::BG);
+}
+void vcalPrompt() {
+  ui::tft.fillRect(0, 30, 320, 60, ui::BG);
+  if (vDone) {
+    ui::put(ui::FNT_BIG, 12, 34, 296, 30, "Calibration saved", ui::OK, ui::AL_LEFT, ui::BG);
+    ui::put(ui::FNT_TEXTB, 12, 68, 296, 18, "Check: Board should now match.", ui::FG, ui::AL_LEFT, ui::BG);
+  } else if (vBad) {
+    ui::put(ui::FNT_BIG, 12, 34, 296, 30, "NOT saved", ui::BAD, ui::AL_LEFT, ui::BG);
+    ui::put(ui::FNT_TEXTB, 12, 68, 296, 18, "More than 10 % off: check leads.", ui::FG, ui::AL_LEFT, ui::BG);
+  } else {
+    ui::put(ui::FNT_TEXTB, 12, 34, 296, 18, "Supply 20-28 V. Voltmeter on J10:", ui::FG, ui::AL_LEFT, ui::BG);
+    ui::put(ui::FNT_TEXTB, 12, 54, 296, 18, "pin 1 (+), pin 2 (-). Turn the knob", ui::FG, ui::AL_LEFT, ui::BG);
+    ui::put(ui::FNT_TEXTB, 12, 72, 296, 18, "to what it reads, then push.", ui::FG, ui::AL_LEFT, ui::BG);
+  }
+  ui::header("24 V calibration", vDone ? "DONE" : "1-POINT", ui::FG, ui::WARN);
 }
 void vcalEnter() {
-  ui::header("24 V calibration", "1-POINT", ui::WARN);
-  fieldsAt(6, 8, 36, 24, 1, 50);
-  F[1].size = 2; F[2].size = 2;
-  vDone = false; vTouched = false; vMeter = roundf(board::vin() * 100.0f) / 100.0f;
-  vcalPrompt(); vcalStored();
-  ui::field(F[5], "Hold the knob: clear (back to default)", ui::DIM);
-  ui::status("Supply: J10 pin 1 (24 V), pin 2 (COM)");
+  vDone = vTouched = vBad = false; vMeter = roundf(board::vin() * 100.0f) / 100.0f;
+  ui::clear();
+  vcalPrompt();
+  ui::put(ui::FNT_TEXTB, 12, 94, 140, 18, "Your voltmeter", ui::DIM, ui::AL_LEFT, ui::BG);
+  vcalStored();
+  ui::status("Turn: set   Push: save   Hold: clear");
 }
 void vcalLoop() {
   if (!every(200)) return;
-  if (!vTouched) vMeter = roundf(board::vin() * 100.0f) / 100.0f;   // follows the board until the knob is turned
+  float v = board::vin();
+  if (!vTouched) vMeter = roundf(v * 100.0f) / 100.0f;     // follows the board until the knob is turned
   char b[40];
-  snprintf(b, sizeof b, "Board  %.2f V", board::vin()); ui::field(F[1], b);   // corrected value, as the monitor shows it
-  snprintf(b, sizeof b, "Meter  %.2f V", vMeter);          ui::field(F[2], b, vTouched ? ui::OK : ui::DIM);
+  // the voltmeter value: grey while it only follows the board, orange once set by hand, green when saved
+  snprintf(b, sizeof b, "%.2f V", vMeter);
+  ui::put(ui::FNT_HUGE, 12, 112, 296, 40, b, vDone ? ui::OK : vTouched ? ui::WARN : ui::DIM, ui::AL_LEFT, ui::BG);
+  // the board's own (corrected) reading, as the monitor shows it: green when it agrees with the voltmeter
+  snprintf(b, sizeof b, "Board reads %.2f V", v);
+  bool agree = vTouched && fabsf(v - vMeter) <= V_AGREE;
+  ui::put(ui::FNT_BOLD, 12, 158, 296, 26, b, agree || vDone ? ui::OK : ui::FG, ui::AL_LEFT, ui::BG);
 }
 void vcalInput(board::Event e) {
   board::Settings &s = board::settings();
   if (e.type == board::EV_FINE) {
-    vTouched = true; vDone = false;
+    if (vDone || vBad) { vDone = vBad = false; vcalPrompt(); }
+    if (!vTouched) ui::status("Turn: set   Push: save   Hold: clear");
+    vTouched = true;
     vMeter = constrain(vMeter + 0.01f * e.clicks, 5.0f, 60.0f);
     return;
   }
   if (e.type == board::EV_LONG) {
     s.vinCalMagic = 0; board::saveSettings();
     vcalStored(); ui::status("24 V calibration cleared", ui::WARN); board::beep(600, 150);
-    vDone = false; vTouched = false; vcalPrompt(); return;
+    vDone = vTouched = vBad = false; vcalPrompt(); return;
   }
   if (e.type != board::EV_PRESS) return;
-  if (vDone) { vDone = false; vTouched = false; vcalPrompt(); return; }          // saved: a push starts over
-  if (!vTouched) {                // an untouched "Meter" just follows the board, which would record "the board is right"
-    board::beep(300, 150); ui::status("Turn the knob to your voltmeter reading first", ui::WARN);
+  if (vDone || vBad) { vDone = vTouched = vBad = false; vcalPrompt(); return; }   // push: do it again
+  if (!vTouched) {                // an untouched value just follows the board, which would record "the board is right"
+    board::beep(300, 150); ui::status("Turn the knob to your voltmeter first", ui::WARN);
     return;
   }
   float raw = board::vinRaw(), scale = raw > 1.0f ? vMeter / raw : 0;
-  char b[64];
   if (scale > 0.9f && scale < 1.1f) {
     s.vinScale = scale; s.vinOffset = 0; s.vinCalMagic = board::VIN_CAL_MAGIC; board::saveSettings();
-    snprintf(b, sizeof b, "Saved: %.2f V -> %.2f V", raw, vMeter);
-    ui::field(F[3], b, ui::OK);
-    vDone = true; vcalPrompt(); vcalStored();
+    vDone = true; vcalStored();
     board::beep2(1200, 1800, 80, 40);
   } else {
-    ui::field(F[3], "More than 10 % off: NOT saved", ui::BAD);
+    vBad = true;
     board::beep(300, 300);
   }
+  ui::status("Turn: set   Push: save   Hold: clear");
+  vcalPrompt();
 }
 
-// ================================================================ 6. audio output
-uint8_t level = 32; bool toneOn = false; uint32_t lastHalf = 0; bool half = false;
-void setLevel() {
-  Wire.beginTransmission(0x2E); Wire.write(0x00); Wire.write(level);
-  bool ok = Wire.endTransmission() == 0;
-  char b[40]; snprintf(b, sizeof b, "Level %u / 127%s", level, ok ? "" : "  (pot not answering)");
-  ui::field(F[1], b, ok ? ui::FG : ui::BAD);
-}
-void audioEnter() {
-  ui::header("Audio output", "J2", ui::OK);
-  fieldsAt(2, 20, 50, 30, 2, 24);
-  toneOn = false; ui::field(F[0], "Tone OFF");
-  setLevel();
-  ui::label(20, 130, "Push: 1 kHz tone on/off   Turn: level", 1, ui::DIM);
-  ui::label(20, 144, "DAC PA02 -> U2B buffer -> TPL0401 -> J2 (amplifier)", 1, ui::DIM);
-  ui::status("Panel button: back");
-}
-void audioLoop() {
-  if (!toneOn) return;
-  uint32_t t = micros();
-  if (t - lastHalf >= 500) { lastHalf = t; half = !half; analogWrite(PIN_AUDIO_DAC, half ? 3100 : 620); }
-}
-void audioInput(board::Event e) {
-  if (e.type == board::EV_PRESS) { toneOn = !toneOn; if (!toneOn) analogWrite(PIN_AUDIO_DAC, 0); ui::field(F[0], toneOn ? "Tone ON  1 kHz" : "Tone OFF"); }
-  if (e.type == board::EV_TURN) { level = constrain((int)level + e.delta, 0, 127); setLevel(); }
-}
-void audioLeave() { toneOn = false; analogWrite(PIN_AUDIO_DAC, 0); }
+// ================================================================ 6. audio: audio_test.cpp
 
 // ================================================================ 7. display test
 void displayEnter() {
@@ -355,25 +368,35 @@ void displayEnter() {
   for (int i = 0; i < 8; i++) ui::tft.fillRect(i * 40, 0, 40, 150, c[i]);
   for (int x = 0; x < 320; x++) ui::tft.drawFastVLine(x, 150, 50, ui::tft.color565(x * 255 / 319, x * 255 / 319, x * 255 / 319));
   ui::tft.drawRect(0, 0, 320, 240, ILI9341_WHITE);       // 1-pixel frame: every edge visible?
-  ui::status("Frame on all 4 edges? Smooth grey ramp?  Panel: back");
+  ui::status("Frame on 4 edges? Smooth ramp?");
 }
 
 // ================================================================ 8. system
 void systemEnter() {
   ui::header("System", "", 0);
-  const char *const L[] = { "Firmware", "CPU clock", "Chip serial", "Reset cause", "16 MHz crystal", "Settings", "Free RAM" };
-  labels(L, 7, 8, 40, 20);
-  fieldsAt(7, 110, 40, 20, 1, 34);
+  // Same Sans Bold 9 pt as the other menus (was the built-in 6x8 font).  Ten rows of 17 px; the chip serial
+  // (32 hex digits) is too wide for one row in this font, so it takes two.
+  const char *const L[] = { "Firmware", "Unit serial", "Chip serial", "", "Reset cause", "16 MHz crystal", "Settings",
+                            "Free RAM", "Last crash", "Screen DMA" };
+  constexpr int16_t Y0 = 30, DY = 17, LX = 8, LW = 104, VX = 114, VW = 200;
+  for (uint8_t i = 0; i < 10; i++) {
+    ui::put(ui::FNT_TEXTB, LX, Y0 + i * DY, LW, DY, L[i], ui::DIM, ui::AL_LEFT, ui::BG);
+    ui::Field &f = F[i];
+    f.x = VX; f.y = Y0 + i * DY; f.size = 1; f.width = 0; f.colour = ui::FG;
+    f.font = ui::FNT_TEXTB; f.boxW = VW; f.boxH = DY; f.align = ui::AL_LEFT;
+    ui::fieldReset(f);
+  }
   char b[48];
   ui::field(F[0], FW_VERSION);
-  snprintf(b, sizeof b, "%lu MHz", (unsigned long)(F_CPU / 1000000)); ui::field(F[1], b);
+  board::unitSerialText(b, sizeof b); ui::field(F[1], b, board::settings().unitSerial ? ui::FG : ui::WARN);
   volatile uint32_t *w0 = (uint32_t *)0x008061FC, *w1 = (uint32_t *)0x00806010,
                     *w2 = (uint32_t *)0x00806014, *w3 = (uint32_t *)0x00806018;
-  snprintf(b, sizeof b, "%08lX%08lX%08lX%08lX", *w0, *w1, *w2, *w3); ui::field(F[2], b);
+  snprintf(b, sizeof b, "%08lX %08lX", *w0, *w1); ui::field(F[2], b);
+  snprintf(b, sizeof b, "%08lX %08lX", *w2, *w3); ui::field(F[3], b);
   uint8_t rc = RSTC->RCAUSE.reg;
   snprintf(b, sizeof b, "%s%s%s%s%s", rc & 1 ? "power-on " : "", rc & 2 ? "brown-out " : "", rc & 0x10 ? "pin " : "",
            rc & 0x20 ? "watchdog " : "", rc & 0x40 ? "software " : "");
-  ui::field(F[3], b);
+  ui::field(F[4], b);
   // start XOSC0 (PA14/PA15) briefly to prove the crystal oscillates
   OSCCTRL->XOSCCTRL[0].reg = OSCCTRL_XOSCCTRL_ENABLE | OSCCTRL_XOSCCTRL_XTALEN | OSCCTRL_XOSCCTRL_IPTAT(3) |
                              OSCCTRL_XOSCCTRL_IMULT(4) | OSCCTRL_XOSCCTRL_STARTUP(6);
@@ -381,29 +404,80 @@ void systemEnter() {
   while (micros() - t0 < 100000) if (OSCCTRL->STATUS.bit.XOSCRDY0) { ok = true; break; }
   uint32_t us = micros() - t0;
   OSCCTRL->XOSCCTRL[0].reg = 0;
-  if (ok) snprintf(b, sizeof b, "running after %lu us", (unsigned long)us); else strcpy(b, "NOT STARTING (X1, C16, C17)");
-  ui::field(F[4], b, ok ? ui::OK : ui::BAD);
+  if (ok) snprintf(b, sizeof b, "running after %lu us", (unsigned long)us); else strcpy(b, "NOT STARTING (X1)");
+  ui::field(F[5], b, ok ? ui::OK : ui::BAD);
   board::Settings &s = board::settings();
-  snprintf(b, sizeof b, "product %u, 4-20 cal %s", s.product, s.calValid ? "stored" : "none");
-  ui::field(F[5], b);
-  snprintf(b, sizeof b, "%lu bytes (frame buffer included)", (unsigned long)board::freeRam()); ui::field(F[6], b);
+  snprintf(b, sizeof b, "product %u, cal %s", s.product, s.calValid ? "stored" : "none");
+  ui::field(F[6], b);
+  snprintf(b, sizeof b, "%lu bytes (incl. frame buffer)", (unsigned long)board::freeRam()); ui::field(F[7], b);
+  if (const robust::Fault *f = robust::lastFault()) {
+    snprintf(b, sizeof b, "%lux  PC %08lX", (unsigned long)f->count, (unsigned long)f->pc);
+    ui::field(F[8], b, ui::BAD);
+  } else ui::field(F[8], "none recorded", ui::OK);
+  uint16_t df = ui::tft.dmaFailures();
+  snprintf(b, sizeof b, df ? "%u timeouts (CPU fallback)" : "OK", df); ui::field(F[9], b, df ? ui::BAD : ui::OK);
   ui::status("Panel button: back");
 }
 
+
+// ================================================================ 9. unit serial
+// The FCI serial number of this unit (the chip's own 128-bit ID is not a usable serial: it does not count up).
+// Set once when the unit is built; it lives in the settings flash and survives firmware updates.
+uint16_t snEdit = 1; bool snTouched = false;
+void snShowStored() {
+  char b[32], t[40]; board::unitSerialText(b, sizeof b);
+  snprintf(t, sizeof t, "Saved now:  %s", b);
+  ui::put(ui::FNT_TEXTB, 12, 104, 296, 20, t, board::settings().unitSerial ? ui::OK : ui::WARN, ui::AL_LEFT, ui::BG);
+}
+// 2026-11-26: the number was in FNT_HUGE and the only hint was the status line; now it uses the same
+// fonts as the other pages, says whether the number on screen is saved, and spells out turn / push.
+void snDraw() {
+  char b[20]; snprintf(b, sizeof b, "%s%04u", board::UNIT_SERIAL_PREFIX, snEdit);
+  bool same = board::settings().unitSerial == snEdit;
+  uint16_t c = same ? ui::OK : snTouched ? ui::WARN : ui::FG;
+  ui::put(ui::FNT_BOLD, 12, 52, 296, 26, b, c, ui::AL_CENTER, ui::BG);
+  ui::put(ui::FNT_TEXT, 12, 80, 296, 18, same ? "(this is the saved number)" : "(not saved yet - push to save)",
+          same ? ui::DIM : ui::WARN, ui::AL_CENTER, ui::BG);
+}
+void snEnter() {
+  ui::header("Unit serial", "", 0);
+  uint16_t st = board::settings().unitSerial;
+  snEdit = st ? st : 1; snTouched = false;
+  ui::put(ui::FNT_TEXTB, 12, 30, 296, 20, "Serial number of this unit:", ui::DIM, ui::AL_LEFT, ui::BG);
+  snDraw(); snShowStored();
+  ui::put(ui::FNT_TEXT, 12, 132, 296, 18, "1. Turn the knob to change the number.", ui::FG, ui::AL_LEFT, ui::BG);
+  ui::put(ui::FNT_TEXT, 12, 150, 296, 18, "    Turn faster for bigger steps.", ui::DIM, ui::AL_LEFT, ui::BG);
+  ui::put(ui::FNT_TEXT, 12, 170, 296, 18, "2. Push the knob to save it.", ui::FG, ui::AL_LEFT, ui::BG);
+  ui::put(ui::FNT_TEXT, 12, 190, 296, 18, "Kept through firmware updates.", ui::DIM, ui::AL_LEFT, ui::BG);
+  ui::status("Turn: change   Push: save   Panel: back");
+}
+void snInput(board::Event e) {
+  if (e.type == board::EV_TURN) {
+    snEdit = (uint16_t)constrain((int32_t)snEdit + e.delta, 1L, 9999L);
+    snTouched = true; snDraw();
+  } else if (e.type == board::EV_PRESS) {
+    if (board::settings().unitSerial == snEdit) { board::beep(300, 120); ui::status("Already saved", ui::WARN); return; }
+    board::settings().unitSerial = snEdit; board::saveSettings();
+    board::beep2(1200, 1800, 80, 30);
+    snDraw(); snShowStored(); ui::status("Serial number saved", ui::OK);
+  }
+}
+
 // ================================================================ page table + list
-struct Page { const char *name; void (*enter)(); void (*loop)(); void (*input)(board::Event); void (*leave)(); };
+struct Page { const char *name; void (*enter)(); void (*loop)(); void (*input)(board::Event); void (*leave)(); bool (*back)(); };   // back: optional, true = the page used the panel button itself
 void nop() {}
 void nopIn(board::Event) {}
 const Page PAGES[] = {
   { "Inputs & supplies",   inputsEnter,  inputsLoop, inputsInput, nop },
-  { "LEDs & buzzer",       ledEnter,     nop,        ledInput,    ledLeave },
+  { "Serial LED",          led_test::enter, led_test::loop, led_test::input, led_test::leave },
   { "Serial ports",        serialEnter,  serialLoop, serialInput, serialLeave },
   { "I2C & clock",         clockEnter,   clockLoop,  clockInput,  nop },
   { "4-20 mA calibration", calEnter,     calLoop,    calInput,    nop },
   { "24 V calibration",    vcalEnter,    vcalLoop,   vcalInput,   nop },
-  { "Audio output",        audioEnter,   audioLoop,  audioInput,  audioLeave },
+  { "Audio",               audio_test::enter, audio_test::loop, audio_test::input, audio_test::leave, audio_test::back },
   { "Display test",        displayEnter, nop,        nopIn,       nop },
   { "System",              systemEnter,  nop,        nopIn,       nop },
+  { "Unit serial",         snEnter,      nop,        snInput,     nop },
 };
 constexpr uint8_t N_PAGES = sizeof PAGES / sizeof PAGES[0];
 const char *pageNames[N_PAGES];
@@ -415,7 +489,7 @@ void showList() {
   ui::clear();
   ui::header("Service & bring-up", "", 0);
   ui::menuDraw(list, true);
-  ui::status("Turn: choose  Push: open  Panel: products");
+  ui::status("Push: open   Panel: products");
 }
 
 void enter() {
@@ -430,7 +504,10 @@ void input(board::Event e) {
     else if (e.type == board::EV_PRESS) { current = list.selected; ui::clear(); tick = 0; PAGES[current].enter(); }
     return;
   }
-  if (e.type == board::EV_PANEL) { PAGES[current].leave(); showList(); return; }
+  if (e.type == board::EV_PANEL) {
+    if (PAGES[current].back && PAGES[current].back()) return;
+    PAGES[current].leave(); showList(); return;
+  }
   PAGES[current].input(e);
 }
 

@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // FCI SAMD51 Universal Controller - main firmware.
 //
-// Start-up: chirp, splash, then straight into the product chosen last time
-// (saved in flash). With no product chosen yet, the product menu opens.
+// Start-up: chirp, splash, then the product menu with the last product highlighted (saved in flash).
+// Only the function generator starts straight into itself (Bio Res units).
 // Hold the knob AND the panel button together for 1 s at any time to return
 // to the product menu. "Service & bring-up" is a tool, not a product: it is
 // never saved as the start-up choice.
@@ -12,12 +14,22 @@
 #include "board.h"
 #include "ui.h"
 #include "fetch_proto.h"
+#include "usb_drive.h"
+#include "build_stamp.h"
 
-static const App *const PRODUCTS[] = { &appFs10, &appSt51, &appRs485, &appHart, &appService, &appGenerator };
+#ifdef HART_BOARD
+static const App *const PRODUCTS[] = { &appHart, &appService };
+constexpr uint8_t N_PRODUCTS = sizeof PRODUCTS / sizeof PRODUCTS[0];
+static const uint8_t PRODUCT_IDS[] = { 4, 5 }; // retain the universal firmware's IDs
+constexpr uint8_t SERVICE_INDEX = 1;
+#else
+static const App *const PRODUCTS[] = { &appFs10, &appSt51, &appAf88, &appPitot, &appRs485, &appHart, &appService, &appGenerator, &appTennis, &appPipes, &appChase, &appPi, &appSha, &appChain, &appMandel, &appAlien };
 constexpr uint8_t N_PRODUCTS = sizeof PRODUCTS / sizeof PRODUCTS[0];
 // Preserve existing saved product IDs independently of display order.
-static const uint8_t PRODUCT_IDS[] = { 0, 1, 3, 4, 5, 2 };
-constexpr uint8_t SERVICE_INDEX = 4;
+static const uint8_t PRODUCT_IDS[] = { 0, 1, PRODUCT_AF88, 7, 3, 4, 5, 2, 8, 9, 10, 11, 12, 13, 14, 15 };
+constexpr uint8_t SERVICE_INDEX = 6;
+
+#endif
 
 static const char *names[N_PRODUCTS];
 static ui::Menu menu = { names, N_PRODUCTS, 0, 0, true, 0 };   // blue selection; only the title bar is orange
@@ -33,7 +45,7 @@ static void showMenu() {
 
 static void start(uint8_t i) {
   active = PRODUCTS[i];
-  if (i != SERVICE_INDEX && board::settings().product != PRODUCT_IDS[i]) {
+  if (i != SERVICE_INDEX && active != &appTennis && active != &appPipes && active != &appChase && active != &appPi && active != &appSha && active != &appChain && active != &appMandel && active != &appAlien && board::settings().product != PRODUCT_IDS[i]) {   // a tool and a game are never the start-up choice
     board::settings().product = PRODUCT_IDS[i];
     board::saveSettings();
   }
@@ -46,6 +58,9 @@ static void stop() {
   active = nullptr;
 }
 
+static uint8_t openRequest = 0xFF;            // a product asked to switch to another one (ST51 <-> AF88 detection)
+void openProduct(uint8_t id) { openRequest = id; }
+
 static void splash() {                       // static title scene: unchanged pixels are not resent, so only the meters update
   // two flow traces across the top, the way a transmitter draws them
   for (int x = 0; x < ui::W - 1; x++) {
@@ -57,14 +72,30 @@ static void splash() {                       // static title scene: unchanged pi
   ui::tft.fillRect(0, 62, ui::W, 84, ui::ACCENT);
   ui::put(ui::FNT_BIG, 0, 70, ui::W, 38, "FCI Universal", ui::FG, ui::AL_CENTER);
   ui::put(ui::FNT_BOLD, 0, 108, ui::W, 30, "Controller  SAMD51", ui::FG, ui::AL_CENTER);
-  // firmware version and build stamp, just above the clock on the bottom line
-  static const char MONTHS[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
-  char mon[4] = {0}; int day = 0, year = 0;
-  sscanf(__DATE__, "%3s %d %d", mon, &day, &year);
-  const int month = (strstr(MONTHS, mon) - MONTHS) / 3 + 1;
-  char fw[40];
-  snprintf(fw, sizeof fw, "compiled %04d-%02d-%02d %.5s", year, month, day, __TIME__);
-  ui::put(ui::FNT_TEXT, 0, ui::STATUS_Y, ui::W, ui::INFO_Y - 1 - ui::STATUS_Y, fw, ui::LIGHT_ORANGE, ui::AL_CENTER);
+}
+
+// Draw identification last so the animation cannot cover it.
+static void splashIdentity() {
+  char sn[32], snLine[40];
+  board::unitSerialText(sn, sizeof sn);
+  snprintf(snLine, sizeof snLine, "S/N  %s", sn);
+  ui::put(ui::FNT_TEXTB, 0, 150, ui::W, 20, snLine, board::settings().unitSerial ? ui::FG : ui::WARN, ui::AL_CENTER, ui::BG);
+#if defined(HART_DIAG48)
+  const char *version = "HART diagnostics  v" FW_NUMBER;
+#elif defined(HART_LONG_LOOPBACK)
+  const char *version = "HART long loopback  v" FW_NUMBER;
+#elif defined(HART_HW_UART)
+  const char *version = "HART board  HW UART  v" FW_NUMBER;
+#elif defined(HART_BOARD)
+  const char *version = "HART board   ST7789   v" FW_NUMBER;
+#elif defined(TFT_ON_J6)
+  const char *version = "v" FW_NUMBER "   Display J6";
+#else
+  const char *version = "v" FW_NUMBER "   Display J7";
+#endif
+  ui::put(ui::FNT_TEXT, 0, 174, ui::W, 20, version, ui::DIM, ui::AL_CENTER, ui::BG);
+  ui::put(ui::FNT_TEXT, 0, ui::STATUS_Y, ui::W, ui::INFO_Y - 1 - ui::STATUS_Y,
+          "Built " FW_BUILD_STAMP, ui::LIGHT_ORANGE, ui::AL_CENTER, ui::BG);
 }
 
 // ---- tumbling flow meters: an insertion meter (housing with a window on a long probe) thrown across the splash.
@@ -123,6 +154,8 @@ static void splashFrame(float t) {
     bx[n] = (int16_t)x - r; by[n] = (int16_t)y - r; bw[n] = 2 * r; bh[n] = 2 * r;
     had[n] = true; n++;
   }
+  splashIdentity();
+  ui::info();
 }
 
 // Runs until the knob turns or a button is pressed. The two start-up chirps play at the start; the meters keep
@@ -141,13 +174,18 @@ static void splashAnimate() {
     board::rainbow(ms);
     ui::flushAll();
     board::service();
+    yield();                                  // TinyUSB: the PC can enumerate the board while the title shows
     bool moved = false;
     while (board::nextEvent().type != board::EV_NONE) moved = true;
     if (ms > 500 && (moved || board::knobDown() || board::panelDown())) break;
   }
   board::led(board::col::OFF);
   while (board::knobDown() || board::panelDown()) { board::service(); while (board::nextEvent().type != board::EV_NONE) {} delay(5); }   // let the button come up
-  while (board::nextEvent().type != board::EV_NONE) {}                                      // and drop its release
+  // and drop its release.  Turned away with the knob: wait until it is still, or the rest of that turn ticks through the menu.
+  for (uint32_t still = millis(); millis() - still < 200; delay(2)) {
+    board::service(); yield();
+    while (board::nextEvent().type != board::EV_NONE) still = millis();
+  }
   ui::flushAll();
 }
 
@@ -166,18 +204,28 @@ static void bootloaderIfKnobHeld() {
 void setup() {
   board::begin();
   bootloaderIfKnobHeld();
+  usb_drive::begin();             // the read-only drive with the saved dumps (USB serial stays as it was)
   Serial.begin(115200);           // USB CDC (the FS10 bridge uses it as the PC port)
   ui::begin();
   for (uint8_t i = 0; i < N_PRODUCTS; i++) names[i] = PRODUCTS[i]->name;
   splashAnimate();                            // stays on the title until the knob or a button moves
 
+#ifdef HART_BOARD
+  menu.selected = 0; start(0); return; // dedicated bench unit always opens HART
+#else
+  // 2026-12-02: every start-up opens the product menu, with the cursor on the product used last, so the
+  // technician always chooses (and an FS10 starts in bench hookup by choice). Exception: the function generator
+  // (Bio Res units) still starts straight into itself, since those units have no product menu in normal use.
   uint8_t p = board::settings().product;
   for (uint8_t i = 0; i < N_PRODUCTS; ++i) {
     if (PRODUCT_IDS[i] == p && i != SERVICE_INDEX) {
-      menu.selected = i; start(i); return;
+      menu.selected = i; menu.top = i > 4 ? i - 4 : 0;          // five rows show at a time (ui.cpp)
+      if (PRODUCTS[i] == &appGenerator) { start(i); return; }
+      break;
     }
   }
   showMenu();
+#endif
 }
 
 void loop() {
@@ -197,7 +245,9 @@ void loop() {
   } else developerHold = false;
 
   board::Event e;
+  bool handled = false;                        // an event redrew the screen: send the whole change at once (below)
   while ((e = board::nextEvent()).type != board::EV_NONE) {
+    handled = true;
     // Generator owns normal controls; only the five-second hold above exits.
     if (active == &appGenerator) { active->input(e); continue; }
     if (e.type == board::EV_SELECT) {          // knob + panel held: product menu
@@ -220,10 +270,18 @@ void loop() {
     }
   }
 
+  if (openRequest != 0xFF) {
+    uint8_t id = openRequest; openRequest = 0xFF;
+    for (uint8_t i = 0; i < N_PRODUCTS; i++) if (PRODUCT_IDS[i] == id) { stop(); menu.selected = i; start(i); break; }
+  }
+
   if (active) active->loop();
   else fetch_proto::service();                // product menu: a PC can still list and fetch the saved dumps
 
   board::Time t = board::now();
   if (t.s != lastSecond) { lastSecond = t.s; ui::info(); }
-  ui::flush();
+  // 2026-11-19 (user: tearing in the menus): after a knob / button event, send every changed band in this pass
+  // (a full screen is about 50 ms by DMA) instead of 8 bands per pass, so a new view does not arrive in strips
+  // over several loop passes. Background updates (live values, clock) still go 8 bands per pass.
+  if (handled) ui::flushAll(); else ui::flush();
 }

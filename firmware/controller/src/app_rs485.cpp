@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 // RS-485 diagnostics. Passive by default; active tests require a deliberate hold.
 #include "app.h"
 #include "ui.h"

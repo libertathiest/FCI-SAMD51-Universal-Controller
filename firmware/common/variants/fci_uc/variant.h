@@ -56,9 +56,20 @@ extern "C" {
 #define PIN_RS485_DE     (4u)   // PA05  driver enable (high = transmit), R27 pull-down
 #define PIN_RS485_RE_N   (5u)   // PA04  receiver enable, active low, R28 pull-down
 // Display (J7, ILI9341 on SPI)
+#ifdef TFT_ON_J6
+// 2026-11-26: build for a board whose J7 pads were burnt off.  The display is cabled to J6 (the
+// "spare" header) instead: J6 CS/RST/IRQ carry the display's CS/RESET/DC, the SPI lines are the
+// same bus.  HART (which uses these J6 pins) is disabled in this build.  Env: fci_uc_tft_j6.
+// The cable on that board has the display's CS on J6 RST and its RESET on J6 CS (swapped when
+// soldered, 2026-11-26), so the pins are swapped here to match the cable.
+#define PIN_TFT_DC       (19u)  // PA00  J6.5 IRQ
+#define PIN_TFT_CS       (20u)  // PA01  J6.4 "RST" pad (R29 pull-up keeps CS idle high)
+#define PIN_TFT_RST      (21u)  // PB23  J6.3 "CS" pad
+#else
 #define PIN_TFT_DC       (6u)   // PA07
 #define PIN_TFT_CS       (7u)   // PA11
 #define PIN_TFT_RST      (8u)   // PA19
+#endif
 // Controls
 #define PIN_ENC_A        (9u)   // PA20  EXTINT4
 #define PIN_ENC_B        (10u)  // PA21  EXTINT5
@@ -143,7 +154,11 @@ static const uint8_t SCL = PIN_WIRE_SCL;
 #define PIN_USB_DP       (32u)
 // USB host mode is not used on this board; the core only touches this pin in
 // UHD_Init() (USB host), which is never called.  Points at the unused spare.
+#ifdef TFT_ON_J6
+#define PIN_USB_HOST_ENABLE (7u)   // PA11, the unused J7 CS (PB23 drives the display reset here)
+#else
 #define PIN_USB_HOST_ENABLE PIN_CS_SPARE
+#endif
 
 #define I2S_INTERFACES_COUNT 0
 #define I2S_DEVICE           0

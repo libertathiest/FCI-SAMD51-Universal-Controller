@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 #include "st51_meter_model.h"
 #include "st51_demo_dump.h"
 #include <stdio.h>
@@ -66,6 +68,10 @@ void Meter::feed(char c, uint32_t nowMs) {
     return;
   }
   if (state_ == S_SILENT) return;                              // HART / Modbus: not listening on RS-232
+  if (state_ == S_L_TRIM && (c == 'U' || c == 'u' || c == 'P' || c == 'p')) {   // the trim acts on the key itself (getch), echo only
+    if (c == 'U' || c == 'u') lDac_[lIdx_]++; else if (lDac_[lIdx_] > 0) lDac_[lIdx_]--;
+    putc_(c); inLen_ = 0; return;
+  }
   if (c == '\r' || c == '\n') {
     if (c == '\n' && inLen_ == 0 && state_ != S_T) return;     // ignore the LF of a CR LF pair
     in_[inLen_] = 0; inLen_ = 0;
@@ -102,16 +108,24 @@ void Meter::line(const char *cmd) {
     case S_LETTER:
       if (!*cmd) { put("\r\n"); prompt(); return; }
       if (!strcmp(cmd, "T")) { put("\r\n\x1bT\r\n"); state_ = S_T; tStarted_ = true; lastT_ = tNow_; tGroup(); return; }
-      if (!strcmp(cmd, "D")) { put("\r\n\x1bTD Menu...\r\nUSER Area  \r\nChange it? >"); dIndex_ = -2; state_ = S_D; return; }   // as recorded on the ST75: a banner first
+      if (!strcmp(cmd, "D")) { put("\r\n\x1bTD Menu...\r\nUSER Area  \r\nChange it? >"); dIndex_ = -2; state_ = S_D;
+        if (cfg_.dBannerTakesCr) { put("\r\nUSER Data\r\n"); dIndex_ = 0; dPair(dIndex_++); }
+        return; }   // as recorded on the ST75: a banner first
+      // (with dBannerTakesCr the CR of "D\r" has already answered the banner: the heading and first pair follow at once)
       if (!strcmp(cmd, "Y")) { put("\r\nEnter passcode:"); state_ = S_CLI_PASS; return; }
       if (!strcmp(cmd, "Z")) { put("\r\n\x1bTZ Menu...\r\nEnter Password \r\n#"); state_ = S_Z_PASS; return; }
+      if (!strcmp(cmd, "L")) { put("\r\nEnter Password \r\n#"); state_ = S_L_PASS; return; }
       put("\r\n"); prompt(); return;
     case S_T:
       tStarted_ = false; put("\r\n"); prompt(); state_ = S_LETTER; return;
     case S_D:
       if (!strcmp(cmd, "Q")) { put("\r\n\x1bT\r\n"); state_ = S_T; tStarted_ = true; lastT_ = tNow_; tGroup(); return; }
       if (dIndex_ == -2) { put("\r\nUSER Data\r\n"); dIndex_ = 0; dPair(dIndex_++); return; }      // the heading, then the first pair
-      if (dIndex_ < ST51_DEMO_DUMP_N) { dPair(dIndex_++); return; }
+      if (dIndex_ < ST51_DEMO_DUMP_N) {
+        dPair(dIndex_++);
+        if (cfg_.dAheadAt == dIndex_ - 1 && dIndex_ < ST51_DEMO_DUMP_N) dPair(dIndex_++);          // test hook: the meter runs one row ahead
+        return;
+      }
       put("\r\n\x1bT\r\n"); state_ = S_T; tStarted_ = true;                              // after the last parameter: normal operation
       if (cfg_.tDelayMs) { tHold_ = tNow_ + cfg_.tDelayMs; lastT_ = 0; } else { tHold_ = 0; lastT_ = tNow_; tGroup(); }
       return;
@@ -128,9 +142,9 @@ void Meter::line(const char *cmd) {
       else if (!strcmp(cmd, "RCX")) snprintf(b, sizeof b, "\r\nCX %.5f\r\nEnter Cmd:", cmax_);
       else if (!strcmp(cmd, "RMN") || !strcmp(cmd, "RMX") || !strcmp(cmd, "RDN") || !strcmp(cmd, "RBK") || !strncmp(cmd, "RC", 2) || (cmd[0] == 'R' && (cmd[1] == '1' || cmd[1] == '2'))) {
         // Cal Flow Data reads: INVENTED values (the real meter's answers to these are not recorded yet), bare value like RSN
-        static const struct { const char *c, *v; } CAL[] = { { "RMN", "13.884269" }, { "RMX", "333.22250" }, { "RDN", "0.0723999" }, { "RC1", "1.250000" }, { "R12", "2.500000" },
-          { "R13", "3.750000" }, { "R14", "5.000000" }, { "R15", "6.250000" }, { "RBK", "60.950000" }, { "RC2", "0.125000" }, { "R22", "0.250000" }, { "R23", "0.375000" },
-          { "R24", "0.500000" }, { "R25", "0.625000" } };
+        static const struct { const char *c, *v; } CAL[] = { { "RMN", "13.884269" }, { "RMX", "333.22250" }, { "RDN", "0.0723999" }, { "RC11", "1.250000" }, { "RC12", "2.500000" },
+          { "RC13", "3.750000" }, { "RC14", "5.000000" }, { "RC15", "6.250000" }, { "RBK", "60.950000" }, { "RC21", "0.125000" }, { "RC22", "0.250000" }, { "RC23", "0.375000" },
+          { "RC24", "0.500000" }, { "RC25", "0.625000" } };
         const char *v = "?"; for (auto &e : CAL) if (!strcmp(cmd, e.c)) v = e.v;
         snprintf(b, sizeof b, "\r\n%s\r\nEnter Cmd:", v);
       }
@@ -138,6 +152,20 @@ void Meter::line(const char *cmd) {
       put(b); return;
     }
     // ---- Z dialog as recorded on a real ST75 (password 639); the paths that change a value are partly invented
+    case S_L_PASS:
+      if (strcmp(cmd, "639")) { put("\r\n"); prompt(); state_ = S_LETTER; return; }
+      lIdx_ = 0; put("\r\n***4-20mA***"); lAsk(); return;
+    case S_L_ASK:
+      if (!strcmp(cmd, "Y") || !strcmp(cmd, "y")) { put("\r\nHit 'U' to inc\r\nHit 'P' to dec>"); state_ = S_L_TRIM; return; }
+      if (++lIdx_ >= 8) { put("\r\n"); prompt(); state_ = S_LETTER; return; }
+      if (lIdx_ == 4) put("\r\n***0-10Volt***");
+      lAsk(); return;
+    case S_L_TRIM:
+      // U / P are handled per keystroke in feed(); a line here is the CR (ENTER): keep the value, next DAC
+      { char b[32]; snprintf(b, sizeof b, "\r\nChanged: %d", lDac_[lIdx_]); put(b); }
+      if (++lIdx_ >= 8) { put("\r\n"); prompt(); state_ = S_LETTER; return; }
+      if (lIdx_ == 4) put("\r\n***0-10Volt***");
+      lAsk(); return;
     case S_Z_PASS:
       if (!strcmp(cmd, "639")) {
         put("\r\nChanging Units\r\nresets Totalizer\r\nand Rollover");
@@ -172,6 +200,12 @@ void Meter::line(const char *cmd) {
       return;
     default: return;
   }
+}
+
+void Meter::lAsk() {
+  static const char *const N[8] = { "SpanIDAC0", "ZeroIDAC0", "SpanIDAC1", "ZeroIDAC1", "TSpanIDAC0", "TZeroIDAC0", "TSpanIDAC1", "TZeroIDAC1" };   // 6.05 D-dump names
+  char b[48]; snprintf(b, sizeof b, "\r\n%s: %d\r\nChange? (Y/N)>", N[lIdx_], lDac_[lIdx_]); put(b);
+  state_ = S_L_ASK;
 }
 
 }  // namespace st51sim

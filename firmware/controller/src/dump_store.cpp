@@ -1,4 +1,7 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 #include "dump_store.h"
+#include "robust.h"
 #include <string.h>
 
 #ifndef DUMP_STORE_HOST
@@ -35,7 +38,7 @@ void writePage(uint32_t addr, const uint8_t *page) {
 }
 #else
 const uint8_t *fl(uint32_t addr) { return (const uint8_t *)addr; }
-void nvmWait() { while (!NVMCTRL->STATUS.bit.READY) {} }
+void nvmWait() { while (!NVMCTRL->STATUS.bit.READY) {} robust::kick(); }
 void nvmCommand(uint16_t cmd) {
   nvmWait();
   NVMCTRL->INTFLAG.reg = NVMCTRL_INTFLAG_DONE;
@@ -162,6 +165,9 @@ bool save(const char *serial, const char *when, Generator gen, void *genCtx) {
   writePage(pageAddr(nb, np), page);                                                      // the header last: only now the file exists
   Hdr back; return validAt(pageAddr(nb, np), back) && back.seq == h.seq;
 }
+
+Entry *sharedList() { static Entry list[MAX_FILES]; return list; }
+const uint8_t *data(const Entry &e) { return fl(e.addr + PAGE); }
 
 void read(const Entry &e, Sink sink, void *ctx) {
   for (uint32_t off = 0; off < e.len; ) {

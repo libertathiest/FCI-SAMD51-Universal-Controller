@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+// Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 #include "st51_session.h"
 #include <string.h>
 #include <stdlib.h>
@@ -74,12 +76,14 @@ void Session::readIdentity() {
 }
 
 // The Cal Flow Data block of the cal lab's Delta R Data Sheet, read through the command line (read = "R" + the field's mnemonic).
-// Mnemonics as in the ST51 page (MN MX DN C1 12-15 BK C2 22-25); the real meter has not confirmed them all yet.
+// Mnemonics (2026-11-19) from FCI's ST50/75 cal procedure 19EN000050, Appendix 6: coefficients are "C1 [1-5]" and
+// "C2 [1-5]", read as RC11 .. RC15 and RC21 .. RC25 (its example: "RC11<CR> (Read Coefficient C1.1)"). The ST51 page
+// had RC1, R12 .. R15, RC2, R22 .. R25, never confirmed on a meter. Still to confirm on a 6.05 meter.
 static const struct { const char *label, *cmd; } CAL_FIELDS[Session::CAL_N] = {
   { "MinFlow", "RMN" }, { "MaxFlow", "RMX" }, { "Std. Dens.", "RDN" },
-  { "C1[1]", "RC1" }, { "C1[2]", "R12" }, { "C1[3]", "R13" }, { "C1[4]", "R14" }, { "C1[5]", "R15" },
+  { "C1[1]", "RC11" }, { "C1[2]", "RC12" }, { "C1[3]", "RC13" }, { "C1[4]", "RC14" }, { "C1[5]", "RC15" },
   { "Breakpt", "RBK" },
-  { "C2[1]", "RC2" }, { "C2[2]", "R22" }, { "C2[3]", "R23" }, { "C2[4]", "R24" }, { "C2[5]", "R25" } };
+  { "C2[1]", "RC21" }, { "C2[2]", "RC22" }, { "C2[3]", "RC23" }, { "C2[4]", "RC24" }, { "C2[5]", "RC25" } };
 const char *Session::calLabel(int i) const { return CAL_FIELDS[i].label; }
 const char *Session::calCommand(int i) const { return CAL_FIELDS[i].cmd; }
 
@@ -138,6 +142,8 @@ void Session::send(const char *text) {
   begin(OP_DIALOG, 4000);                 // the meter can pause for a moment before it starts its live stream
   txLine(text);
 }
+
+void Session::sendKey(char c) { io_.write(io_.ctx, &c, 1); }
 
 void Session::sendEsc() {
   begin(OP_DIALOG, 600);
@@ -244,6 +250,7 @@ void Session::service() {
     complete = probe.kind != K_UNKNOWN;
   }
   if (complete) {
+    if (op_ == OP_DUMP && !dumpDone_) splitDumpReply();         // the meter can run a row ahead: two rows in one reply
     classify(rx_, rxLen_, reply_, sent_); replyFresh_ = true;
     escT_ = false; for (size_t i = 0; i + 1 < rxLen_; i++) if (rx_[i] == 0x1B && rx_[i + 1] == 'T') { escT_ = true; break; }
     if (meterStuck(rx_, rxLen_)) { rxLen_ = 0; conn_ = C_STUCK; finish(R_FAILED); return; }   // retrying only repeats the error
@@ -265,6 +272,9 @@ void Session::onReply() {
   switch (op_) {
     case OP_CONNECT:
       if (step_ == 0) {                                        // reply to the first ENTER
+        // "Input mode?" is the prompt of the older FC88 meters (AF88; the ST98 manual shows it too). Send none of the ST51
+        // commands: back to normal operation (T) and let the user choose.
+        for (int i = 0; i < reply_.nLines; i++) if (hasText(reply_.lines[i], "input mode")) { txLine("T"); conn_ = C_INPUT_MODE; finish(R_OK); return; }
         if (reply_.kind == K_PROMPT) { conn_ = C_READY; finish(R_OK); return; }
         if (reply_.kind == K_MENU) { conn_ = isModeMenu(reply_) ? C_MODE_MENU : C_ODD; finish(R_OK); return; }
         if (reply_.kind == K_PAIR && tries_ < 2) { tries_++; txLine("Q"); return; }   // inside D: Q lands in T, ENTER then gives the menu
@@ -420,6 +430,58 @@ void Session::cliStep() {
 }
 
 // ---------------------------------------------------------------- D menu dump
+// The meter sometimes sends its next D row without waiting for ENTER (seen on ST50 meters, 2026-11-18): the CR of "D\r"
+// answers its "Change it?" banner, or a row follows the one before at once. When the main loop is busy (the dump screen
+// redraws), both arrive in one reply. Every '>' that has more text after it ends a row of its own: keep those rows here and
+// leave only the last part in rx_ for dumpStep(), which also decides when the dump is over. One ENTER still answers the reply:
+// the meter waits at the last prompt only.
+void Session::splitDumpReply() {
+  size_t start = 0;
+  for (size_t i = 0; i < rxLen_; i++) {
+    if (rx_[i] == 0x1B) { i++; continue; }                                   // ESC + its code byte is never a prompt
+    if (rx_[i] != '>') continue;
+    bool more = false;
+    for (size_t j = i + 1; j < rxLen_ && !more; j++) {
+      unsigned char c = (unsigned char)rx_[j];
+      if (c == 0x1B) { j++; continue; }
+      more = c > 0x20 && c < 0x7F;
+    }
+    if (!more) break;                                                          // this prompt ends the reply
+    Info seg; classify(rx_ + start, i + 1 - start, seg, start ? nullptr : sent_);
+    addDumpRow(seg);
+    start = i + 1;
+  }
+  if (start) { memmove(rx_, rx_ + start, rxLen_ - start); rxLen_ -= start; }
+}
+
+// One D row from a part of a reply: "Label: / value>", or the heading form "USER Data / S/W Version: / 6.04>".
+// The "USER Area / Change it? >" banner is not a parameter. Anything else is kept as it came, so nothing is dropped silently.
+void Session::addDumpRow(const Info &seg) {
+  if (!seg.nLines || nDump_ >= DUMP_MAX) return;
+  const char *last = seg.lines[seg.nLines - 1];
+  if (!strncasecmp(last, "Change it?", 10)) return;
+  DumpEntry &e = dump_[nDump_];
+  if (seg.kind == K_PAIR) { cpy(e.name, sizeof e.name, seg.name); cpy(e.value, sizeof e.value, seg.value); nDump_++; return; }
+  char v[sizeof e.value]; cpy(v, sizeof v, last);
+  size_t vl = strlen(v); while (vl && (v[vl - 1] == '>' || v[vl - 1] == ' ')) v[--vl] = 0;
+  if (seg.nLines >= 2) {
+    const char *l = seg.lines[seg.nLines - 2]; size_t n = strlen(l);
+    if (n && l[n - 1] == ':') { cpy(e.name, sizeof e.name, l); e.name[n - 1 < sizeof e.name ? n - 1 : sizeof e.name - 1] = 0; cpy(e.value, sizeof e.value, v); nDump_++; return; }
+  }
+  const char *colon = strchr(last, ':');                                      // "Label: value>" on one line
+  if (seg.nLines == 1 && colon && colon != last) {
+    size_t n = (size_t)(colon - last); if (n >= sizeof e.name) n = sizeof e.name - 1;
+    memcpy(e.name, last, n); e.name[n] = 0;
+    const char *p = colon + 1; while (*p == ' ') p++;
+    cpy(e.value, sizeof e.value, p); vl = strlen(e.value); while (vl && (e.value[vl - 1] == '>' || e.value[vl - 1] == ' ')) e.value[--vl] = 0;
+    nDump_++; return;
+  }
+  cpy(e.name, sizeof e.name, seg.lines[0]);                                    // unknown shape: keep it as it came
+  e.value[0] = 0;
+  for (uint8_t i = 1; i < seg.nLines; i++) { if (i > 1) strncat(e.value, " ", sizeof e.value - strlen(e.value) - 1); strncat(e.value, seg.lines[i], sizeof e.value - strlen(e.value) - 1); }
+  nDump_++;
+}
+
 void Session::dumpStep() {
   if (dumpDone_) {                                              // leaving: ENTER until the prompt
     if (reply_.kind == K_PROMPT) { conn_ = C_READY; finish(R_OK); return; }

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+# Written by Jesse Thomas (KO6ADN). Free to use, change and share under MPL-2.0.
 # PlatformIO extra script: adds a "Burn bootloader (J-Link)" task.
 #
 # Runs firmware/bootloader/burn.jlink with SEGGER's JLinkExe: erases the whole
