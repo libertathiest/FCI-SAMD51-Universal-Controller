@@ -1,5 +1,7 @@
 # FCI SAMD51 Universal Controller
 
+[![From a Wire Box to a Universal Controller: original FS10 interface kit beside the working Rev A handheld](images/fs10-to-samd51.png)](images/fs10-to-samd51.png)
+
 **Rev A** &nbsp; / &nbsp; Handheld flow instrumentation &nbsp; / &nbsp; Microchip ATSAMD51G19A
 
 [**Schematic PDF**](kicad/Samd51-schematic/FCI-SAMD51-Universal-Controller.pdf) · [**Bill of materials**](kicad/production/bom.csv) · [**PCB**](kicad/FCI-SAMD51-Universal-Controller.kicad_pcb) · [**Firmware**](#firmware) · [**Photos & CAD**](#photos-and-enclosure) · [**User manual**](docs/ST51-controller-manual.pdf)
