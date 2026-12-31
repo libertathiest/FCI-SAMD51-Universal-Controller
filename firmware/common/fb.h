@@ -49,10 +49,6 @@ class Fb : public Adafruit_GFX {
   static constexpr int stripH=6;
   uint16_t *strip(int slot){return buf+slot*FW*stripH;}
   void restoreScene(){mark(0,0,FW-1,191);}
-  // Alien Math borrows the RAM behind the caption after flushing it.
-  void refreshCaption(){mark(0,192,FW-1,219);}
-  bool stripActive()const{return inFlight && busyFlag();}
-  uint32_t stripStart()const{return started;}
   void launchStrip(int slot,int y){
     pendingSlot=slot;pendingY=y;
     tft.startWrite();tft.setAddrWindow(0,y,FW,stripH);

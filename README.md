@@ -2,6 +2,15 @@
 
 Shared SAMD51G19A controller platform for the Bio Resonance unit, the FC88/FCI controller, and the FS10 programmer.
 
+## Rev A firmware and Alien Math
+
+Choose the build for your display. Each release includes the UF2 and its corresponding source.
+
+* [SN0005 with ST7789 on J7](https://github.com/libertathiest/FCI-SAMD51-Universal-Controller/releases/tag/reva-sn0005-st7789) uses the fixed ST7789 driver and live performance monitor. Build with `pio run -e fci_uc_st7789` from `firmware/controller`.
+* [SPI clock experiment](https://github.com/libertathiest/FCI-SAMD51-Universal-Controller/releases/tag/reva-alien-spi60) contains the pipelined renderer discussed in *Pushing the Limits of the SAMD51*. Check out `reva-alien-spi60` and run `pio run -e fci_uc` from `firmware/controller`. Alien Math starts by requesting 60 MHz. Long press to cycle through 50, 24 and 60 MHz. The readout is calculated from clock settings. Check panel compatibility before testing.
+
+These are complete Rev A application images for the FCIBOOT bootloader at application offset `0x4000`. To install, double-tap RESET and copy the matching UF2 to FCIBOOT. The firmware replaces the current application. Back up saved records first.
+
 ## Project areas
 
 - `kicad/` — primary electrical design, including the project-local SAMD51G19A functional symbol.
