@@ -4,6 +4,10 @@ Shared SAMD51G19A controller platform for the Bio Resonance unit, the FC88/FCI c
 
 ## Rev A firmware and Alien Math
 
+<img src="images/alien-math-reva.webp" width="420" alt="Rev A handheld running Alien Math with live frame rate and DMA statistics">
+
+*Rev A on the bench. The monitor shows 15.7 FPS, 64% DMA busy, 61% DMA wait and zero DMA errors in this snapshot.*
+
 Choose the build for your display. Each release includes the UF2 and its corresponding source.
 
 * [SN0005 with ST7789 on J7](https://github.com/libertathiest/FCI-SAMD51-Universal-Controller/releases/tag/reva-sn0005-st7789) uses the fixed ST7789 driver and live performance monitor. Build with `pio run -e fci_uc_st7789` from `firmware/controller`.
